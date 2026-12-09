@@ -1,21 +1,27 @@
 /* Plataforma «Panel de festival»: lo común de las cinco pestañas y las cuatro paletas.
    Va después de mix.css y nowbar.css. El script del <head> pone data-paleta en <html>. */
 
-/* ---- Paletas: solo cambian colores. Contraste AA comprobado en las parejas de texto. ---- */
-:root, html[data-paleta="cartel"] {
-  --on-paper: #17154A; --on-paper-2: #5A3B00; --mark: #17154A; --paper-shadow: rgb(90 59 0 / .55);
+/* ---- Paletas: cambian todos los colores, también el fondo de la página. Contraste AA comprobado en las
+   parejas de texto. Van con [data-paleta] para que las muestras del selector también las usen. ---- */
+:root, [data-paleta="cartel"] {
+  --surface: #FFF0C2; --bg: #FFFFFF; --paper: #FFC72C; --on-paper: #17154A; --on-paper-2: #5A3B00;
+  --ink: #17154A; --ink-2: #5A3B00; --on-ink: #FFFFFF; --red: #D42A24;
+  --text: #121216; --text-2: #5D5D6A; --line: #EFE6CC; --mark: #17154A; --paper-shadow: rgb(90 59 0 / .55);
+  color-scheme: light;
 }
-html[data-paleta="riso"] {
-  --surface: #F1EADC; --bg: #FFFCF5; --paper: #FF7AB6; --on-paper: #172C7E; --on-paper-2: #6E1240;
+[data-paleta="riso"] {
+  --surface: #FFDCEB; --bg: #FFFCF7; --paper: #FF7AB6; --on-paper: #172C7E; --on-paper-2: #6E1240;
   --ink: #172C7E; --ink-2: #6E1240; --on-ink: #FFFFFF; --red: #C8125F;
-  --text: #201B16; --text-2: #6B6156; --line: #E7DDCB; --mark: #172C7E; --paper-shadow: rgb(150 20 90 / .4);
+  --text: #201B16; --text-2: #675C52; --line: #F1E0DD; --mark: #172C7E; --paper-shadow: rgb(150 20 90 / .4);
+  color-scheme: light;
 }
-html[data-paleta="cobalto"] {
-  --surface: #EEF1FB; --bg: #FFFFFF; --paper: #2443FF; --on-paper: #FFFFFF; --on-paper-2: #DCE2FF;
+[data-paleta="cobalto"] {
+  --surface: #D9E1FF; --bg: #FFFFFF; --paper: #2443FF; --on-paper: #FFFFFF; --on-paper-2: #DCE2FF;
   --ink: #0D1A63; --ink-2: #DCE2FF; --on-ink: #FFFFFF; --red: #C2410C;
-  --text: #0F1222; --text-2: #545A73; --line: #E1E5F2; --mark: #2443FF; --paper-shadow: rgb(20 30 160 / .45);
+  --text: #0F1222; --text-2: #4F5570; --line: #E1E6F5; --mark: #2443FF; --paper-shadow: rgb(20 30 160 / .45);
+  color-scheme: light;
 }
-html[data-paleta="noche"] {
+[data-paleta="noche"] {
   --surface: #0E0C22; --bg: #1A1738; --paper: #FFC72C; --on-paper: #17154A; --on-paper-2: #5A3B00;
   --ink: #F6F4FF; --ink-2: #5A3B00; --on-ink: #17154A; --red: #FF6BAE;
   --text: #F6F4FF; --text-2: #ABA7D3; --line: #2D2958; --mark: #FF6BAE; --paper-shadow: rgb(0 0 0 / .6);
@@ -23,6 +29,7 @@ html[data-paleta="noche"] {
 }
 /* Rampa secuencial (un solo tono, de menos a más) para el mapa de calor. En «Noche» más es más claro. */
 :root {
+  --head-h: 67px;
   --heat-0: color-mix(in oklab, var(--mark) 6%, var(--bg));
   --heat-1: color-mix(in oklab, var(--mark) 18%, var(--bg));
   --heat-2: color-mix(in oklab, var(--mark) 36%, var(--bg));
@@ -32,22 +39,30 @@ html[data-paleta="noche"] {
 }
 
 /* ---- Armazón ---- */
-body { padding-bottom: 48px; background: var(--surface); color: var(--text); }
+body { padding-bottom: 18px; background: var(--surface); color: var(--text); }
 header.top { background: var(--surface); }
 .demo { background: var(--bg); }
 .avatar { background: var(--paper); color: var(--on-paper); }
 ::selection { background: var(--paper); color: var(--on-paper); }
-main { max-width: 1340px; margin: 0 auto; padding: 22px 40px 0; }
+main { max-width: 1340px; margin: 0 auto; padding: 18px 40px 0; }
 .title-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
 h1 { font: 900 60px/0.9 var(--display); letter-spacing: .005em; color: var(--ink); }
 .sub { color: var(--text-2); margin-top: 6px; }
-.layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 22px; align-items: start; margin-top: 20px; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 22px; align-items: start; }
+.content > .chips { margin-top: -6px; }
 .content { display: grid; gap: 22px; min-width: 0; }
 .card { border-radius: 16px; padding: 24px; background: var(--bg); min-width: 0; }
-.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; align-items: stretch; }
+.two > .card { display: flex; flex-direction: column; }
 .sec-head p { color: var(--text-2); font-size: 14px; margin-top: 4px; }
-[data-np="card"] { position: sticky; top: 84px; }
+/* «Sonando ahora» en escritorio: ocupa la columna de arriba abajo y se queda fijo al bajar.
+   La cola «Después» rellena lo que sobra con las canciones que caben enteras. */
+[data-np="card"] { position: sticky; top: calc(var(--head-h) + 18px); height: calc(100dvh - var(--head-h) - 36px); display: flex; flex-direction: column; overflow: hidden; }
+[data-np="card"] .np-big { width: 100%; max-width: 44dvh; align-self: center; flex: none; }
 [data-np="card"] .np-p-title { font-size: 40px; }
+[data-np="card"] .np-queue { flex: 1 1 0; min-height: 0; overflow: hidden; }
+[data-np="card"] .np-queue.np-ajustada { display: flex; flex-direction: column; justify-content: space-between; }
+.np-list li[hidden] { display: none; }
 .only-mobile { display: none; }
 footer.credit { margin: 6px 0 0; }
 .content > * { animation: up .5s cubic-bezier(.2,.8,.2,1) both; }
@@ -170,7 +185,6 @@ details.tabla th, details.tabla td { padding: 3px 12px 3px 0; text-align: left; 
 .ses-h b { font: 800 28px/1 var(--display); color: var(--ink); font-variant-numeric: tabular-nums; }
 .ses-h span { font-size: 14px; color: var(--text-2); }
 .setlist.rec { margin-top: 0; }
-.setlist.rec li { grid-template-columns: 44px 48px minmax(0, 1fr) auto; }
 .setlist.rec .t { font-size: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .setlist.rec li[hidden] { display: none; }
 .more { margin-top: 8px; font: 700 14px var(--sans); color: var(--ink); background: none; border: 0; cursor: pointer; padding: 6px 0; display: inline-flex; align-items: center; gap: 4px; }
@@ -187,9 +201,69 @@ details.tabla th, details.tabla td { padding: 3px 12px 3px 0; text-align: left; 
 .facts b { display: block; font: 800 24px/1.1 var(--display); color: var(--ink); padding-top: .04em; }
 .facts span { display: block; font-size: 14px; color: var(--text-2); margin-top: 2px; }
 
+/* ---- Tarjetas a la par ---- */
+/* Filas iguales (1fr): todas miden lo que la más alta y, si la tarjeta de al lado es más alta, se reparten el
+   sobrante a partes iguales. Con el mismo número de filas en las dos tarjetas, las rayas quedan a la par. */
+.fill { flex: 1 1 auto; display: grid; grid-auto-rows: 1fr; margin-top: 12px; }
+.fill > .hb { display: grid; grid-auto-rows: 1fr; gap: 0; margin-top: 0; }
+.fill > .hb .bar { height: 16px; }
+.plist.fill > li { display: grid; }
+.mini-stats.fill > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; align-content: center; }
+
+/* ---- Recientes: cada sesión es una columna y todas miden lo mismo ---- */
+.sesiones { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin-top: 8px; }
+.sesiones .ses { margin-top: 0; display: flex; flex-direction: column; min-width: 0; }
+.setlist.rec li { grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; }
+.setlist.rec img { width: 44px; height: 44px; }
+.setlist.rec .t { color: var(--text-2); }
+.ses-cta { display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: 22px; border-radius: 12px; background: var(--surface); }
+.ses-cta b { font: 800 28px/1.05 var(--display); color: var(--ink); }
+.ses-cta p { color: var(--text-2); font-size: 15px; }
+.ses-cta .btn { align-self: start; }
+
+/* ---- Cuenta y paleta ---- */
+.cuenta-wrap { position: relative; }
+button.avatar { border: 0; padding: 0; cursor: pointer; font: 800 15px var(--sans); }
+button.avatar:hover { filter: brightness(.95); }
+.cuenta { position: absolute; right: 0; top: calc(100% + 12px); z-index: 30; width: 330px; background: var(--bg); color: var(--text); border-radius: 16px; padding: 16px; box-shadow: 0 0 0 1px var(--line), 0 28px 60px -20px rgb(12 12 40 / .5); animation: np-pop .2s cubic-bezier(.2, .8, .2, 1) both; }
+.cuenta-quien { display: flex; align-items: center; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.cuenta-quien b { display: block; font-size: 16px; color: var(--ink); }
+.cuenta-quien div span { display: block; font-size: 13px; color: var(--text-2); }
+.paletas { border: 0; padding: 0; margin: 14px 0 0; min-width: 0; }
+.paletas legend { font-size: 14px; font-weight: 700; color: var(--ink); padding: 0; margin-bottom: 10px; }
+.pal-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.pal { position: relative; display: grid; gap: 8px; padding: 6px 6px 8px; border-radius: 12px; cursor: pointer; box-shadow: inset 0 0 0 1px var(--line); }
+.pal input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.pal:has(input:checked) { box-shadow: inset 0 0 0 2px var(--ink); }
+.pal:has(input:focus-visible) { outline: 3px solid var(--ink); outline-offset: 2px; }
+.pal:hover { box-shadow: inset 0 0 0 2px var(--text-2); }
+.pal:has(input:checked):hover { box-shadow: inset 0 0 0 2px var(--ink); }
+.pal-mini { display: grid; grid-template-columns: 1.25fr 1fr; grid-template-rows: 1fr 1fr; gap: 4px; height: 62px; padding: 6px; border-radius: 8px; background: var(--surface); }
+.pal-mini i:nth-child(1) { grid-row: span 2; border-radius: 4px; background: var(--paper); }
+.pal-mini i:nth-child(2) { border-radius: 4px; background: var(--bg); box-shadow: inset 0 -3px 0 var(--red); }
+.pal-mini i:nth-child(3) { border-radius: 4px; background: var(--ink); }
+.pal-nm { display: flex; align-items: center; justify-content: space-between; padding: 0 4px; font-size: 14px; font-weight: 700; color: var(--text); }
+.pal-nm .ico { width: 18px; height: 18px; color: var(--ink); visibility: hidden; }
+.pal:has(input:checked) .pal-nm .ico { visibility: visible; }
+.pal-nota { font-size: 13px; color: var(--text-2); margin-top: 10px; }
+.cuenta-salir { margin-top: 14px; width: 100%; padding: 11px 0 0; border: 0; border-top: 1px solid var(--line); background: none; text-align: left; font: 600 14px var(--sans); color: var(--text-2); cursor: pointer; }
+.cuenta-salir:hover { color: var(--ink); }
+/* Al cambiar de paleta, los colores pasan con suavidad (sin movimiento). */
+html.paleta-cambia * { transition: background-color .35s ease, color .35s ease, border-color .35s ease, fill .35s ease, stroke .35s ease !important; }
+
+@media (max-width: 1100px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  [data-np="card"] { display: none; }
+  .only-mobile { display: block; }
+  body { padding-bottom: 124px; }
+  .sesiones { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+}
 @media (max-width: 1100px) { .two { grid-template-columns: 1fr; } .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 720px) {
-  body { padding-bottom: 150px; }
+  body { padding-bottom: 176px; }
+  .bottom-tabs { border-top: 0; }
+  .bottom-tabs::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 96px; background: linear-gradient(to bottom, transparent, var(--bg) 26px); pointer-events: none; }
+  .cuenta { width: min(330px, calc(100vw - 24px)); right: -4px; }
   main { padding: 14px 12px 0; }
   h1 { font-size: 44px; }
   .seg button { padding: 7px 12px; font-size: 13px; }
@@ -214,7 +288,6 @@ details.tabla th, details.tabla td { padding: 3px 12px 3px 0; text-align: left; 
   .stats { gap: 12px; } .stat { padding: 14px 16px; border-radius: 12px; } .stat .v { font-size: 26px; }
   .hb li { grid-template-columns: minmax(0, 150px) minmax(0, 1fr); gap: 10px; } .hb .lab { gap: 8px; } .hb .lab img { width: 28px; height: 28px; }
   .hero.hero-num { grid-template-columns: 1fr; gap: 20px; }
-  .setlist.rec li { grid-template-columns: 40px 44px minmax(0, 1fr) auto; gap: 10px; }
-  .setlist.rec img { width: 44px; height: 44px; }
 }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.setlist.rec .t { flex: none; }

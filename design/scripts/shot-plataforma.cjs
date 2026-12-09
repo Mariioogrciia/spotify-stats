@@ -1,4 +1,5 @@
-// Capturas de la plataforma: cada pestaña en escritorio, las cinco en el móvil y las hojas de paletas.
+// Capturas de la plataforma: cada pestaña en escritorio (tres pantallas: arriba, bajando y al final, porque
+// «Sonando ahora» se queda fijo), las cinco en el móvil, las hojas de paletas y el menú de la paleta abierto.
 // Con el servidor de maquetas en marcha (python3 -m http.server 8765 dentro de design/maquetas):
 //   node scripts/shot-plataforma.cjs [carpeta-de-salida]
 const { chromium } = require('playwright');
@@ -70,7 +71,13 @@ async function hacerHoja(browser, nombre, opts) {
   const frames = page.frames().slice(1);
   for (const [i, f] of frames.entries()) {
     await listo(f);
-    const sel = opts.cells[i].scrollTo;
+    const { scrollTo: sel, frac, menu } = opts.cells[i];
+    if (frac !== undefined) {
+      await f.evaluate((k) => scrollTo(0, Math.round((document.documentElement.scrollHeight - innerHeight) * k)), frac);
+      await f.waitForTimeout(150);
+      await listo(f);
+    }
+    if (menu) { await f.click('button.avatar'); await f.waitForTimeout(100); }
     if (sel) {
       await f.evaluate((s) => {
         const el = document.querySelector(s);
@@ -93,22 +100,13 @@ async function hacerHoja(browser, nombre, opts) {
 (async () => {
   const browser = await chromium.launch();
 
-  // 1. Cada pestaña, entera, en escritorio.
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, locale: 'es-ES', timezoneId: 'Europe/Madrid', reducedMotion: 'reduce' });
-  for (const [pg] of TABS) {
-    const page = await ctx.newPage();
-    const errs = [];
-    page.on('pageerror', (e) => errs.push(e.message));
-    page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
-    await page.goto(`${BASE}${pg}.html`, { waitUntil: 'networkidle' });
-    await page.evaluate(() => document.fonts.ready);
-    await page.waitForTimeout(400);
-    const nombre = `pestana-${pg}-escritorio.jpg`;
-    await page.screenshot({ path: path.join(OUT, nombre), type: 'jpeg', quality: 90, fullPage: true });
-    console.log(nombre, errs.length ? 'ERRORES: ' + errs.join(' | ') : 'ok');
-    await page.close();
+  // 1. Cada pestaña en escritorio, en tres pantallas: arriba, bajando y al final.
+  for (const [pg, nombre] of TABS) {
+    await hacerHoja(browser, `pestana-${pg}-escritorio.jpg`, {
+      cols: 1, w: 1440, h: 900, scale: 0.75,
+      cells: [['Arriba', 0], ['Bajando', 0.5], ['Al final', 1]].map(([label, frac], k) => ({ src: `${BASE}${pg}.html`, label: k ? label : `${nombre} · ${label}`, sub: k ? '' : '«Sonando ahora» se queda fijo a la derecha', frac })),
+    });
   }
-  await ctx.close();
 
   // 2. Las cinco pestañas en el móvil: arriba la primera pantalla y debajo una más abajo.
   await hacerHoja(browser, 'pestanas-movil.jpg', {
@@ -121,12 +119,12 @@ async function hacerHoja(browser, nombre, opts) {
 
   // 3. Paletas: Inicio e Historial en escritorio y la primera pantalla de Inicio en el móvil.
   await hacerHoja(browser, 'paletas-inicio.jpg', {
-    cols: 2, w: 1440, h: 1060, scale: 0.5,
+    cols: 2, w: 1440, h: 900, scale: 0.5,
     cells: PALETAS.map(([p, label, sub]) => ({ src: `${BASE}inicio.html?paleta=${p}`, label, sub })),
   });
   await hacerHoja(browser, 'paletas-historial.jpg', {
-    cols: 2, w: 1440, h: 1820, scale: 0.5,
-    cells: PALETAS.map(([p, label, sub]) => ({ src: `${BASE}historial.html?paleta=${p}`, label, sub })),
+    cols: 2, w: 1440, h: 900, scale: 0.5,
+    cells: PALETAS.map(([p, label, sub]) => ({ src: `${BASE}historial.html?paleta=${p}`, label, sub, scrollTo: '#pico' })),
   });
   await hacerHoja(browser, 'paletas-movil.jpg', {
     cols: 4, w: 390, h: 844, scale: 1, phone: true,
@@ -134,6 +132,16 @@ async function hacerHoja(browser, nombre, opts) {
       ...PALETAS.map(([p, label]) => ({ src: `${BASE}inicio.html?paleta=${p}`, label })),
       ...PALETAS.map(([p]) => ({ src: `${BASE}historial.html?paleta=${p}`, label: '', scrollTo: '#pico' })),
     ],
+  });
+
+  // 4. El menú de la cuenta con las paletas, abierto.
+  await hacerHoja(browser, 'menu-paleta-escritorio.jpg', {
+    cols: 1, w: 1440, h: 900, scale: 0.75,
+    cells: [{ src: `${BASE}inicio.html`, label: 'Tu paleta', sub: 'Se elige en tu avatar y se guarda en tu dispositivo', menu: true }],
+  });
+  await hacerHoja(browser, 'menu-paleta-movil.jpg', {
+    cols: 2, w: 390, h: 844, scale: 1, phone: true,
+    cells: [{ src: `${BASE}inicio.html?paleta=cartel`, label: 'Cartel', menu: true }, { src: `${BASE}inicio.html?paleta=noche`, label: 'Noche', menu: true }],
   });
 
   await browser.close();

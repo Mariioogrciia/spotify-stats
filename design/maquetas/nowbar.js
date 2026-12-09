@@ -52,6 +52,8 @@
   function render(swap) {
     const t = list[i], n = list.length;
     const next = [1, 2, 3].map((k) => list[(i + k) % n]);
+    // La tarjeta de escritorio enseña toda la cola que cabe (la API da hasta 20); el panel de la barra, tres.
+    const cola = Array.from({ length: Math.min(10, n - 1) }, (_, k) => list[(i + k + 1) % n]);
     const prev = [1, 2].map((k) => list[(i - k + n) % n]);
     all('.np-cover').forEach((im) => { im.src = t.cover300; im.alt = `Portada de ${t.name}`; });
     all('.np-big').forEach((im) => { im.src = t.cover; im.alt = `Portada de ${t.name}`; });
@@ -59,7 +61,8 @@
     all('.np-artist, .np-p-artist').forEach((el) => { el.textContent = t.artists; });
     all('.np-open').forEach((a) => { a.href = t.url; });
     all('.np-next-v').forEach((el) => { el.textContent = `${next[0].name} · ${next[0].artists}`; });
-    all('.np-queue').forEach((el) => { el.innerHTML = next.map((x) => row(x, clock(x.ms))).join(''); });
+    for (const r of roots) r.querySelectorAll('.np-queue').forEach((el) => { el.innerHTML = (r.dataset.np === 'card' ? cola : next).map((x) => row(x, clock(x.ms))).join(''); });
+    ajustarCola();
     all('.np-recent').forEach((el) => { el.innerHTML = prev.map((x, k) => row(x, ago[k])).join(''); });
     all('.np-du').forEach((el) => { el.textContent = clock(t.ms); });
     all('.np-track').forEach((el) => el.setAttribute('aria-valuemax', String(Math.round(t.ms / 1000))));
@@ -69,6 +72,24 @@
       for (const r of roots) { r.style.setProperty('--np-bg', c.bg); r.style.setProperty('--np-tint', c.tint); r.style.setProperty('--np-line', c.line); }
     });
   }
+  // Deja en la cola de la tarjeta solo las canciones que caben enteras y reparte el hueco entre ellas.
+  function ajustarCola() {
+    for (const ol of document.querySelectorAll('[data-np="card"] .np-queue')) {
+      ol.classList.remove('np-ajustada');
+      const items = [...ol.children];
+      items.forEach((li) => { li.hidden = false; });
+      const fondo = ol.getBoundingClientRect().bottom + 0.5;
+      const fuera = items.map((li) => li.getBoundingClientRect().bottom > fondo);
+      items.forEach((li, k) => { li.hidden = fuera[k]; });
+      ol.classList.add('np-ajustada');
+    }
+  }
+  // El alto de la cola depende de la pantalla y de cómo parte el título: se recalcula cuando cambia.
+  if ('ResizeObserver' in window) {
+    const ro = new ResizeObserver(() => ajustarCola());
+    document.querySelectorAll('[data-np="card"] .np-queue').forEach((ol) => ro.observe(ol));
+  }
+  document.fonts.ready.then(ajustarCola);
   const fills = () => all('.np-fill');
   function tick(now) {
     pos += (now - last) * rate; last = now;

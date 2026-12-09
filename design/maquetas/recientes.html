@@ -4,7 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Escuchas — Recientes (maqueta)</title>
-<script>document.documentElement.dataset.paleta = new URLSearchParams(location.search).get('paleta') || 'cartel';</script>
+<script>
+  // Paleta: la de la dirección (?paleta=), si no la que eligió esta persona, si no la del sistema (oscuro → Noche).
+  (() => {
+    const ok = ['cartel', 'riso', 'cobalto', 'noche'];
+    const q = new URLSearchParams(location.search).get('paleta');
+    let s = null; try { s = localStorage.getItem('escuchas-paleta'); } catch (e) { /* sin guardado */ }
+    document.documentElement.dataset.paleta = ok.includes(q) ? q : ok.includes(s) ? s : (matchMedia('(prefers-color-scheme: dark)').matches ? 'noche' : 'cartel');
+  })();
+</script>
 <link rel="stylesheet" href="node_modules/@fontsource-variable/big-shoulders-display/index.css">
 <link rel="stylesheet" href="mix.css">
 <link rel="stylesheet" href="nowbar.css">
@@ -19,16 +27,14 @@
   <span class="avatar" aria-label="Mario">M</span>
 </header>
 <main>
-  <div class="title-row">
-    <div><h1>Recientes</h1><p class="sub">Tus 50 últimas escuchas, agrupadas en sesiones.</p></div>
-  </div>
   <div class="layout">
     <div class="content">
-      <section class="card hero" id="hero"></section>
-      <div class="two">
-        <section class="card day" id="hoy"></section>
-        <section class="card day" id="ayer"></section>
+      <div class="title-row">
+        <div><h1>Recientes</h1><p class="sub">Tus 50 últimas escuchas, agrupadas en sesiones.</p></div>
       </div>
+      <section class="card hero" id="hero"></section>
+      <section class="card day" id="hoy"></section>
+      <section class="card day" id="ayer"></section>
       <footer class="credit">Datos de <img src="logo/Full_Logo_Black_RGB.svg" alt="Spotify"></footer>
     </div>
     <aside data-np="card"></aside>
@@ -88,8 +94,9 @@
     mark: 'var(--on-paper)', axis: 'var(--on-paper-2)', val: 'var(--on-paper)', grid: 'color-mix(in srgb, var(--on-paper) 35%, transparent)',
   });
 
-  // Sesiones: hoy y ayer, de la más reciente a la más antigua. Se ven 5 canciones y el resto se despliega.
-  const fila = ({ tr, at }) => `<li><span class="t">${hora(at)}</span><img src="${tr.cover300}" alt=""><div><b title="${esc(tr.name)}">${esc(tr.name)}</b><span class="meta">${tr.explicit ? '<span class="e" title="Explícita">E</span>' : ''}<span>${esc(tr.artists)}</span></span></div><span class="d">${clock(tr.ms)}</span></li>`;
+  // Sesiones: hoy y ayer, de la más reciente a la más antigua. Cada sesión es una columna con sus 5 últimas
+  // canciones a la vista (todas miden lo mismo) y el resto se despliega.
+  const fila = ({ tr, at }) => `<li><img src="${tr.cover300}" alt=""><div><b title="${esc(tr.name)}">${esc(tr.name)}</b><span class="meta"><span class="t">${hora(at)} ·</span>${tr.explicit ? '<span class="e" title="Explícita">E</span>' : ''}<span>${esc(tr.artists)}</span></span></div><span class="d">${clock(tr.ms)}</span></li>`;
   const bloque = (s) => {
     const rows = [...s.plays].reverse();
     const extra = rows.length - 5;
@@ -97,9 +104,15 @@
       <ol class="setlist rec">${rows.map((p, k) => fila(p).replace('<li>', k < 5 ? '<li>' : '<li hidden>')).join('')}</ol>
       ${extra > 0 ? `<button class="more" type="button" aria-expanded="false">Ver ${extra} más ${icon('more')}</button>` : ''}</div>`;
   };
-  const dia = (titulo, list) => `<div class="sec-head"><h2>${titulo}</h2><span class="sec-n">${list.reduce((n, s) => n + s.plays.length, 0)} canciones</span></div>${[...list].reverse().map(bloque).join('')}`;
+  const dia = (titulo, list, extra = '') => {
+    const n = list.reduce((k, s) => k + s.plays.length, 0), ms = list.reduce((k, s) => k + s.ms, 0);
+    return `<div class="sec-head"><div><h2>${titulo}</h2><p>${n} canciones · ${durText(ms)} en ${list.length} sesiones</p></div></div>
+      <div class="sesiones">${[...list].reverse().map(bloque).join('')}${extra}</div>`;
+  };
+  // Ayer tiene dos sesiones: la tercera columna cuenta por qué no hay más y lleva al historial.
+  const masAtras = `<div class="ses-cta"><b>¿Y antes de ayer?</b><p>Spotify solo guarda tus 50 últimas escuchas. Sube tu historial y lo verás todo, desde el primer día.</p><a class="btn btn-ink" data-to="historial.html" href="historial.html">SUBIR MI HISTORIAL</a></div>`;
   document.getElementById('hoy').innerHTML = dia('Hoy', hoy);
-  document.getElementById('ayer').innerHTML = dia('Ayer', ayer) + `<p class="note">Spotify solo guarda tus 50 últimas escuchas. Para verlo todo, <a data-to="historial.html" href="historial.html">sube tu historial</a>.</p>`;
+  document.getElementById('ayer').innerHTML = dia('Ayer', ayer, ayer.length < 3 ? masAtras : '');
   shell('recientes');
   document.addEventListener('click', (e) => {
     const b = e.target.closest('.more'); if (!b) return;

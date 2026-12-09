@@ -4,7 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Escuchas — Historial (maqueta)</title>
-<script>document.documentElement.dataset.paleta = new URLSearchParams(location.search).get('paleta') || 'cartel';</script>
+<script>
+  // Paleta: la de la dirección (?paleta=), si no la que eligió esta persona, si no la del sistema (oscuro → Noche).
+  (() => {
+    const ok = ['cartel', 'riso', 'cobalto', 'noche'];
+    const q = new URLSearchParams(location.search).get('paleta');
+    let s = null; try { s = localStorage.getItem('escuchas-paleta'); } catch (e) { /* sin guardado */ }
+    document.documentElement.dataset.paleta = ok.includes(q) ? q : ok.includes(s) ? s : (matchMedia('(prefers-color-scheme: dark)').matches ? 'noche' : 'cartel');
+  })();
+</script>
 <link rel="stylesheet" href="node_modules/@fontsource-variable/big-shoulders-display/index.css">
 <link rel="stylesheet" href="mix.css">
 <link rel="stylesheet" href="nowbar.css">
@@ -19,13 +27,13 @@
   <span class="avatar" aria-label="Mario">M</span>
 </header>
 <main>
-  <div class="title-row">
-    <div><h1>Tu historial</h1><p class="sub" id="sub"></p></div>
-    <button class="btn btn-line" type="button" id="upd"></button>
-  </div>
-  <div class="chips" role="group" aria-label="Año" id="anios"></div>
   <div class="layout">
     <div class="content">
+      <div class="title-row">
+        <div><h1>Tu historial</h1><p class="sub" id="sub"></p></div>
+        <button class="btn btn-line" type="button" id="upd"></button>
+      </div>
+      <div class="chips" role="group" aria-label="Año" id="anios"></div>
       <section class="card hero hero-num" id="hero"></section>
       <div class="stats" id="stats"></div>
       <section class="card">
@@ -38,8 +46,8 @@
         <figure class="chart" style="margin-top:14px"><div id="heat"></div><div id="leyenda"></div><figcaption>Minutos por día de la semana y hora.</figcaption><div id="heat-tabla"></div></figure>
       </section>
       <div class="two">
-        <section class="card"><div class="sec-head"><div><h2>Tus himnos</h2><p>Las que más veces has puesto.</p></div><a href="#">Ver las 100</a></div><ol class="setlist" id="tracks"></ol></section>
-        <section class="card"><div class="sec-head"><h2>Curiosidades</h2></div><ul class="facts" id="facts"></ul></section>
+        <section class="card"><div class="sec-head"><div><h2>Tus himnos</h2><p>Las que más veces has puesto.</p></div><a href="#">Ver las 100</a></div><ol class="setlist fill" id="tracks"></ol></section>
+        <section class="card"><div class="sec-head"><div><h2>Curiosidades</h2><p>Lo que cuentan tus datos.</p></div></div><ul class="facts fill" id="facts"></ul></section>
       </div>
       <footer class="credit">Datos de <img src="logo/Full_Logo_Black_RGB.svg" alt="Spotify"></footer>
     </div>
@@ -104,10 +112,13 @@
   document.getElementById('leyenda').innerHTML = scaleLegend();
   document.getElementById('heat-tabla').innerHTML = tabla('Minutos por día y hora', ['Día', ...Array.from({ length: 24 }, (_, h) => `${h} h`)], grid.map((row, d) => [DIAS[d], ...row.map(num)]));
 
-  document.getElementById('tracks').innerHTML = H.cancionesSiempre.map(([n, veces], i) => { const x = T[n]; return `<li><span class="n">${i + 1}</span><img src="${x.cover300}" alt=""><div><b title="${esc(x.name)}">${esc(x.name)}</b><span class="meta">${x.explicit ? '<span class="e" title="Explícita">E</span>' : ''}<span>${esc(x.artists)}</span></span></div><span class="d">${num(veces)} veces</span></li>`; }).join('');
-  const [sn, sv] = H.masSaltada, [pn, pf] = H.primera;
+  document.getElementById('tracks').innerHTML = H.cancionesSiempre.slice(0, 5).map(([n, veces], i) => { const x = T[n]; return `<li><span class="n">${i + 1}</span><img src="${x.cover300}" alt=""><div><b title="${esc(x.name)}">${esc(x.name)}</b><span class="meta">${x.explicit ? '<span class="e" title="Explícita">E</span>' : ''}<span>${esc(x.artists)}</span></span></div><span class="d">${num(veces)} veces</span></li>`; }).join('');
+  const [sn, sv] = H.masSaltada, [pn, pf] = H.primera, [fn, ft] = H.fiel;
+  const [my, mm] = H.anios[maxI], [, pm] = H.anios[maxI - 1];
   document.getElementById('facts').innerHTML = [
     `<li><span class="badge">${icon('fire')}</span><div><b>${H.racha.dias} días seguidos</b><span>Tu racha más larga. ${esc(H.racha.texto)}</span></div></li>`,
+    `<li><span class="badge">${icon('chart')}</span><div><b>${my}, tu mejor año</b><span>${num(mm)} minutos, ${num(mm - pm)} más que el año anterior.</span></div></li>`,
+    `<li><img src="${A[fn].img320}" alt=""><div><b>${esc(fn)}, siempre</b><span>${esc(ft)}</span></div></li>`,
     `<li><img src="${T[sn].cover300}" alt=""><div><b>${esc(sn)}</b><span>La que más saltas: ${sv} veces. Y aun así está en tu top.</span></div></li>`,
     `<li><img src="${T[pn].cover300}" alt=""><div><b>${esc(pn)}</b><span>Tu primera canción del historial: ${esc(pf)}.</span></div></li>`,
   ].join('');

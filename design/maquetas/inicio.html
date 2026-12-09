@@ -4,7 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Escuchas — Inicio (maqueta)</title>
-<script>document.documentElement.dataset.paleta = new URLSearchParams(location.search).get('paleta') || 'cartel';</script>
+<script>
+  // Paleta: la de la dirección (?paleta=), si no la que eligió esta persona, si no la del sistema (oscuro → Noche).
+  (() => {
+    const ok = ['cartel', 'riso', 'cobalto', 'noche'];
+    const q = new URLSearchParams(location.search).get('paleta');
+    let s = null; try { s = localStorage.getItem('escuchas-paleta'); } catch (e) { /* sin guardado */ }
+    document.documentElement.dataset.paleta = ok.includes(q) ? q : ok.includes(s) ? s : (matchMedia('(prefers-color-scheme: dark)').matches ? 'noche' : 'cartel');
+  })();
+</script>
 <link rel="stylesheet" href="node_modules/@fontsource-variable/big-shoulders-display/index.css">
 <link rel="stylesheet" href="mix.css">
 <link rel="stylesheet" href="nowbar.css">
@@ -19,12 +27,12 @@
   <span class="avatar" aria-label="Mario">M</span>
 </header>
 <main>
-  <div class="title-row">
-    <div><h1>Hola, Mario</h1><p class="sub" id="sub"></p></div>
-    <div class="seg" role="group" aria-label="Periodo"><button aria-pressed="true">4 semanas</button><button aria-pressed="false">6 meses</button><button aria-pressed="false">1 año</button></div>
-  </div>
   <div class="layout">
     <div class="content">
+      <div class="title-row">
+        <div><h1>Hola, Mario</h1><p class="sub" id="sub"></p></div>
+        <div class="seg" role="group" aria-label="Periodo"><button aria-pressed="true">4 semanas</button><button aria-pressed="false">6 meses</button><button aria-pressed="false">1 año</button></div>
+      </div>
       <section class="card hero" id="hero"></section>
       <section class="card">
         <div class="sec-head"><h2>El resto de tu cartel</h2><a data-to="artistas.html" href="artistas.html">Ver los 50</a></div>
@@ -32,10 +40,13 @@
         <ol class="tiles small" id="small"></ol>
       </section>
       <div class="two">
-        <section class="card"><div class="sec-head"><h2>Tus canciones</h2><a data-to="canciones.html" href="canciones.html">Ver las 50</a></div><ol class="setlist" id="tracks"></ol></section>
+        <section class="card">
+          <div class="sec-head"><div><h2>Tus canciones</h2><p>Las que más has puesto este mes.</p></div><a data-to="canciones.html" href="canciones.html">Ver las 50</a></div>
+          <ol class="setlist fill" id="tracks"></ol>
+        </section>
         <section class="card">
           <div class="sec-head"><div><h2>Nuevos en tu cartel</h2><p>Este mes sí, en todo el año no.</p></div><a data-to="artistas.html" href="artistas.html">Ver todos</a></div>
-          <ol class="plist" id="new"></ol>
+          <ol class="plist fill" id="new"></ol>
         </section>
       </div>
       <footer class="credit">Datos de <img src="logo/Full_Logo_Black_RGB.svg" alt="Spotify"></footer>
@@ -60,7 +71,7 @@
       <div class="actions"><a class="btn btn-ink" href="${a[0].url}">ESCUCHAR EN SPOTIFY ${icon('out')}</a><button class="btn btn-line" type="button">${icon('share')} Compartir mi cartel</button></div></div>`;
   document.getElementById('big').innerHTML = a.slice(1, 4).map((x, k) => tile(x, k + 1, true)).join('');
   document.getElementById('small').innerHTML = a.slice(4, 10).map((x, k) => tile(x, k + 4)).join('');
-  document.getElementById('tracks').innerHTML = t.slice(0, 6).map((x, i) => `<li><span class="n">${i + 1}</span><img src="${x.cover300}" alt=""><div><b>${esc(x.name)}</b><span class="meta">${x.explicit ? '<span class="e" title="Explícita">E</span>' : ''}<span>${esc(x.artists)}</span></span></div><span class="d">${clock(x.ms)}</span></li>`).join('');
+  document.getElementById('tracks').innerHTML = t.slice(0, 5).map((x, i) => `<li><span class="n">${i + 1}</span><img src="${x.cover300}" alt=""><div><b>${esc(x.name)}</b><span class="meta">${x.explicit ? '<span class="e" title="Explícita">E</span>' : ''}<span>${esc(x.artists)}</span></span></div><span class="d">${clock(x.ms)}</span></li>`).join('');
   document.getElementById('new').innerHTML = a.filter((x) => X.movArt[x.name] === 'nuevo').map((x) => `<li><a href="${x.url}"><img src="${x.img320}" alt=""><span><b>${esc(x.name)}</b><span>nº ${a.indexOf(x) + 1} este mes</span></span></a></li>`).join('');
   fitAll();
 </script>

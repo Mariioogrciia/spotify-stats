@@ -1,10 +1,14 @@
 // Plataforma «Panel de festival»: cabecera, pestañas, paleta, crédito y piezas comunes.
 // Va después de data.js, data-plataforma.js y common.js; nowbar.js va al final de cada página.
 const PAGES = [['inicio', 'home', 'Inicio'], ['artistas', 'mic', 'Artistas'], ['canciones', 'note', 'Canciones'], ['recientes', 'clock', 'Recientes'], ['historial', 'chart', 'Historial']];
+const PALETAS = [['cartel', 'Cartel'], ['riso', 'Riso'], ['cobalto', 'Cobalto'], ['noche', 'Noche']];
 // Logo del crédito: el verde de Spotify solo va sobre blanco o negro; sobre otros fondos, monocromo.
 const LOGO = { cartel: 'Black', riso: 'Black', cobalto: 'Black', noche: 'White' };
-const PALETA = document.documentElement.dataset.paleta in LOGO ? document.documentElement.dataset.paleta : 'cartel';
-const conPaleta = (href) => (PALETA === 'cartel' ? href : `${href}${href.includes('?') ? '&' : '?'}paleta=${PALETA}`);
+let PALETA = document.documentElement.dataset.paleta in LOGO ? document.documentElement.dataset.paleta : 'cartel';
+// Cada uno elige su paleta y se guarda en su dispositivo. Un ?paleta= en la dirección manda (para enseñarla),
+// y se mantiene al cambiar de pestaña hasta que se elige otra en el menú.
+let PAL_URL = new URLSearchParams(location.search).has('paleta');
+const conPaleta = (href) => (PAL_URL ? `${href}${href.includes('?') ? '&' : '?'}paleta=${PALETA}` : href);
 const X = window.EXTRA;
 const A = Object.fromEntries(D.artists.map((a) => [a.name, a]));
 const T = Object.fromEntries(D.tracks.map((t) => [t.name, t]));
@@ -13,15 +17,66 @@ Object.assign(ICONS, {
   fire: '<path d="M12 3c.8 3.2 5 5.2 5 10a5 5 0 0 1-10 0c0-2.2 1-3.6 2.2-4.6.2 2 1.2 3.1 2.3 3.1 0-3.3-1.3-5.6.5-8.5z"/>',
   more: '<path d="m6 9 6 6 6-6"/>',
   less: '<path d="m6 15 6-6 6 6"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
 });
 
 function shell(page) {
-  const nav = (bottom) => PAGES.map(([k, ic, l]) => `<a href="${conPaleta(k + '.html')}"${k === page ? ' aria-current="page"' : ''}>${bottom ? icon(ic) + `<span>${l}</span>` : l}</a>`).join('');
+  const nav = (bottom) => PAGES.map(([k, ic, l]) => `<a data-to="${k}.html"${k === page ? ' aria-current="page"' : ''}>${bottom ? icon(ic) + `<span>${l}</span>` : l}</a>`).join('');
   document.getElementById('tabs').innerHTML = nav(false);
   document.getElementById('btabs').innerHTML = nav(true);
-  document.querySelector('.brand').href = conPaleta('inicio.html');
+  document.querySelector('.brand').dataset.to = 'inicio.html';
+  enlaces();
+  if (!document.querySelector('.cuenta-wrap')) { menuCuenta(); medirCabecera(); }
+}
+// La tarjeta fija va justo bajo la cabecera: medimos su alto real.
+function medirCabecera() {
+  const top = document.querySelector('header.top');
+  if (!top || !('ResizeObserver' in window)) return;
+  new ResizeObserver(() => document.documentElement.style.setProperty('--head-h', `${top.getBoundingClientRect().height}px`)).observe(top);
+}
+// Enlaces entre pestañas y logo del crédito según la paleta.
+function enlaces() {
+  for (const a of document.querySelectorAll('[data-to]')) a.href = conPaleta(a.dataset.to);
   for (const im of document.querySelectorAll('.credit img')) im.src = `logo/Full_Logo_${LOGO[PALETA]}_RGB.svg`;
-  for (const a of document.querySelectorAll('a[data-to]')) a.href = conPaleta(a.dataset.to);
+}
+function setPaleta(p) {
+  if (!(p in LOGO) || p === PALETA) return;
+  const html = document.documentElement;
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    html.classList.add('paleta-cambia');
+    setTimeout(() => html.classList.remove('paleta-cambia'), 450);
+  }
+  html.dataset.paleta = PALETA = p;
+  try { localStorage.setItem('escuchas-paleta', p); } catch (e) { /* sin guardado: vale para esta visita */ }
+  if (PAL_URL) { PAL_URL = false; const u = new URL(location.href); u.searchParams.delete('paleta'); history.replaceState(null, '', u); }
+  enlaces();
+}
+// Menú de la cuenta: quién eres, la paleta y cerrar sesión.
+function menuCuenta() {
+  const old = document.querySelector('header .avatar');
+  if (!old) return;
+  const wrap = document.createElement('div');
+  wrap.className = 'cuenta-wrap';
+  wrap.innerHTML = `<button class="avatar" type="button" aria-label="Tu cuenta y la paleta" aria-haspopup="dialog" aria-expanded="false" aria-controls="cuenta">M</button>
+    <div class="cuenta" id="cuenta" role="dialog" aria-label="Tu cuenta" hidden>
+      <div class="cuenta-quien"><span class="avatar" aria-hidden="true">M</span><div><b>Mario</b><span>Con tu cuenta de Spotify</span></div></div>
+      <fieldset class="paletas"><legend>Paleta</legend>
+        <div class="pal-grid">${PALETAS.map(([k, l]) => `<label class="pal"><input type="radio" name="paleta" value="${k}"${k === PALETA ? ' checked' : ''}><span class="pal-mini" data-paleta="${k}" aria-hidden="true"><i></i><i></i><i></i></span><span class="pal-nm">${l}${icon('check')}</span></label>`).join('')}</div>
+        <p class="pal-nota">Cada uno elige la suya. Se guarda en este dispositivo.</p>
+      </fieldset>
+      <button class="cuenta-salir" type="button">Cerrar sesión</button>
+    </div>`;
+  old.replaceWith(wrap);
+  const btn = wrap.querySelector('button.avatar'), menu = wrap.querySelector('.cuenta');
+  const abrir = (on) => {
+    menu.hidden = !on;
+    btn.setAttribute('aria-expanded', String(on));
+    if (on) menu.querySelector('input:checked').focus();
+  };
+  btn.addEventListener('click', () => abrir(menu.hidden));
+  document.addEventListener('click', (e) => { if (!menu.hidden && !wrap.contains(e.target)) abrir(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !menu.hidden) { abrir(false); btn.focus(); } });
+  menu.addEventListener('change', (e) => { if (e.target.name === 'paleta') setPaleta(e.target.value); });
 }
 
 // Nombre grande que cabe en su columna: baja el cuerpo hasta que entra.

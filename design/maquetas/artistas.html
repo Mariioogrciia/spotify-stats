@@ -4,7 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Escuchas — Artistas (maqueta)</title>
-<script>document.documentElement.dataset.paleta = new URLSearchParams(location.search).get('paleta') || 'cartel';</script>
+<script>
+  // Paleta: la de la dirección (?paleta=), si no la que eligió esta persona, si no la del sistema (oscuro → Noche).
+  (() => {
+    const ok = ['cartel', 'riso', 'cobalto', 'noche'];
+    const q = new URLSearchParams(location.search).get('paleta');
+    let s = null; try { s = localStorage.getItem('escuchas-paleta'); } catch (e) { /* sin guardado */ }
+    document.documentElement.dataset.paleta = ok.includes(q) ? q : ok.includes(s) ? s : (matchMedia('(prefers-color-scheme: dark)').matches ? 'noche' : 'cartel');
+  })();
+</script>
 <link rel="stylesheet" href="node_modules/@fontsource-variable/big-shoulders-display/index.css">
 <link rel="stylesheet" href="mix.css">
 <link rel="stylesheet" href="nowbar.css">
@@ -19,12 +27,12 @@
   <span class="avatar" aria-label="Mario">M</span>
 </header>
 <main>
-  <div class="title-row">
-    <div><h1>Tus artistas</h1><p class="sub" id="sub"></p></div>
-    <div class="seg" role="group" aria-label="Periodo"><button aria-pressed="true">4 semanas</button><button aria-pressed="false">6 meses</button><button aria-pressed="false">1 año</button></div>
-  </div>
   <div class="layout">
     <div class="content">
+      <div class="title-row">
+        <div><h1>Tus artistas</h1><p class="sub" id="sub"></p></div>
+        <div class="seg" role="group" aria-label="Periodo"><button aria-pressed="true">4 semanas</button><button aria-pressed="false">6 meses</button><button aria-pressed="false">1 año</button></div>
+      </div>
       <section class="card hero" id="hero"></section>
       <section class="card">
         <div class="sec-head"><div><h2>Tu cartel completo</h2><p>Con lo que suben y bajan frente a tus últimos 6 meses.</p></div><a href="#">Ver los 50</a></div>
@@ -34,12 +42,12 @@
       </section>
       <div class="two">
         <section class="card">
-          <div class="sec-head"><div><h2>Siempre en tu cartel</h2><p>Están en tus tres tops: el del mes, el de 6 meses y el del año.</p></div></div>
-          <ol class="plist" id="fieles"></ol>
+          <div class="sec-head"><div><h2>Siempre en tu cartel</h2><p>En tus tres tops: mes, 6 meses y año.</p></div></div>
+          <ol class="plist fill" id="fieles"></ol>
         </section>
         <section class="card">
           <div class="sec-head"><div><h2>Tus géneros</h2><p>Cuántos de tus 50 artistas tocan cada uno.</p></div></div>
-          <div id="generos"></div>
+          <div class="fill" id="generos"></div>
         </section>
       </div>
       <footer class="credit">Datos de <img src="logo/Full_Logo_Black_RGB.svg" alt="Spotify"></footer>
