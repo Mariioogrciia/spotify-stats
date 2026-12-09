@@ -15,6 +15,10 @@ Es una web sin servidor (Vite + TypeScript). Inicia sesión con Spotify mediante
 
 El historial completo no está en la API. Se pide en spotify.com → Cuenta → Privacidad → **Descargar tus datos** → *Historial de reproducción ampliado*. Spotify tarda unos días en mandarlo. Después se arrastran a la web los `Streaming_History_Audio_*.json`, que se guardan en IndexedDB para no tener que subirlos otra vez.
 
+## Interfaz
+
+Es minimalista y oscura. Tiene una barra lateral en escritorio y una barra inferior en el móvil. El color de acento sale de la portada de lo que suena o de tu artista nº 1, y tiñe el fondo poco a poco. Las pestañas cambian con transición (View Transitions API), las listas entran escalonadas, las cifras cuentan desde cero y las barras crecen al aparecer. Mientras algo carga se ve un esqueleto animado. Si el sistema pide menos movimiento, se respeta.
+
 ## Puesta en marcha
 
 1. En <https://developer.spotify.com/dashboard> crea una app y marca «Web API».
