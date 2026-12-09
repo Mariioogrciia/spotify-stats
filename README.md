@@ -1,0 +1,31 @@
+# spotify-stats
+
+Tu «Wrapped» de Spotify cuando quieras, sin esperar a diciembre.
+
+Es una web sin servidor (Vite + TypeScript). Inicia sesión con Spotify mediante PKCE, sin client secret, y todos los datos se quedan en tu navegador.
+
+## Qué enseña
+
+| Pestaña | De dónde sale | Qué ves |
+|---|---|---|
+| Resumen | Web API | Lo que suena ahora, canciones guardadas, playlists, artistas seguidos, top 5 del mes, géneros y descubrimientos recientes |
+| Top artistas / canciones | Web API | Top 50 del último mes, de los últimos 6 meses y del último año |
+| Recientes | Web API | Las últimas 50 escuchas (la API no da más) |
+| Historial completo | Tu descarga de datos | Minutos totales, por año, mes, hora y día de la semana, top artistas, canciones, álbumes y podcasts, rachas y canciones saltadas |
+
+El historial completo no está en la API. Se pide en spotify.com → Cuenta → Privacidad → **Descargar tus datos** → *Historial de reproducción ampliado*. Spotify tarda unos días en mandarlo. Después se arrastran a la web los `Streaming_History_Audio_*.json`, que se guardan en IndexedDB para no tener que subirlos otra vez.
+
+## Puesta en marcha
+
+1. En <https://developer.spotify.com/dashboard> crea una app y marca «Web API».
+2. En *Redirect URIs* añade `http://127.0.0.1:5173/`. Spotify ya no admite `localhost`. Si la publicas, añade también su URL https.
+3. `cp .env.example .env.local` y pon tu `VITE_SPOTIFY_CLIENT_ID`.
+4. `npm install && npm run dev` y abre <http://127.0.0.1:5173/>.
+
+## Límites de Spotify (desde febrero de 2026)
+
+En modo desarrollo, la cuenta dueña de la app tiene que ser Premium, solo se permite un Client ID por persona y como mucho 5 usuarios autorizados, que se añaden en *User Management* del dashboard. Algunos campos o endpoints pueden llegar recortados. Si una sección da 403, es por eso.
+
+## Publicarla
+
+`npm run build` genera `dist/`, que sirve en cualquier hosting estático (Vercel, Netlify, GitHub Pages). Si va en una subcarpeta: `BASE_PATH=/spotify-stats/ npm run build`. Pon `VITE_SPOTIFY_CLIENT_ID` en las variables de entorno del hosting y añade la URL final a las Redirect URIs.
