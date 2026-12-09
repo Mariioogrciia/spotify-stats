@@ -1,4 +1,4 @@
-# stats-spotify
+# spotify-stats
 
 Tu «Wrapped» de Spotify cuando quieras, sin esperar a diciembre.
 
@@ -34,4 +34,4 @@ En el nivel Personal, la cuenta dueña de la app tiene que ser Premium y como mu
 
 ## Publicarla
 
-`npm run build` genera `dist/`, que sirve en cualquier hosting estático (Vercel, Netlify, GitHub Pages). Si va en una subcarpeta: `BASE_PATH=/stats-spotify/ npm run build`. Pon `VITE_SPOTIFY_CLIENT_ID` en las variables de entorno del hosting y añade la URL final a las Redirect URIs.
+`npm run build` genera `dist/`, que sirve en cualquier hosting estático (Vercel, Netlify, GitHub Pages). Si va en una subcarpeta: `BASE_PATH=/spotify-stats/ npm run build`. Pon `VITE_SPOTIFY_CLIENT_ID` en las variables de entorno del hosting y añade la URL final a las Redirect URIs.
