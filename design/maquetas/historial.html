@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Escuchas — Historial (maqueta)</title>
+<script>document.documentElement.dataset.paleta = new URLSearchParams(location.search).get('paleta') || 'cartel';</script>
+<link rel="stylesheet" href="node_modules/@fontsource-variable/big-shoulders-display/index.css">
+<link rel="stylesheet" href="mix.css">
+<link rel="stylesheet" href="nowbar.css">
+<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="inicio.html">Escuchas</a>
+  <nav class="tabs" id="tabs" aria-label="Secciones"></nav>
+  <span class="spacer"></span>
+  <span class="demo">Datos de ejemplo</span>
+  <span class="avatar" aria-label="Mario">M</span>
+</header>
+<main>
+  <div class="title-row">
+    <div><h1>Tu historial</h1><p class="sub" id="sub"></p></div>
+    <button class="btn btn-line" type="button" id="upd"></button>
+  </div>
+  <div class="chips" role="group" aria-label="Año" id="anios"></div>
+  <div class="layout">
+    <div class="content">
+      <section class="card hero hero-num" id="hero"></section>
+      <div class="stats" id="stats"></div>
+      <section class="card">
+        <div class="sec-head"><div><h2>Tu cartel histórico</h2><p>Los artistas a los que más minutos has dado.</p></div><a href="#">Ver los 100</a></div>
+        <ol class="tiles big" id="t1"></ol>
+        <ol class="tiles small" id="t2"></ol>
+      </section>
+      <section class="card">
+        <div class="sec-head"><div><h2>Cuándo escuchas</h2><p id="pico"></p></div></div>
+        <figure class="chart" style="margin-top:14px"><div id="heat"></div><div id="leyenda"></div><figcaption>Minutos por día de la semana y hora.</figcaption><div id="heat-tabla"></div></figure>
+      </section>
+      <div class="two">
+        <section class="card"><div class="sec-head"><div><h2>Tus himnos</h2><p>Las que más veces has puesto.</p></div><a href="#">Ver las 100</a></div><ol class="setlist" id="tracks"></ol></section>
+        <section class="card"><div class="sec-head"><h2>Curiosidades</h2></div><ul class="facts" id="facts"></ul></section>
+      </div>
+      <footer class="credit">Datos de <img src="logo/Full_Logo_Black_RGB.svg" alt="Spotify"></footer>
+    </div>
+    <aside data-np="card"></aside>
+  </div>
+</main>
+<aside data-np="bar" class="only-mobile"></aside>
+<nav class="bottom-tabs" id="btabs" aria-label="Secciones"></nav>
+
+<script src="data.js"></script>
+<script src="data-plataforma.js"></script>
+<script src="common.js"></script>
+<script src="panel.js"></script>
+<script>
+  shell('historial');
+  const H = X.historial;
+  const total = H.anios.reduce((s, [, m]) => s + m, 0);
+  document.getElementById('sub').textContent = `Desde el ${H.desde} · Subido el ${H.subido}`;
+  document.getElementById('upd').innerHTML = `${icon('share')} Actualizar datos`;
+  // Filtro de años: una fila encima de todo lo que filtra.
+  document.getElementById('anios').innerHTML = ['Todo', ...H.anios.map(([y]) => y).reverse()].map((y, i) => `<button type="button" aria-pressed="${i === 0}">${y}</button>`).join('');
+  document.getElementById('anios').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    e.currentTarget.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  });
+
+  // La cifra: minutos totales, con su gráfico de minutos por año.
+  const maxI = H.anios.reduce((m, [, v], i) => (v > H.anios[m][1] ? i : m), 0);
+  document.getElementById('hero').innerHTML = `<div class="hero-text"><span class="fig" data-fit="120">${num(total)}</span>
+      <p><strong>Minutos de música</strong> desde marzo de 2019. Si los pusieras seguidos, serían ${num(total / 1440)} días.</p></div>
+    <figure class="chart"><div id="anual"></div><figcaption>Minutos por año. 2019 empieza en marzo y 2026 llega hasta hoy.</figcaption>
+      ${tabla('Minutos por año', ['Año', 'Minutos'], H.anios.map(([y, m]) => [String(y), num(m)]))}</figure>`;
+  colChart(document.getElementById('anual'), H.anios.map(([y, m]) => ({ value: m, tip: `${num(m)} min|${y}` })), {
+    h: 190, title: 'Minutos por año', label: (i) => String(H.anios[i][0]), show: new Set([maxI, H.anios.length - 1]), fmt: num,
+    mark: 'var(--on-paper)', axis: 'var(--on-paper-2)', val: 'var(--on-paper)', grid: 'color-mix(in srgb, var(--on-paper) 35%, transparent)',
+  });
+
+  document.getElementById('stats').innerHTML = [['Reproducciones', num(H.reproducciones)], ['Canciones distintas', num(H.canciones)], ['Artistas distintos', num(H.artistas)], ['Saltadas', `${H.saltadas} %`]]
+    .map(([l, v]) => `<div class="stat"><span class="l">${l}</span><span class="v">${v}</span></div>`).join('');
+
+  const siempre = H.deSiempre.map(([n, m]) => ({ ...A[n], by: `${num(m)} min` }));
+  document.getElementById('t1').innerHTML = siempre.slice(0, 3).map((x, k) => tile(x, k, true)).join('');
+  document.getElementById('t2').innerHTML = siempre.slice(3, 9).map((x, k) => tile(x, k + 3)).join('');
+
+  // Mapa de calor de ejemplo: mañanas de diario, tardes y noches largas el fin de semana. Suma lo mismo que el total.
+  const rnd = mulberry32(5);
+  const bump = (h, c, w, a) => a * Math.exp(-((h - c) ** 2) / (2 * w * w));
+  const raw = DIAS.map((_, d) => Array.from({ length: 24 }, (_, h) => {
+    const finde = d >= 5;
+    let v = 3 + (finde
+      ? bump(h, 12.5, 2.2, 40) + bump(h, 18, 2.5, 55) + bump(h, 23.4, 1.6, 80) + bump(h, 0.6, 1.3, 62)
+      : bump(h, 8, 0.9, 72) + bump(h, 14.5, 1.3, 36) + bump(h, 19.5, 2, 58) + bump(h, 22.5, 1.3, 50));
+    if (d === 4) v += bump(h, 23.2, 1.5, 48);
+    return v * (0.86 + rnd() * 0.28);
+  }));
+  const rawSum = raw.flat().reduce((p, q) => p + q, 0);
+  const grid = raw.map((row) => row.map((v) => Math.round((v / rawSum) * total)));
+  let pd = 0, ph = 0;
+  grid.forEach((row, d) => row.forEach((v, h) => { if (v > grid[pd][ph]) { pd = d; ph = h; } }));
+  document.getElementById('pico').textContent = `Desde 2019. Tu momento fuerte: los ${DIAS[pd].toLowerCase()}${DIAS[pd].endsWith('s') ? '' : 's'}, de ${ph}:00 a ${(ph + 1) % 24}:00.`;
+  heatmap(document.getElementById('heat'), grid, 'Minutos por día de la semana y hora');
+  document.getElementById('leyenda').innerHTML = scaleLegend();
+  document.getElementById('heat-tabla').innerHTML = tabla('Minutos por día y hora', ['Día', ...Array.from({ length: 24 }, (_, h) => `${h} h`)], grid.map((row, d) => [DIAS[d], ...row.map(num)]));
+
+  document.getElementById('tracks').innerHTML = H.cancionesSiempre.map(([n, veces], i) => { const x = T[n]; return `<li><span class="n">${i + 1}</span><img src="${x.cover300}" alt=""><div><b title="${esc(x.name)}">${esc(x.name)}</b><span class="meta">${x.explicit ? '<span class="e" title="Explícita">E</span>' : ''}<span>${esc(x.artists)}</span></span></div><span class="d">${num(veces)} veces</span></li>`; }).join('');
+  const [sn, sv] = H.masSaltada, [pn, pf] = H.primera;
+  document.getElementById('facts').innerHTML = [
+    `<li><span class="badge">${icon('fire')}</span><div><b>${H.racha.dias} días seguidos</b><span>Tu racha más larga. ${esc(H.racha.texto)}</span></div></li>`,
+    `<li><img src="${T[sn].cover300}" alt=""><div><b>${esc(sn)}</b><span>La que más saltas: ${sv} veces. Y aun así está en tu top.</span></div></li>`,
+    `<li><img src="${T[pn].cover300}" alt=""><div><b>${esc(pn)}</b><span>Tu primera canción del historial: ${esc(pf)}.</span></div></li>`,
+  ].join('');
+  fitAll();
+</script>
+<script src="nowbar.js"></script>
+</body>
+</html>

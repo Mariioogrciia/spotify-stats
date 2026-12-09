@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Escuchas — Artistas (maqueta)</title>
+<script>document.documentElement.dataset.paleta = new URLSearchParams(location.search).get('paleta') || 'cartel';</script>
+<link rel="stylesheet" href="node_modules/@fontsource-variable/big-shoulders-display/index.css">
+<link rel="stylesheet" href="mix.css">
+<link rel="stylesheet" href="nowbar.css">
+<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="inicio.html">Escuchas</a>
+  <nav class="tabs" id="tabs" aria-label="Secciones"></nav>
+  <span class="spacer"></span>
+  <span class="demo">Datos de ejemplo</span>
+  <span class="avatar" aria-label="Mario">M</span>
+</header>
+<main>
+  <div class="title-row">
+    <div><h1>Tus artistas</h1><p class="sub" id="sub"></p></div>
+    <div class="seg" role="group" aria-label="Periodo"><button aria-pressed="true">4 semanas</button><button aria-pressed="false">6 meses</button><button aria-pressed="false">1 año</button></div>
+  </div>
+  <div class="layout">
+    <div class="content">
+      <section class="card hero" id="hero"></section>
+      <section class="card">
+        <div class="sec-head"><div><h2>Tu cartel completo</h2><p>Con lo que suben y bajan frente a tus últimos 6 meses.</p></div><a href="#">Ver los 50</a></div>
+        <ol class="tiles big" id="t1"></ol>
+        <ol class="tiles small" id="t2"></ol>
+        <ol class="tiles tiny" id="t3"></ol>
+      </section>
+      <div class="two">
+        <section class="card">
+          <div class="sec-head"><div><h2>Siempre en tu cartel</h2><p>Están en tus tres tops: el del mes, el de 6 meses y el del año.</p></div></div>
+          <ol class="plist" id="fieles"></ol>
+        </section>
+        <section class="card">
+          <div class="sec-head"><div><h2>Tus géneros</h2><p>Cuántos de tus 50 artistas tocan cada uno.</p></div></div>
+          <div id="generos"></div>
+        </section>
+      </div>
+      <footer class="credit">Datos de <img src="logo/Full_Logo_Black_RGB.svg" alt="Spotify"></footer>
+    </div>
+    <aside data-np="card"></aside>
+  </div>
+</main>
+<aside data-np="bar" class="only-mobile"></aside>
+<nav class="bottom-tabs" id="btabs" aria-label="Secciones"></nav>
+
+<script src="data.js"></script>
+<script src="data-plataforma.js"></script>
+<script src="common.js"></script>
+<script src="panel.js"></script>
+<script>
+  shell('artistas');
+  const a = D.artists;
+  const withMov = (x) => ({ ...x, mov: X.movArt[x.name] });
+  document.getElementById('sub').textContent = `Top 50 · Tus últimas 4 semanas · ${periodDates()}`;
+  const [p4, p6, p12] = X.tresTopsArt;
+  document.getElementById('hero').innerHTML = `<img class="hero-art" src="${a[0].img}" alt="Foto de ${esc(a[0].name)}">
+    <div class="hero-text"><a class="nm" data-fit="128" href="${a[0].url}">${esc(a[0].name)}</a>
+      <p><strong>Tu nº 1 este mes.</strong> Ha subido un puesto frente a tus últimos 6 meses.</p>
+      <ul class="ranks3" aria-label="Sus puestos en tus tres tops"><li>4 semanas <b>nº ${p4}</b></li><li>6 meses <b>nº ${p6}</b></li><li>1 año <b>nº ${p12}</b></li></ul>
+      <div class="actions"><a class="btn btn-ink" href="${a[0].url}">ESCUCHAR EN SPOTIFY ${icon('out')}</a></div></div>`;
+  document.getElementById('t1').innerHTML = a.slice(1, 4).map((x, k) => tile(withMov(x), k + 1, true)).join('');
+  document.getElementById('t2').innerHTML = a.slice(4, 10).map((x, k) => tile(withMov(x), k + 4)).join('');
+  document.getElementById('t3').innerHTML = a.slice(10, 18).map((x, k) => tile(withMov(x), k + 10)).join('');
+  document.getElementById('fieles').innerHTML = X.fieles.map((n) => A[n]).map((x) => `<li><a href="${x.url}"><img src="${x.img320}" alt=""><span><b>${esc(x.name)}</b><span>nº ${a.indexOf(x) + 1} este mes</span></span></a></li>`).join('');
+  document.getElementById('generos').innerHTML = hbars(X.generos.map(([name, value]) => ({ name, value })), 'artistas');
+  fitAll();
+</script>
+<script src="nowbar.js"></script>
+</body>
+</html>

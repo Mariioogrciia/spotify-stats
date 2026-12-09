@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Escuchas — Inicio (maqueta)</title>
+<script>document.documentElement.dataset.paleta = new URLSearchParams(location.search).get('paleta') || 'cartel';</script>
+<link rel="stylesheet" href="node_modules/@fontsource-variable/big-shoulders-display/index.css">
+<link rel="stylesheet" href="mix.css">
+<link rel="stylesheet" href="nowbar.css">
+<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="inicio.html">Escuchas</a>
+  <nav class="tabs" id="tabs" aria-label="Secciones"></nav>
+  <span class="spacer"></span>
+  <span class="demo">Datos de ejemplo</span>
+  <span class="avatar" aria-label="Mario">M</span>
+</header>
+<main>
+  <div class="title-row">
+    <div><h1>Hola, Mario</h1><p class="sub" id="sub"></p></div>
+    <div class="seg" role="group" aria-label="Periodo"><button aria-pressed="true">4 semanas</button><button aria-pressed="false">6 meses</button><button aria-pressed="false">1 año</button></div>
+  </div>
+  <div class="layout">
+    <div class="content">
+      <section class="card hero" id="hero"></section>
+      <section class="card">
+        <div class="sec-head"><h2>El resto de tu cartel</h2><a data-to="artistas.html" href="artistas.html">Ver los 50</a></div>
+        <ol class="tiles big" id="big"></ol>
+        <ol class="tiles small" id="small"></ol>
+      </section>
+      <div class="two">
+        <section class="card"><div class="sec-head"><h2>Tus canciones</h2><a data-to="canciones.html" href="canciones.html">Ver las 50</a></div><ol class="setlist" id="tracks"></ol></section>
+        <section class="card">
+          <div class="sec-head"><div><h2>Nuevos en tu cartel</h2><p>Este mes sí, en todo el año no.</p></div><a data-to="artistas.html" href="artistas.html">Ver todos</a></div>
+          <ol class="plist" id="new"></ol>
+        </section>
+      </div>
+      <footer class="credit">Datos de <img src="logo/Full_Logo_Black_RGB.svg" alt="Spotify"></footer>
+    </div>
+    <aside data-np="card"></aside>
+  </div>
+</main>
+<aside data-np="bar" class="only-mobile"></aside>
+<nav class="bottom-tabs" id="btabs" aria-label="Secciones"></nav>
+
+<script src="data.js"></script>
+<script src="data-plataforma.js"></script>
+<script src="common.js"></script>
+<script src="panel.js"></script>
+<script>
+  shell('inicio');
+  const a = D.artists, t = D.tracks;
+  document.getElementById('sub').textContent = `Tus últimas 4 semanas · ${periodDates()}`;
+  document.getElementById('hero').innerHTML = `<img class="hero-art" src="${a[0].img}" alt="Foto de ${esc(a[0].name)}">
+    <div class="hero-text"><a class="nm" data-fit="128" href="${a[0].url}">${esc(a[0].name)}</a>
+      <p><strong>Cabeza de tu cartel.</strong> La artista que más has escuchado en las últimas 4 semanas.</p>
+      <div class="actions"><a class="btn btn-ink" href="${a[0].url}">ESCUCHAR EN SPOTIFY ${icon('out')}</a><button class="btn btn-line" type="button">${icon('share')} Compartir mi cartel</button></div></div>`;
+  document.getElementById('big').innerHTML = a.slice(1, 4).map((x, k) => tile(x, k + 1, true)).join('');
+  document.getElementById('small').innerHTML = a.slice(4, 10).map((x, k) => tile(x, k + 4)).join('');
+  document.getElementById('tracks').innerHTML = t.slice(0, 6).map((x, i) => `<li><span class="n">${i + 1}</span><img src="${x.cover300}" alt=""><div><b>${esc(x.name)}</b><span class="meta">${x.explicit ? '<span class="e" title="Explícita">E</span>' : ''}<span>${esc(x.artists)}</span></span></div><span class="d">${clock(x.ms)}</span></li>`).join('');
+  document.getElementById('new').innerHTML = a.filter((x) => X.movArt[x.name] === 'nuevo').map((x) => `<li><a href="${x.url}"><img src="${x.img320}" alt=""><span><b>${esc(x.name)}</b><span>nº ${a.indexOf(x) + 1} este mes</span></span></a></li>`).join('');
+  fitAll();
+</script>
+<script src="nowbar.js"></script>
+</body>
+</html>

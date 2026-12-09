@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Escuchas — Recientes (maqueta)</title>
+<script>document.documentElement.dataset.paleta = new URLSearchParams(location.search).get('paleta') || 'cartel';</script>
+<link rel="stylesheet" href="node_modules/@fontsource-variable/big-shoulders-display/index.css">
+<link rel="stylesheet" href="mix.css">
+<link rel="stylesheet" href="nowbar.css">
+<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="inicio.html">Escuchas</a>
+  <nav class="tabs" id="tabs" aria-label="Secciones"></nav>
+  <span class="spacer"></span>
+  <span class="demo">Datos de ejemplo</span>
+  <span class="avatar" aria-label="Mario">M</span>
+</header>
+<main>
+  <div class="title-row">
+    <div><h1>Recientes</h1><p class="sub">Tus 50 últimas escuchas, agrupadas en sesiones.</p></div>
+  </div>
+  <div class="layout">
+    <div class="content">
+      <section class="card hero" id="hero"></section>
+      <div class="two">
+        <section class="card day" id="hoy"></section>
+        <section class="card day" id="ayer"></section>
+      </div>
+      <footer class="credit">Datos de <img src="logo/Full_Logo_Black_RGB.svg" alt="Spotify"></footer>
+    </div>
+    <aside data-np="card"></aside>
+  </div>
+</main>
+<aside data-np="bar" class="only-mobile"></aside>
+<nav class="bottom-tabs" id="btabs" aria-label="Secciones"></nav>
+
+<script src="data.js"></script>
+<script src="data-plataforma.js"></script>
+<script src="common.js"></script>
+<script src="panel.js"></script>
+<script>
+  shell('recientes');
+  // Las 50 escuchas de ejemplo: lo que devuelve /me/player/recently-played, repartido en sesiones
+  // (una sesión termina cuando pasan más de 30 minutos sin música).
+  const AHORA = new Date(X.ahora).getTime();
+  const rnd = mulberry32(11);
+  const PESO = [9, 6, 6, 5, 4, 5, 3, 3, 4, 3];
+  const pick = () => { let r = rnd() * PESO.reduce((p, q) => p + q); for (let i = 0; i < PESO.length; i++) { r -= PESO[i]; if (r < 0) return D.tracks[i]; } return D.tracks[0]; };
+  const plan = [['2026-12-08T18:47:00+01:00', 13], ['2026-12-08T23:02:00+01:00', 9], ['2026-12-09T07:58:00+01:00', 10], ['2026-12-09T14:06:00+01:00', 6], [null, 12]];
+  const sesiones = plan.map(([ini, n]) => {
+    const tracks = []; let prev;
+    for (let k = 0; k < n; k++) { let tr = pick(); if (tr === prev) tr = pick(); tracks.push(tr); prev = tr; }
+    const gaps = tracks.map(() => Math.round(rnd() * 8000));
+    const total = tracks.reduce((s, tr, k) => s + tr.ms + gaps[k], 0);
+    let at = ini ? new Date(ini).getTime() : AHORA - 61000 - total;   // la última acaba justo cuando empieza lo que suena ahora
+    const plays = tracks.map((tr, k) => { const p = { tr, at }; at += tr.ms + gaps[k]; return p; });
+    return { ini: plays[0].at, plays, ms: tracks.reduce((s, tr) => s + tr.ms, 0) };
+  });
+  const hora = (ms) => new Date(ms).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+  const esHoy = (s) => new Date(s.ini).getDate() === new Date(AHORA).getDate();
+  const hoy = sesiones.filter(esHoy), ayer = sesiones.filter((s) => !esHoy(s));
+
+  // Resumen de hoy
+  const playsHoy = hoy.flatMap((s) => s.plays);
+  const msHoy = playsHoy.reduce((s, p) => s + p.tr.ms, 0);
+  const cuenta = {};
+  playsHoy.forEach((p) => { const n = firstArtist(p.tr); cuenta[n] = (cuenta[n] || 0) + 1; });
+  const [topName, topVeces] = Object.entries(cuenta).sort((p, q) => q[1] - p[1])[0];
+  const topArt = A[topName];
+  // Minutos de cada hora de hoy, repartiendo cada canción entre las horas que toca.
+  const porHora = Array(24).fill(0);
+  const medianoche = new Date(AHORA); medianoche.setHours(0, 0, 0, 0);
+  playsHoy.forEach(({ tr, at }) => {
+    let a = at, b = at + tr.ms;
+    while (a < b) { const h = Math.floor((a - medianoche) / 36e5), fin = Math.min(b, medianoche.getTime() + (h + 1) * 36e5); porHora[h] += (fin - a) / 6e4; a = fin; }
+  });
+  const hMax = porHora.indexOf(Math.max(...porHora));
+  document.getElementById('hero').innerHTML = `<img class="hero-art" src="${topArt.img}" alt="Foto de ${esc(topArt.name)}">
+    <div class="hero-text"><span class="fig" data-fit="96">${durText(msHoy)}</span>
+      <p><strong>De música hoy</strong>, en ${playsHoy.length} canciones. Lo que más has puesto: <strong>${esc(topArt.name)}</strong>, ${topVeces} veces.</p>
+      <figure class="chart"><div id="horas"></div><figcaption>Minutos por hora, hoy. Cuenta cada canción entera.</figcaption>
+      ${tabla('Minutos por hora, hoy', ['Hora', 'Minutos'], porHora.map((m, h) => [`${h}:00`, `${Math.round(m)} min`]).filter((r, h) => porHora[h] > 0))}</figure></div>`;
+  colChart(document.getElementById('horas'), porHora.map((m, h) => ({ value: m, tip: `${Math.round(m)} min|De ${h}:00 a ${(h + 1) % 24}:00` })), {
+    h: 132, title: 'Minutos por hora, hoy', focus: false, label: (h) => (h % 6 ? '' : `${h} h`), show: new Set([hMax]), fmt: (v) => `${Math.round(v)} min`,
+    mark: 'var(--on-paper)', axis: 'var(--on-paper-2)', val: 'var(--on-paper)', grid: 'color-mix(in srgb, var(--on-paper) 35%, transparent)',
+  });
+
+  // Sesiones: hoy y ayer, de la más reciente a la más antigua. Se ven 5 canciones y el resto se despliega.
+  const fila = ({ tr, at }) => `<li><span class="t">${hora(at)}</span><img src="${tr.cover300}" alt=""><div><b title="${esc(tr.name)}">${esc(tr.name)}</b><span class="meta">${tr.explicit ? '<span class="e" title="Explícita">E</span>' : ''}<span>${esc(tr.artists)}</span></span></div><span class="d">${clock(tr.ms)}</span></li>`;
+  const bloque = (s) => {
+    const rows = [...s.plays].reverse();
+    const extra = rows.length - 5;
+    return `<div class="ses"><div class="ses-h"><b>${hora(s.ini)}</b><span>${s.plays.length} canciones · ${durText(s.ms)}</span></div>
+      <ol class="setlist rec">${rows.map((p, k) => fila(p).replace('<li>', k < 5 ? '<li>' : '<li hidden>')).join('')}</ol>
+      ${extra > 0 ? `<button class="more" type="button" aria-expanded="false">Ver ${extra} más ${icon('more')}</button>` : ''}</div>`;
+  };
+  const dia = (titulo, list) => `<div class="sec-head"><h2>${titulo}</h2><span class="sec-n">${list.reduce((n, s) => n + s.plays.length, 0)} canciones</span></div>${[...list].reverse().map(bloque).join('')}`;
+  document.getElementById('hoy').innerHTML = dia('Hoy', hoy);
+  document.getElementById('ayer').innerHTML = dia('Ayer', ayer) + `<p class="note">Spotify solo guarda tus 50 últimas escuchas. Para verlo todo, <a data-to="historial.html" href="historial.html">sube tu historial</a>.</p>`;
+  shell('recientes');
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('.more'); if (!b) return;
+    const open = b.getAttribute('aria-expanded') !== 'true';
+    b.previousElementSibling.querySelectorAll('li').forEach((li, k) => { if (k >= 5) li.hidden = !open; });
+    b.setAttribute('aria-expanded', String(open));
+    b.innerHTML = open ? `Ver menos ${icon('less')}` : `Ver ${b.previousElementSibling.children.length - 5} más ${icon('more')}`;
+  });
+  fitAll();
+</script>
+<script src="nowbar.js"></script>
+</body>
+</html>
