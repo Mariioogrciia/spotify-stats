@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Escuchas — Lo estándar, bien hecho (maqueta)</title>
+<style>
+  :root {
+    --bg: #FFFFFF;
+    --surface: #F4F4F6;
+    --ink: #121216;
+    --ink-2: #5D5D6A;
+    --line: #E4E4EA;
+    --accent: rgb(40 80 140);
+    --accent-soft: rgb(40 80 140 / .1);
+    --sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--bg); color: var(--ink); font: 16px/1.45 var(--sans); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+  ::selection { background: var(--accent); color: #fff; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+  a { color: inherit; }
+  .ico { width: 20px; height: 20px; flex: none; }
+
+  header.top { display: flex; align-items: center; gap: 36px; padding: 16px 48px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 2; }
+  .brand { font-weight: 800; font-size: 20px; letter-spacing: -.01em; text-decoration: none; display: flex; align-items: center; gap: 10px; }
+  .brand svg { width: 26px; height: 26px; color: var(--accent); }
+  nav.tabs { display: flex; gap: 2px; }
+  nav.tabs a { text-decoration: none; padding: 8px 14px; font-size: 15px; font-weight: 600; color: var(--ink-2); border-radius: 8px; }
+  nav.tabs a[aria-current="page"] { color: var(--ink); background: var(--surface); }
+  .spacer { flex: 1; }
+  .demo { font-size: 12px; font-weight: 600; color: var(--ink-2); background: var(--surface); padding: 5px 10px; border-radius: 999px; }
+  .avatar { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; font-weight: 700; font-size: 15px; }
+
+  main { max-width: 1200px; margin: 0 auto; padding: 36px 48px 64px; }
+  .title-row { display: flex; align-items: end; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+  h1 { font-size: 44px; line-height: 1.05; letter-spacing: -.025em; font-weight: 800; }
+  .sub { color: var(--ink-2); margin-top: 6px; }
+  .seg { display: inline-flex; background: var(--surface); padding: 4px; border-radius: 10px; }
+  .seg button { font: 600 14px var(--sans); color: var(--ink-2); background: none; border: 0; padding: 8px 14px; border-radius: 7px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / .12), 0 1px 1px rgb(0 0 0 / .06); }
+
+  .grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 24px; margin-top: 28px; }
+  .card { background: var(--surface); border-radius: 14px; padding: 24px; }
+  .feature { display: grid; grid-template-columns: 272px 1fr; grid-template-rows: 1fr auto auto auto 1fr; column-gap: 28px; }
+  .feature img { grid-row: 1 / -1; }
+  .feature h2 { grid-row: 2; }
+  .feature p { grid-row: 3; }
+  .feature .btn { grid-row: 4; justify-self: start; }
+  .feature img { width: 272px; height: 272px; border-radius: 8px; display: block; }
+  .feature .rank { font-size: 15px; font-weight: 700; color: var(--accent); }
+  .feature h2 { font-size: 48px; line-height: 1; letter-spacing: -.03em; }
+  .feature p { color: var(--ink-2); margin-top: 12px; max-width: 32ch; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; margin-top: 22px; background: var(--ink); color: #fff; text-decoration: none; font-weight: 700; font-size: 13px; letter-spacing: .05em; padding: 12px 18px; border-radius: 999px; }
+  .now { display: grid; align-content: start; gap: 16px; }
+  .now h2, .sec h2 { font-size: 18px; letter-spacing: -.01em; }
+  .now-row { display: grid; grid-template-columns: 96px 1fr; gap: 16px; align-items: center; }
+  .now-row img { width: 96px; height: 96px; border-radius: 4px; display: block; }
+  .now-row b { display: block; font-size: 18px; }
+  .now-row span { color: var(--ink-2); }
+  .bar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 33%; background: var(--ink); }
+  .times { display: flex; justify-content: space-between; font-size: 13px; color: var(--ink-2); margin-top: -8px; }
+  .link { font-weight: 700; font-size: 13px; letter-spacing: .05em; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+
+  .sec { margin-top: 40px; }
+  .sec-head { display: flex; justify-content: space-between; align-items: baseline; }
+  .sec-head a { font-size: 14px; font-weight: 600; color: var(--ink-2); text-decoration: none; }
+  .artists { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 20px; margin-top: 16px; }
+  .artists img { width: 100%; aspect-ratio: 1; border-radius: 8px; display: block; }
+  .artists a { text-decoration: none; display: block; }
+  .artists b { display: block; margin-top: 10px; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .artists span { font-size: 13px; color: var(--ink-2); }
+  .tracks { list-style: none; padding: 0; margin-top: 12px; }
+  .tracks li { display: grid; grid-template-columns: 28px 48px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .tracks .n { color: var(--ink-2); text-align: right; font-size: 15px; }
+  .tracks img { width: 48px; height: 48px; border-radius: 4px; display: block; }
+  .tracks b { display: block; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tracks .meta { color: var(--ink-2); font-size: 14px; display: flex; align-items: center; gap: 6px; }
+  .tracks .e { font-size: 10px; font-weight: 700; background: var(--ink-2); color: #fff; border-radius: 2px; padding: 1px 4px; }
+  .tracks .d { color: var(--ink-2); font-size: 14px; }
+  footer.credit { display: flex; align-items: center; gap: 10px; color: var(--ink-2); font-size: 13px; margin-top: 40px; }
+  footer.credit img { width: 96px; height: auto; display: block; }
+  .bottom-tabs { display: none; }
+
+  .reveal { animation: up .5s cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes up { from { opacity: 0; transform: translateY(10px); } }
+  @media (prefers-reduced-motion: reduce) { .reveal { animation: none; } }
+
+  @media (max-width: 720px) {
+    body { padding-bottom: 72px; }
+    header.top { padding: 12px 16px; gap: 10px; }
+    nav.tabs { display: none; }
+    .demo { font-size: 11px; }
+    main { padding: 20px 16px 32px; }
+    h1 { font-size: 32px; }
+    .title-row { align-items: start; gap: 14px; }
+    .grid { grid-template-columns: 1fr; gap: 16px; margin-top: 18px; }
+    .card { padding: 16px; }
+    .feature { grid-template-columns: 112px 1fr; grid-template-rows: auto; gap: 14px 16px; }
+    .feature img { width: 112px; height: 112px; border-radius: 4px; grid-row: 1; }
+    .feature h2 { grid-row: 1; align-self: center; }
+    .feature p { grid-row: 2; grid-column: 1 / -1; }
+    .feature .btn { grid-row: 3; grid-column: 1 / -1; }
+    .feature h2 { font-size: 30px; }
+    .feature p { font-size: 15px; margin-top: 0; }
+    .btn { margin-top: 0; padding: 11px 16px; font-size: 12px; }
+    .now-row { grid-template-columns: 64px 1fr; }
+    .now-row img { width: 64px; height: 64px; }
+    .artists { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .artists img { border-radius: 4px; }
+    .bottom-tabs { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; height: 64px; background: #fff; border-top: 1px solid var(--line); }
+    .bottom-tabs a { display: grid; justify-items: center; align-content: center; gap: 3px; font-size: 11px; font-weight: 600; color: var(--ink-2); text-decoration: none; }
+    .bottom-tabs a[aria-current="page"] { color: var(--accent); }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 14v-4M8 18V6M12 15V9M16 20V4M20 14v-4"/></svg>Escuchas</a>
+  <nav class="tabs" id="tabs" aria-label="Secciones"></nav>
+  <span class="spacer"></span>
+  <span class="demo">Datos de ejemplo</span>
+  <span class="avatar" aria-label="Mario">M</span>
+</header>
+<main>
+  <div class="title-row reveal">
+    <div><h1>Hola, Mario</h1><p class="sub" id="sub"></p></div>
+    <div class="seg" role="group" aria-label="Periodo"><button aria-pressed="true">4 semanas</button><button aria-pressed="false">6 meses</button><button aria-pressed="false">1 año</button></div>
+  </div>
+  <div class="grid">
+    <section class="card feature reveal" style="animation-delay:.06s" id="feature"></section>
+    <section class="card now reveal" style="animation-delay:.12s" id="now"></section>
+  </div>
+  <section class="sec reveal" style="animation-delay:.18s">
+    <div class="sec-head"><h2>Tus artistas</h2><a href="#">Ver los 50</a></div>
+    <ol class="artists" id="artists"></ol>
+  </section>
+  <section class="sec reveal" style="animation-delay:.24s">
+    <div class="sec-head"><h2>Tus canciones</h2><a href="#">Ver las 50</a></div>
+    <ol class="tracks" id="tracks"></ol>
+  </section>
+  <footer class="credit">Datos de <img src="logo/Full_Logo_Green_RGB.svg" alt="Spotify"></footer>
+</main>
+<nav class="bottom-tabs" id="btabs" aria-label="Secciones"></nav>
+
+<script src="data.js"></script>
+<script src="common.js"></script>
+<script>
+  const a = D.artists, t = D.tracks, n = D.now;
+  document.getElementById('tabs').innerHTML = NAV.map(([, l], i) => `<a href="#" ${i ? '' : 'aria-current="page"'}>${l}</a>`).join('');
+  document.getElementById('btabs').innerHTML = NAV.map(([k, l], i) => `<a href="#" ${i ? '' : 'aria-current="page"'}>${icon(k)}<span>${l}</span></a>`).join('');
+  document.getElementById('sub').textContent = `Tus últimas 4 semanas · ${periodDates()}`;
+  document.getElementById('feature').innerHTML = `<img src="${a[0].img}" alt="Foto de ${esc(a[0].name)}"><h2>${esc(a[0].name)}</h2><p><span class="rank">Tu artista nº 1.</span> La que más has escuchado en las últimas 4 semanas, por delante de ${esc(a[1].name)} y ${esc(a[2].name)}.</p><a class="btn" href="${a[0].url}">ESCUCHAR EN SPOTIFY ${icon('out')}</a>`;
+  document.getElementById('now').innerHTML = `<h2>Sonando ahora</h2><div class="now-row"><img src="${n.cover300}" alt="Portada de ${esc(n.name)}"><div><b>${esc(n.name)}</b><span>${esc(n.artists)}</span></div></div><div class="bar" role="img" aria-label="Va por el minuto 1:01 de ${clock(n.ms)}"><i></i></div><div class="times"><span>1:01</span><span>${clock(n.ms)}</span></div><a class="link" href="${n.url}">ABRIR SPOTIFY ${icon('out')}</a>`;
+  document.getElementById('artists').innerHTML = a.slice(1, 7).map((x, i) => `<li><a href="${x.url}"><img src="${x.img320}" alt=""><b>${esc(x.name)}</b><span>nº ${i + 2}</span></a></li>`).join('');
+  document.getElementById('tracks').innerHTML = t.slice(0, 5).map((x, i) => `<li><span class="n">${i + 1}</span><img src="${x.cover64.replace('00004851', '00001e02')}" alt=""><div><b>${esc(x.name)}</b><span class="meta">${x.explicit ? '<span class="e" title="Explícita">E</span>' : ''}${esc(x.artists)}</span></div><span class="d">${clock(x.ms)}</span></li>`).join('');
+  artColor(n.cover300).then((rgb) => {
+    const c = inkOnWhite(rgb);
+    document.documentElement.style.setProperty('--accent', c);
+    document.documentElement.style.setProperty('--accent-soft', c.replace(')', ' / .1)'));
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Escuchas — Tu cartel (maqueta)</title>
+<link rel="stylesheet" href="node_modules/@fontsource-variable/big-shoulders-display/index.css">
+<style>
+  :root {
+    --paper: #FFC72C;
+    --ink: #17154A;
+    --ink-2: #5A3B00;   /* secundario: tono del propio amarillo, oscurecido */
+    --red: #E4322B;
+    --display: 'Big Shoulders Display Variable', 'Arial Narrow', sans-serif;
+    --sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html { background: var(--paper); }
+  body {
+    min-height: 100dvh; color: var(--ink); font: 16px/1.45 var(--sans); background: var(--paper);
+    font-variant-numeric: tabular-nums; display: grid; grid-template-rows: auto 1fr auto;
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection { background: var(--ink); color: var(--paper); }
+  :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; border-radius: 4px; }
+  a { color: inherit; }
+  .ico { width: 20px; height: 20px; flex: none; }
+
+  header.top { display: flex; align-items: center; gap: 40px; padding: 18px 48px; }
+  .brand { font: 800 30px/1 var(--display); letter-spacing: .01em; text-decoration: none; }
+  nav.tabs { display: flex; gap: 4px; }
+  nav.tabs a { text-decoration: none; padding: 9px 14px; font-weight: 600; font-size: 15px; border-radius: 999px; color: var(--ink-2); }
+  nav.tabs a[aria-current="page"] { background: var(--ink); color: var(--paper); }
+  .spacer { flex: 1; }
+  .demo { font-size: 12px; font-weight: 700; color: var(--ink-2); border: 1.5px solid currentColor; padding: 4px 10px; border-radius: 999px; }
+  .avatar { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: var(--paper); font-weight: 800; }
+
+  main { text-align: center; padding: 0 48px 28px; max-width: 1340px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; justify-content: center; }
+  h1 { font: 900 64px/0.95 var(--display); letter-spacing: .01em; }
+  .dates { margin-top: 10px; display: flex; justify-content: center; align-items: center; gap: 18px; flex-wrap: wrap; }
+  .dates time { font: 700 22px/1 var(--display); letter-spacing: .03em; }
+  .seg { display: inline-flex; gap: 0; border: 2px solid var(--ink); border-radius: 999px; overflow: hidden; }
+  .seg button { font: 700 14px var(--sans); color: var(--ink); background: none; border: 0; padding: 8px 16px; cursor: pointer; }
+  .seg button + button { border-left: 2px solid var(--ink); }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+
+  .lineup { margin-top: 30px; display: grid; gap: 14px; }
+  .head { display: flex; align-items: center; justify-content: center; gap: 36px; }
+  .head img { width: 232px; height: 232px; border-radius: 8px; display: block; box-shadow: 0 18px 40px -16px rgb(90 59 0 / .55); }
+  .head a { font: 900 200px/0.86 var(--display); letter-spacing: .005em; text-decoration: none; white-space: nowrap; }
+  .tier { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; column-gap: 0; row-gap: 4px; }
+  .tier a { text-decoration: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 12px; }
+  .tier a:hover, .head a:hover { text-decoration: underline; text-decoration-thickness: .06em; text-underline-offset: .08em; }
+  .tier .dot { width: .22em; height: .22em; border-radius: 50%; background: var(--red); margin: 0 .42em; flex: none; }
+  /* donde la línea se parte, el punto se convierte en salto: nunca queda colgando */
+  .tier .dot.eol { flex-basis: 100%; height: 0; margin: 0; visibility: hidden; }
+  .t2 { font: 800 76px/1 var(--display); }
+  .t2 img { width: 64px; height: 64px; border-radius: 4px; display: block; }
+  .t3 { font: 800 54px/1.05 var(--display); }
+  .t4 { font: 700 38px/1.1 var(--display); }
+  .t5 { font: 600 29px/1.15 var(--display); color: var(--ink-2); }
+  .lineup > * { animation: announce .5s cubic-bezier(.2,.8,.2,1) both; }
+  .t5 { animation-delay: .05s; } .t4 { animation-delay: .2s; } .t3 { animation-delay: .35s; } .t2 { animation-delay: .5s; } .head a { animation: announce-head .7s .7s cubic-bezier(.2,.8,.2,1) both; display: inline-block; }
+  .head { animation: none; }
+  @keyframes announce { from { opacity: 0; transform: translateY(14px); } }
+  @keyframes announce-head { from { opacity: 0; transform: translateY(24px); letter-spacing: .08em; } }
+
+  footer.sponsors {
+    background: #fff; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 18px;
+    padding: 14px 48px; border-top: 3px solid var(--ink);
+  }
+  .now img { width: 52px; height: 52px; border-radius: 4px; display: block; }
+  .now-meta { min-width: 0; text-align: left; }
+  .now-meta small { display: block; font-size: 12px; font-weight: 700; letter-spacing: .06em; color: #5b5b6b; }
+  .now-meta b { display: block; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .now-meta b span { font-weight: 400; color: #4a4a5a; }
+  .credit { display: flex; align-items: center; gap: 22px; }
+  .credit a { font-weight: 800; font-size: 13px; letter-spacing: .06em; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; padding: 10px 16px; border-radius: 999px; background: var(--ink); color: #fff; }
+  .credit .by { display: flex; align-items: center; gap: 10px; font-size: 13px; color: #4a4a5a; }
+  .credit img { width: 100px; height: auto; display: block; }
+  .bottom-tabs { display: none; }
+
+  @media (prefers-reduced-motion: reduce) { .lineup > *, .head a { animation: none; } }
+
+  /* ---------- móvil ---------- */
+  @media (max-width: 720px) {
+    body { display: block; padding-bottom: 148px; }
+    header.top { padding: 14px 16px; gap: 10px; }
+    .brand { font-size: 26px; }
+    nav.tabs { display: none; }
+    .demo { font-size: 11px; padding: 3px 8px; }
+    .avatar { width: 34px; height: 34px; }
+    main { padding: 0 14px 24px; display: block; }
+    h1 { font-size: 44px; }
+    .dates time { font-size: 18px; }
+    .dates { gap: 10px; }
+    .seg button { padding: 7px 12px; font-size: 13px; }
+    .lineup { margin-top: 18px; gap: 8px; }
+    .head { flex-direction: column; gap: 10px; }
+    .head img { width: 168px; height: 168px; border-radius: 4px; }
+    .head a { font-size: 96px; }
+    .t2 { font-size: 38px; }
+    .t2 img { width: 36px; height: 36px; }
+    .tier a { gap: 8px; }
+    .t3 { font-size: 27px; }
+    .t4 { font-size: 21px; }
+    .t5 { font-size: 18px; }
+    footer.sponsors { position: fixed; left: 0; right: 0; bottom: 64px; padding: 8px 14px; gap: 12px; border-top-width: 2px; }
+    .now img { width: 42px; height: 42px; }
+    .now-meta b { font-size: 15px; }
+    .credit a, .credit .by span { display: none; }
+    .credit img { width: 76px; }
+    .bottom-tabs {
+      display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; height: 64px;
+      background: var(--ink);
+    }
+    .bottom-tabs a { display: grid; justify-items: center; align-content: center; gap: 3px; font-size: 11px; font-weight: 600; color: #c9c6ff; text-decoration: none; }
+    .bottom-tabs a[aria-current="page"] { color: var(--paper); }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#">Escuchas</a>
+  <nav class="tabs" id="tabs" aria-label="Secciones"></nav>
+  <span class="spacer"></span>
+  <span class="demo">Datos de ejemplo</span>
+  <span class="avatar" aria-label="Mario">M</span>
+</header>
+
+<main>
+  <h1>Mario Sound</h1>
+  <div class="dates">
+    <time id="dates"></time>
+    <div class="seg" role="group" aria-label="Edición">
+      <button aria-pressed="true">4 semanas</button><button aria-pressed="false">6 meses</button><button aria-pressed="false">1 año</button>
+    </div>
+  </div>
+  <div class="lineup" id="lineup"></div>
+</main>
+
+<footer class="sponsors">
+  <div class="now"><img id="now-cover" alt=""></div>
+  <div class="now-meta"><small>SONANDO AHORA</small><b id="now-text"></b></div>
+  <div class="credit">
+    <a id="now-open" href="#">ESCUCHAR EN SPOTIFY <span id="out"></span></a>
+    <span class="by"><span>Datos de</span><img src="logo/Full_Logo_Black_RGB.svg" alt="Spotify"></span>
+  </div>
+</footer>
+<nav class="bottom-tabs" id="btabs" aria-label="Secciones"></nav>
+
+<script src="data.js"></script>
+<script src="common.js"></script>
+<script>
+  const a = D.artists;
+  document.getElementById('tabs').innerHTML = NAV.map(([, l], i) => `<a href="#" ${i ? '' : 'aria-current="page"'}>${l}</a>`).join('');
+  document.getElementById('btabs').innerHTML = NAV.map(([k, l], i) => `<a href="#" ${i ? '' : 'aria-current="page"'}>${icon(k)}<span>${l}</span></a>`).join('');
+  document.getElementById('dates').textContent = periodDates();
+  const link = (x, withImg) => `<a href="${x.url}">${withImg ? `<img src="${x.img320}" alt="">` : ''}${esc(x.name)}</a>`;
+  const row = (list, cls, withImg) => `<div class="tier ${cls}">${list.map((x) => link(x, withImg)).join('<span class="dot" aria-hidden="true"></span>')}</div>`;
+  document.getElementById('lineup').innerHTML =
+    `<div class="head"><img src="${a[0].img}" alt="Foto de ${esc(a[0].name)}"><a href="${a[0].url}">${esc(a[0].name)}</a></div>` +
+    row(a.slice(1, 4), 't2', true) + row(a.slice(4, 8), 't3') + row(a.slice(8, 13), 't4') + row(a.slice(13, 18), 't5');
+  const n = D.now;
+  document.getElementById('now-cover').src = n.cover300; document.getElementById('now-cover').alt = `Portada de ${n.name}`;
+  document.getElementById('now-text').innerHTML = `${esc(n.name)} <span>— ${esc(n.artists)}</span>`;
+  document.getElementById('now-open').href = n.url;
+  document.getElementById('out').innerHTML = icon('out');
+  // Un punto separador nunca se queda colgando al final de una línea.
+  function fixDots() {
+    const dots = [...document.querySelectorAll('.tier .dot')];
+    dots.forEach((d) => d.classList.remove('eol'));
+    const mid = (el) => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
+    for (const d of dots) if (Math.abs(mid(d.previousElementSibling) - mid(d.nextElementSibling)) > 4) d.classList.add('eol');
+  }
+  document.fonts.ready.then(() => setTimeout(fixDots, 1300)); addEventListener('resize', fixDots);
+</script>
+</body>
+</html>

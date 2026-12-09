@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Escuchas — Mezcla 2: cabezas de cartel (maqueta)</title>
+<link rel="stylesheet" href="node_modules/@fontsource-variable/big-shoulders-display/index.css">
+<link rel="stylesheet" href="mix.css">
+<link rel="stylesheet" href="nowbar.css">
+<style>
+  nav.tabs a[aria-current="page"] { background: var(--paper); color: var(--ink); }
+  main { max-width: 1240px; margin: 0 auto; padding: 26px 48px 0; }
+  .mast { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; flex-wrap: wrap; padding-bottom: 18px; border-bottom: 3px solid var(--ink); }
+  .mast h1 { font: 900 84px/0.84 var(--display); letter-spacing: .005em; color: var(--ink); }
+  .mast-side { display: grid; justify-items: end; gap: 10px; }
+  .mast-side time { font: 700 22px/1 var(--display); letter-spacing: .03em; color: var(--ink); }
+
+  .stage { display: grid; grid-template-columns: 420px minmax(0, 1fr); gap: 32px; margin-top: 26px; align-items: start; }
+  .heads { list-style: none; padding: 0; margin: 0; display: grid; gap: 26px; }
+  .subs { grid-template-columns: 1fr 1fr; }
+  .heads a { text-decoration: none; color: var(--ink); display: block; }
+  .heads img { width: 100%; height: auto; aspect-ratio: 1; border-radius: 8px; }
+  .cap { display: flex; align-items: baseline; gap: 12px; margin-top: 6px; min-width: 0; }
+  .rk { font: 900 34px/1 var(--display); color: var(--red); }
+  .nm { font: 900 48px/1.12 var(--display); letter-spacing: .005em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-top: .04em; }
+  .top1 .rk { font-size: 46px; }
+  .top1 .nm { font-size: 96px; }
+  .heads a:hover .nm { text-decoration: underline; text-decoration-thickness: .06em; text-underline-offset: .08em; }
+
+  .rest { margin-top: 22px; padding: 22px 0 4px; border-top: 3px solid var(--ink); }
+  .t3 { font: 800 42px/1.08 var(--display); }
+  .t3 img { width: 36px; height: 36px; }
+  .t4 { font: 700 30px/1.12 var(--display); }
+  .t5 { font: 600 24px/1.15 var(--display); color: var(--text-2); }
+  .sets { margin-top: 40px; }
+  .sets .setlist { columns: 2; column-gap: 40px; }
+  .sets .setlist li { break-inside: avoid; }
+  footer.credit { margin: 40px 0 0; }
+  .heads li, .rest > * { animation: announce .55s cubic-bezier(.2,.8,.2,1) both; }
+  .rest > :nth-child(3) { animation-delay: .05s; } .rest > :nth-child(2) { animation-delay: .15s; } .rest > :nth-child(1) { animation-delay: .25s; }
+  .subs li:nth-child(2) { animation-delay: .35s; } .subs li:nth-child(1) { animation-delay: .45s; } .top1 li { animation-delay: .6s; }
+  @keyframes announce { from { opacity: 0; transform: translateY(16px); } }
+  @media (prefers-reduced-motion: reduce) { .heads li, .rest > * { animation: none; } }
+
+  @media (max-width: 720px) {
+    main { padding: 14px 16px 0; }
+    .mast { padding-bottom: 12px; gap: 10px; }
+    .mast h1 { font-size: 52px; }
+    .mast-side { justify-items: start; }
+    .mast-side time { font-size: 18px; }
+    .seg button { padding: 7px 12px; font-size: 13px; }
+    .stage { grid-template-columns: 1fr; gap: 14px; margin-top: 16px; }
+    .heads { gap: 14px; }
+    .heads img { border-radius: 4px; }
+    .top1 img { border-radius: 8px; }
+    .top1 .nm { font-size: 64px; }
+    .top1 .rk { font-size: 36px; }
+    .nm { font-size: 32px; } .rk { font-size: 24px; }
+    .cap { gap: 8px; margin-top: 8px; }
+    .rest { margin-top: 8px; padding: 14px 0 0; }
+    .t3 { font-size: 28px; } .t3 img { width: 26px; height: 26px; } .tier a { gap: 6px; }
+    .t4 { font-size: 21px; } .t5 { font-size: 17px; }
+    .sets .setlist { columns: 1; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#">Escuchas</a>
+  <nav class="tabs" id="tabs" aria-label="Secciones"></nav>
+  <span class="spacer"></span>
+  <span class="demo">Datos de ejemplo</span>
+  <span class="avatar" aria-label="Mario">M</span>
+</header>
+<main>
+  <div class="mast">
+    <h1>Mario Sound</h1>
+    <div class="mast-side">
+      <time id="dates"></time>
+      <div class="seg" role="group" aria-label="Edición"><button aria-pressed="true">4 semanas</button><button aria-pressed="false">6 meses</button><button aria-pressed="false">1 año</button></div>
+    </div>
+  </div>
+  <div class="stage">
+    <ol class="heads top1" id="top1" aria-label="Cabeza de cartel"></ol>
+    <div>
+      <ol class="heads subs" id="subs" start="2" aria-label="Segundos del cartel"></ol>
+      <div class="rest lineup" id="rest"></div>
+    </div>
+  </div>
+  <section class="sets reveal" style="animation-delay:.7s">
+    <div class="sec-head"><h2>Tus canciones</h2><a href="#">Ver las 50</a></div>
+    <ol class="setlist" id="tracks"></ol>
+  </section>
+  <footer class="credit">Datos de <img src="logo/Full_Logo_Green_RGB.svg" alt="Spotify"></footer>
+</main>
+<aside data-np="bar"></aside>
+<nav class="bottom-tabs" id="btabs" aria-label="Secciones"></nav>
+
+<script src="data.js"></script>
+<script src="common.js"></script>
+<script>
+  const a = D.artists, t = D.tracks;
+  document.getElementById('tabs').innerHTML = tabsHtml(false);
+  document.getElementById('btabs').innerHTML = tabsHtml(true);
+  document.getElementById('dates').textContent = periodDates();
+  const head = (x, i, big) => `<li><a href="${x.url}"><img src="${big ? x.img : x.img320}" alt="Foto de ${esc(x.name)}"><span class="cap"><span class="rk">${String(i + 1).padStart(2, '0')}</span><span class="nm">${esc(x.name)}</span></span></a></li>`;
+  document.getElementById('top1').innerHTML = head(a[0], 0, true);
+  document.getElementById('subs').innerHTML = head(a[1], 1) + head(a[2], 2);
+  document.getElementById('rest').innerHTML = lineupRow(a.slice(3, 6), 't3', true) + lineupRow(a.slice(6, 11), 't4') + lineupRow(a.slice(11, 18), 't5');
+  document.getElementById('tracks').innerHTML = t.slice(0, 10).map((x, i) => `<li><span class="n">${i + 1}</span><img src="${x.cover300}" alt=""><div><b>${esc(x.name)}</b><span class="meta">${x.explicit ? '<span class="e" title="Explícita">E</span>' : ''}<span>${esc(x.artists)}</span></span></div><span class="d">${clock(x.ms)}</span></li>`).join('');
+  document.fonts.ready.then(() => setTimeout(() => fixDots(), 900));
+  addEventListener('resize', () => fixDots());
+</script>
+<script src="nowbar.js"></script>
+</body>
+</html>

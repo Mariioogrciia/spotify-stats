@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Escuchas — Mezcla 1: cartel arriba (maqueta)</title>
+<link rel="stylesheet" href="node_modules/@fontsource-variable/big-shoulders-display/index.css">
+<link rel="stylesheet" href="mix.css">
+<link rel="stylesheet" href="nowbar.css">
+<style>
+  main { max-width: 1240px; margin: 0 auto; padding: 28px 48px 0; }
+  .poster { background: var(--paper); color: var(--ink); border-radius: 16px; padding: 34px 40px 30px; text-align: center; }
+  .poster h1 { font: 900 56px/0.95 var(--display); letter-spacing: .01em; }
+  .dates { margin-top: 10px; display: flex; justify-content: center; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .dates time { font: 700 21px/1 var(--display); letter-spacing: .03em; }
+  .poster .lineup { margin-top: 22px; }
+  .head { display: flex; align-items: center; justify-content: center; gap: 30px; }
+  .head img { width: 184px; height: 184px; border-radius: 8px; box-shadow: 0 18px 36px -16px rgb(90 59 0 / .55); }
+  .head a { font: 900 156px/0.86 var(--display); letter-spacing: .005em; text-decoration: none; white-space: nowrap; color: var(--ink); }
+  .t2 { font: 800 62px/1 var(--display); }
+  .t2 img { width: 52px; height: 52px; }
+  .t3 { font: 800 40px/1.05 var(--display); }
+  .t4 { font: 700 28px/1.12 var(--display); color: var(--ink-2); }
+  .poster-actions { margin-top: 22px; display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
+  .lineup > * { animation: announce .5s cubic-bezier(.2,.8,.2,1) both; }
+  .t4 { animation-delay: .05s; } .t3 { animation-delay: .2s; } .t2 { animation-delay: .35s; } .head { animation-delay: .5s; }
+  @keyframes announce { from { opacity: 0; transform: translateY(14px); } }
+  @media (prefers-reduced-motion: reduce) { .lineup > * { animation: none; } }
+
+  .cols { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 40px; margin-top: 40px; }
+  .artgrid { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 16px; }
+  .artgrid a { text-decoration: none; display: block; }
+  .artgrid img { width: 100%; height: auto; aspect-ratio: 1; border-radius: 8px; }
+  .artgrid b { display: block; margin-top: 8px; font: 800 22px/1.05 var(--display); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .artgrid span { font-size: 13px; color: var(--text-2); }
+  footer.credit { margin: 40px 0 0; }
+
+  @media (max-width: 720px) {
+    main { padding: 12px 12px 0; }
+    .poster { padding: 22px 12px 20px; border-radius: 12px; }
+    .poster h1 { font-size: 40px; }
+    .dates time { font-size: 17px; }
+    .dates { gap: 10px; }
+    .seg button { padding: 7px 12px; font-size: 13px; }
+    .head { flex-direction: column; gap: 10px; }
+    .head img { width: 150px; height: 150px; border-radius: 4px; }
+    .head a { font-size: 84px; }
+    .t2 { font-size: 32px; } .t2 img { width: 30px; height: 30px; } .tier a { gap: 7px; }
+    .t3 { font-size: 24px; } .t4 { font-size: 18px; }
+    .poster-actions .btn { padding: 11px 14px; font-size: 12px; }
+    .cols { grid-template-columns: 1fr; gap: 28px; margin-top: 28px; padding: 0 4px; }
+    .artgrid { gap: 12px; } .artgrid img { border-radius: 4px; } .artgrid b { font-size: 18px; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#">Escuchas</a>
+  <nav class="tabs" id="tabs" aria-label="Secciones"></nav>
+  <span class="spacer"></span>
+  <span class="demo">Datos de ejemplo</span>
+  <span class="avatar" aria-label="Mario">M</span>
+</header>
+<main>
+  <section class="poster" aria-labelledby="fest">
+    <h1 id="fest">Mario Sound</h1>
+    <div class="dates">
+      <time id="dates"></time>
+      <div class="seg" role="group" aria-label="Edición"><button aria-pressed="true">4 semanas</button><button aria-pressed="false">6 meses</button><button aria-pressed="false">1 año</button></div>
+    </div>
+    <div class="lineup" id="lineup"></div>
+    <div class="poster-actions">
+      <button class="btn btn-ink" type="button">Compartir mi cartel</button>
+      <a class="btn btn-line" id="open-1" href="#">ESCUCHAR EN SPOTIFY <span id="out"></span></a>
+    </div>
+  </section>
+  <div class="cols">
+    <section class="reveal" style="animation-delay:.6s">
+      <div class="sec-head"><h2>Tus canciones</h2><a href="#">Ver las 50</a></div>
+      <ol class="setlist" id="tracks"></ol>
+    </section>
+    <section class="reveal" style="animation-delay:.7s">
+      <div class="sec-head"><h2>Tus artistas</h2><a href="#">Ver los 50</a></div>
+      <ol class="artgrid" id="artists"></ol>
+    </section>
+  </div>
+  <footer class="credit">Datos de <img src="logo/Full_Logo_Green_RGB.svg" alt="Spotify"></footer>
+</main>
+<aside data-np="bar"></aside>
+<nav class="bottom-tabs" id="btabs" aria-label="Secciones"></nav>
+
+<script src="data.js"></script>
+<script src="common.js"></script>
+<script>
+  const a = D.artists, t = D.tracks;
+  document.getElementById('tabs').innerHTML = tabsHtml(false);
+  document.getElementById('btabs').innerHTML = tabsHtml(true);
+  document.getElementById('dates').textContent = periodDates();
+  document.querySelector('.poster-actions .btn-ink').innerHTML = `${icon('share')} Compartir mi cartel`;
+  document.getElementById('out').innerHTML = icon('out');
+  document.getElementById('open-1').href = a[0].url;
+  document.getElementById('lineup').innerHTML =
+    `<div class="head"><img src="${a[0].img}" alt="Foto de ${esc(a[0].name)}"><a href="${a[0].url}">${esc(a[0].name)}</a></div>` +
+    lineupRow(a.slice(1, 4), 't2', true) + lineupRow(a.slice(4, 8), 't3') + lineupRow(a.slice(8, 18), 't4');
+  document.getElementById('tracks').innerHTML = t.slice(0, 6).map((x, i) => `<li><span class="n">${i + 1}</span><img src="${x.cover300}" alt=""><div><b>${esc(x.name)}</b><span class="meta">${x.explicit ? '<span class="e" title="Explícita">E</span>' : ''}<span>${esc(x.artists)}</span></span></div><span class="d">${clock(x.ms)}</span></li>`).join('');
+  document.getElementById('artists').innerHTML = a.slice(1, 7).map((x, i) => `<li><a href="${x.url}"><img src="${x.img320}" alt=""><b>${esc(x.name)}</b><span>nº ${i + 2}</span></a></li>`).join('');
+  document.fonts.ready.then(() => setTimeout(() => fixDots(), 900));
+  addEventListener('resize', () => fixDots());
+</script>
+<script src="nowbar.js"></script>
+</body>
+</html>

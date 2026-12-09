@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Escuchas — Mezcla 3: panel de festival (maqueta)</title>
+<link rel="stylesheet" href="node_modules/@fontsource-variable/big-shoulders-display/index.css">
+<link rel="stylesheet" href="mix.css">
+<link rel="stylesheet" href="nowbar.css">
+<style>
+  body { padding-bottom: 48px; background: var(--surface); }
+  header.top { background: var(--surface); }
+  .demo { background: #fff; }
+  main { max-width: 1340px; margin: 0 auto; padding: 22px 40px 0; }
+  .title-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+  h1 { font: 900 60px/0.9 var(--display); letter-spacing: .005em; color: var(--ink); }
+  .sub { color: var(--text-2); margin-top: 6px; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 22px; align-items: start; margin-top: 20px; }
+  .content { display: grid; gap: 22px; min-width: 0; }
+  .card { border-radius: 16px; padding: 24px; background: #fff; }
+  .c-head { background: var(--paper); color: var(--ink); display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 28px; align-items: center; }
+  .c-head img { width: 236px; height: 236px; border-radius: 8px; box-shadow: 0 18px 36px -16px rgb(90 59 0 / .55); }
+  .c-head .nm { font: 900 128px/0.84 var(--display); letter-spacing: .005em; text-decoration: none; display: block; white-space: nowrap; }
+  .c-head p { color: var(--ink-2); font-size: 17px; margin-top: 12px; max-width: 40ch; }
+  .c-head p strong { color: var(--ink); }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+  .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+  .sec-head p { color: var(--text-2); font-size: 14px; margin-top: 4px; }
+  .c-new { display: grid; gap: 14px; }
+  .newgrid { list-style: none; padding: 0; display: grid; }
+  .newgrid a { text-decoration: none; display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 14px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .newgrid img { width: 56px; height: 56px; border-radius: 4px; }
+  .newgrid b { display: block; font: 800 24px/1.12 var(--display); color: var(--ink); padding-top: .04em; }
+  .newgrid span { font-size: 13px; color: var(--text-2); }
+  .newgrid .new { display: inline-block; font: 700 11px var(--sans); letter-spacing: .05em; background: var(--paper); color: var(--ink); border-radius: 4px; padding: 3px 6px; margin-right: 6px; }
+  [data-np="card"] { position: sticky; top: 84px; }
+  [data-np="card"] .np-p-title { font-size: 40px; }
+  .only-mobile { display: none; }
+  footer.credit { margin: 6px 0 0; }
+  .c-head, .c-rest, .two > * { animation: up .5s cubic-bezier(.2,.8,.2,1) both; }
+  .c-rest { animation-delay: .08s; } .two > :nth-child(1) { animation-delay: .14s; } .two > :nth-child(2) { animation-delay: .2s; }
+
+  /* ---- «El resto de tu cartel», versión A: fotos por niveles ---- */
+  .v-photos .tiles { list-style: none; padding: 0; display: grid; gap: 16px; margin-top: 16px; }
+  .v-photos .big { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .v-photos .small { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-top: 20px; }
+  .v-photos a { text-decoration: none; color: var(--ink); display: block; }
+  .v-photos img { width: 100%; height: auto; aspect-ratio: 1; border-radius: 8px; }
+  .v-photos .small img { border-radius: 4px; }
+  .v-photos .cap { display: flex; align-items: baseline; gap: 8px; margin-top: 8px; min-width: 0; }
+  .v-photos .rk { font: 800 26px/1 var(--display); color: var(--red); flex: none; }
+  .v-photos .nm { font: 800 30px/1.12 var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-top: .04em; }
+  .v-photos .small .rk { font-size: 18px; }
+  .v-photos .small .cap { align-items: flex-start; }
+  .v-photos .small .nm { font-size: 20px; white-space: normal; overflow: visible; line-height: 1.02; }
+  .v-photos a:hover .nm { text-decoration: underline; }
+
+  /* ---- versión B: lista de éxitos con movimiento frente a 6 meses ---- */
+  .v-chart .chart { list-style: none; padding: 0; margin-top: 8px; display: grid; grid-auto-flow: column; grid-template-rows: repeat(5, auto); grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 36px; }
+  .v-chart li { display: grid; grid-template-columns: 34px 52px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); }
+  .v-chart .rk { font: 800 28px/1 var(--display); color: var(--ink); text-align: right; }
+  .v-chart img { width: 52px; height: 52px; border-radius: 4px; }
+  .v-chart .nm { font: 800 26px/1.12 var(--display); color: var(--ink); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-top: .04em; }
+  .v-chart .nm:hover { text-decoration: underline; }
+  .mv { display: inline-flex; align-items: center; gap: 2px; font: 700 14px var(--sans); min-width: 44px; justify-content: flex-end; }
+  .mv .ico { width: 16px; height: 16px; }
+  .mv.up { color: var(--ink); } .mv.down { color: var(--red); } .mv.same { color: var(--text-2); }
+  .mv.new { min-width: 0; background: var(--paper); color: var(--ink); padding: 4px 7px; border-radius: 4px; letter-spacing: .05em; font-size: 11px; }
+
+  /* ---- versión C: el mismo cartel, en claro ---- */
+  .v-poster .lineup { margin-top: 16px; gap: 10px; }
+  .v-poster .t2 { font: 800 54px/1.04 var(--display); } .v-poster .t2 img { width: 46px; height: 46px; }
+  .v-poster .t3 { font: 800 38px/1.08 var(--display); } .v-poster .t3 img { width: 32px; height: 32px; }
+  .v-poster .tier a { gap: 10px; }
+  .v-poster .t4 { font: 700 28px/1.12 var(--display); }
+  .v-poster .t5 { font: 600 22px/1.15 var(--display); color: var(--text-2); }
+
+  @media (max-width: 1100px) { .two { grid-template-columns: 1fr; } }
+  @media (max-width: 720px) {
+    body { padding-bottom: 150px; }
+    main { padding: 14px 12px 0; }
+    h1 { font-size: 44px; }
+    .seg button { padding: 7px 12px; font-size: 13px; }
+    .layout { grid-template-columns: 1fr; margin-top: 14px; }
+    [data-np="card"] { display: none; }
+    .only-mobile { display: block; }
+    .card { padding: 16px; border-radius: 12px; }
+    .c-head { grid-template-columns: 120px minmax(0, 1fr); gap: 14px 16px; }
+    .c-head img { width: 120px; height: 120px; border-radius: 4px; }
+    .c-text { display: contents; }
+    .c-head .nm { font-size: 60px; align-self: center; }
+    .c-head p, .c-head .actions { grid-column: 1 / -1; }
+    .c-head p { margin-top: 0; font-size: 15px; }
+    .c-head .actions { margin-top: 0; }
+    .btn { padding: 11px 14px; font-size: 12px; }
+    .v-photos .big { gap: 10px; } .v-photos .small { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+    .v-photos img { border-radius: 4px; }
+    .v-photos .cap { align-items: flex-start; } .v-photos .nm { font-size: 20px; white-space: normal; overflow: visible; line-height: 1.02; } .v-photos .rk { font-size: 17px; }
+    .v-photos .small .nm { font-size: 18px; } .v-photos .small .rk { font-size: 15px; }
+    .v-photos .cap { gap: 5px; margin-top: 6px; }
+    .v-chart .chart { grid-auto-flow: row; grid-template-columns: 1fr; grid-template-rows: none; }
+    .v-chart li { grid-template-columns: 28px 44px minmax(0, 1fr) auto; gap: 12px; padding: 7px 0; }
+    .v-chart img { width: 44px; height: 44px; }
+    .v-chart .nm { font-size: 22px; } .v-chart .rk { font-size: 24px; }
+    .v-poster .t2 { font-size: 30px; } .v-poster .t2 img { width: 26px; height: 26px; }
+    .v-poster .t3 { font-size: 24px; } .v-poster .t3 img { width: 20px; height: 20px; } .v-poster .tier a { gap: 6px; }
+    .v-poster .t4 { font-size: 19px; } .v-poster .t5 { font-size: 16px; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#">Escuchas</a>
+  <nav class="tabs" id="tabs" aria-label="Secciones"></nav>
+  <span class="spacer"></span>
+  <span class="demo">Datos de ejemplo</span>
+  <span class="avatar" aria-label="Mario">M</span>
+</header>
+<main>
+  <div class="title-row">
+    <div><h1>Hola, Mario</h1><p class="sub" id="sub"></p></div>
+    <div class="seg" role="group" aria-label="Periodo"><button aria-pressed="true">4 semanas</button><button aria-pressed="false">6 meses</button><button aria-pressed="false">1 año</button></div>
+  </div>
+  <div class="layout">
+    <div class="content">
+      <section class="card c-head" id="head"></section>
+      <section class="card c-rest" id="rest"></section>
+      <div class="two">
+        <section class="card"><div class="sec-head"><h2>Tus canciones</h2><a href="#">Ver las 50</a></div><ol class="setlist" id="tracks"></ol></section>
+        <section class="card c-new">
+          <div class="sec-head"><div><h2>Nuevos en tu cartel</h2><p>Este mes sí, en todo el año no.</p></div><a href="#">Ver todos</a></div>
+          <ol class="newgrid" id="new"></ol>
+        </section>
+      </div>
+      <footer class="credit">Datos de <img src="logo/Full_Logo_Green_RGB.svg" alt="Spotify"></footer>
+    </div>
+    <aside data-np="card"></aside>
+  </div>
+</main>
+<aside data-np="bar" class="only-mobile"></aside>
+<nav class="bottom-tabs" id="btabs" aria-label="Secciones"></nav>
+
+<script src="data.js"></script>
+<script src="common.js"></script>
+<script>
+  const a = D.artists, t = D.tracks;
+  const variant = new URLSearchParams(location.search).get('resto') || 'fotos';
+  const isNew = new Set(['Bizarrap', 'Aitana', 'Tame Impala', 'Billie Eilish']);
+  // Movimiento de ejemplo frente al top de 6 meses (en la app sale de comparar los dos tops de Spotify).
+  const MOVE = { 'Bad Bunny': 1, 'Quevedo': -1, 'C. Tangana': 0, 'KAROL G': 4, 'Feid': -2, 'Rauw Alejandro': 2, 'Myke Towers': 0, 'Arctic Monkeys': -3 };
+  document.getElementById('tabs').innerHTML = tabsHtml(false);
+  document.getElementById('btabs').innerHTML = tabsHtml(true);
+  document.getElementById('sub').textContent = `Tus últimas 4 semanas · ${periodDates()}`;
+  document.getElementById('head').innerHTML = `<img src="${a[0].img}" alt="Foto de ${esc(a[0].name)}"><div class="c-text"><a class="nm" href="${a[0].url}">${esc(a[0].name)}</a><p><strong>Cabeza de tu cartel.</strong> La artista que más has escuchado en las últimas 4 semanas.</p><div class="actions"><a class="btn btn-ink" href="${a[0].url}">ESCUCHAR EN SPOTIFY ${icon('out')}</a><button class="btn btn-line" type="button">${icon('share')} Compartir mi cartel</button></div></div>`;
+
+  const rk = (i) => String(i + 1).padStart(2, '0');
+  const tile = (x, i, big) => `<li><a href="${x.url}" title="${esc(x.name)}"><img src="${big ? x.img : x.img320}" alt=""><span class="cap"><span class="rk">${rk(i)}</span><span class="nm">${esc(x.name)}</span></span></a></li>`;
+  const move = (x) => {
+    if (isNew.has(x.name)) return '<span class="mv new">NUEVO</span>';
+    const m = MOVE[x.name] ?? 0;
+    if (m > 0) return `<span class="mv up" aria-label="Sube ${m}">${icon('up')}${m}</span>`;
+    if (m < 0) return `<span class="mv down" aria-label="Baja ${-m}">${icon('dn')}${-m}</span>`;
+    return `<span class="mv same" aria-label="Igual">${icon('same')}</span>`;
+  };
+  const head = (sub) => `<div class="sec-head"><div><h2>El resto de tu cartel</h2>${sub ? `<p>${sub}</p>` : ''}</div><a href="#">Ver los 50</a></div>`;
+  const rest = document.getElementById('rest');
+  if (variant === 'lista') {
+    rest.classList.add('v-chart');
+    rest.innerHTML = head('Puestos frente a tus últimos 6 meses.') + `<ol class="chart">${a.slice(1, 11).map((x, k) => `<li><span class="rk">${k + 2}</span><img src="${x.img320}" alt=""><a class="nm" href="${x.url}" title="${esc(x.name)}">${esc(x.name)}</a>${move(x)}</li>`).join('')}</ol>`;
+  } else if (variant === 'cartel') {
+    rest.classList.add('v-poster');
+    rest.innerHTML = head() + `<div class="lineup">${lineupRow(a.slice(1, 4), 't2', true) + lineupRow(a.slice(4, 8), 't3', true) + lineupRow(a.slice(8, 13), 't4') + lineupRow(a.slice(13, 18), 't5')}</div>`;
+  } else {
+    rest.classList.add('v-photos');
+    rest.innerHTML = head() + `<ol class="tiles big">${a.slice(1, 4).map((x, k) => tile(x, k + 1, true)).join('')}</ol><ol class="tiles small">${a.slice(4, 10).map((x, k) => tile(x, k + 4)).join('')}</ol>`;
+  }
+  document.getElementById('tracks').innerHTML = t.slice(0, 6).map((x, i) => `<li><span class="n">${i + 1}</span><img src="${x.cover300}" alt=""><div><b>${esc(x.name)}</b><span class="meta">${x.explicit ? '<span class="e" title="Explícita">E</span>' : ''}<span>${esc(x.artists)}</span></span></div><span class="d">${clock(x.ms)}</span></li>`).join('');
+  document.getElementById('new').innerHTML = a.filter((x) => isNew.has(x.name)).map((x) => `<li><a href="${x.url}"><img src="${x.img320}" alt=""><span><b>${esc(x.name)}</b><span>nº ${a.indexOf(x) + 1} este mes</span></span></a></li>`).join('');
+  document.fonts.ready.then(() => setTimeout(() => fixDots(), 900));
+  addEventListener('resize', () => fixDots());
+</script>
+<script src="nowbar.js"></script>
+</body>
+</html>

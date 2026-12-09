@@ -1,0 +1,81 @@
+# Product
+
+<!-- impeccable:product-schema 1 -->
+
+## Platform
+
+web
+
+## Users
+
+Mario y algunos amigos suyos: como mucho 5 cuentas, porque el modo desarrollo de Spotify no permite más y la cuenta dueña de la app necesita Premium. Son oyentes habituales de Spotify en España que quieren ver sus estadísticas cuando les apetece, sin esperar al Wrapped de diciembre. La miran tanto en el móvil como en el ordenador, a partes iguales.
+
+## Product Purpose
+
+Ver en cualquier momento tus estadísticas de escucha de Spotify:
+
+- tus artistas y canciones top en tres periodos (unas 4 semanas, unos 6 meses y alrededor de un año);
+- lo último que escuchaste (las 50 últimas escuchas) y lo que suena ahora;
+- y, si subes tu historial ampliado descargado de Spotify, tus minutos totales, rachas, horarios y tops de toda la vida.
+
+Éxito: abrirla y reconocerte en tu música en segundos, y que apetezca volver y enseñársela a los amigos.
+
+## Positioning
+
+Junta los datos en vivo de la API (tops por periodo, recientes, lo que suena) con el historial completo de la descarga de datos de Spotify, algo que el Wrapped no enseña cuando tú quieres. Todo ocurre en el navegador: sin servidor ni cuentas propias, y los datos no salen del dispositivo.
+
+## Operating Context
+
+- Se inicia sesión directamente con Spotify (OAuth con PKCE), sin contraseña propia ni servidor.
+- El historial ampliado se pide en spotify.com → Cuenta → Privacidad → «Descargar tus datos» y tarda hasta 30 días. Se suben los `Streaming_History_Audio_*.json`, que se quedan guardados en IndexedDB.
+- Se usa en ratos sueltos: por curiosidad, para comparar periodos y para enseñársela a los amigos.
+
+## Capabilities and Constraints
+
+- Stack existente: Vite + TypeScript sin framework, web estática. Interfaz en español.
+- Secciones: Inicio, Artistas, Canciones, Recientes e Historial.
+- API de Spotify en modo desarrollo (cambios de febrero de 2026):
+  - Se ha quitado `popularity` y `followers` de los artistas, `popularity` de canciones y álbumes, y `country`, `product` y `email` del usuario.
+  - La búsqueda devuelve como mucho 10 resultados, ya no existe «Get Several Artists/Tracks» y en las playlists `tracks` se llama ahora `items`.
+  - Siguen disponibles: `/me/top`, recently-played, currently-playing, `/me/tracks`, `/me/following`, `/me/playlists`, `/search` y `/artists/{id}`. Los artistas siguen trayendo `images` (fotos) y `genres`.
+- La API no da minutos ni número de reproducciones: eso solo sale del historial descargado.
+- Niveles de acceso de Spotify (2026):
+  - Ahora está en el nivel Personal: proyecto propio y sin ánimo de lucro, la cuenta dueña con Premium y hasta 5 usuarios más, dados de alta a mano en el panel (User Management).
+  - Para abrirla a cualquiera hace falta el nivel Business: empresa registrada, verificación y aprobación de Spotify, que se pide desde el panel.
+  - El historial descargado no usa la API, así que esa parte funciona para cualquiera.
+  - Desde julio de 2026 cada desarrollador puede tener hasta 25 apps y, en el nivel Personal, las cuotas se cuentan por cuenta de desarrollador. Si se agotan, la API responde 429 con `"reason": "QUOTA_EXCEEDED"`: no se reintenta y se avisa con algo como «Esta función no está disponible ahora mismo». Un 429 sin `reason` es límite de ritmo y se reintenta de 3 a 5 veces respetando `Retry-After`.
+  - Desde mayo de 2026 `/me` trae `account_id`, que es estable: es el que identifica cada cuenta.
+- Normas de diseño de Spotify, obligatorias al mostrar su contenido:
+  - Portadas e imágenes: sin recortar; sin texto, imágenes ni logos encima; sin animarlas, distorsionarlas ni difuminarlas.
+  - Esquinas redondeadas de 4 px en pantallas pequeñas y medianas, y de 8 px en las grandes.
+  - Metadatos tal como los da Spotify y siempre legibles. Se pueden truncar si se puede ver el texto entero.
+  - Todo dato de Spotify enlaza a Spotify («Abrir Spotify», «Escuchar en Spotify»…).
+  - Atribución con el logo completo oficial de Spotify, de al menos 70 px. El logo verde solo va sobre negro o blanco; sobre otros fondos, monocromo.
+  - Se permite sacar el color de la portada para el fondo; si no se puede, se usa #191414.
+  - El nombre y el logo de la app no pueden llevar «Spotify» ni parecerse a su marca (nada de verde Spotify, círculo ni ondas); decir que es «para Spotify» sí vale. No se puede emparejar con otras marcas.
+  - Fuente recomendada: la sans-serif del sistema (Helvetica Neue, Helvetica, Arial).
+
+## Brand Commitments
+
+- Nombre provisional: «Escuchas», pendiente de confirmar.
+- Voz: español de España, cercano y con humor.
+
+## Evidence on Hand
+
+- Datos reales: los de la cuenta de cada usuario, por la API, y su historial descargado. En el repositorio no hay datos reales.
+- Las pruebas usan datos sintéticos (`testdata/` fuera del repo y `mock.cjs`), que nunca se presentan como reales.
+- Las fotos de artistas y las portadas solo pueden venir de Spotify; no se inventan ni se sustituyen.
+
+## Product Principles
+
+1. Tu música es la protagonista: fotos y portadas reales de Spotify, nunca sustitutos.
+2. Cuando tú quieras: abrir y reconocerse en segundos, en cualquier época del año.
+3. Privada por diseño: nada sale del navegador.
+4. Honesta con los datos: deja claro qué sale de la API y qué del historial, y sus límites.
+5. Emocionar sin manipular el contenido de Spotify.
+
+## Accessibility & Inclusion
+
+- WCAG 2.1 AA.
+- Respeta «reducir movimiento».
+- Contraste suficiente en cualquier color de acento sacado de una portada.

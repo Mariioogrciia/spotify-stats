@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Escuchas — En directo (maqueta)</title>
+<link rel="stylesheet" href="node_modules/@fontsource-variable/doto/full.css">
+<style>
+  :root {
+    --ground: rgb(24 52 214);
+    --ground-deep: rgb(12 26 120);
+    --tint: rgb(208 220 255);
+    --lit: rgb(150 180 255);
+    --shadow: rgb(6 12 70 / .55);
+    --led: 'Doto Variable', ui-monospace, monospace;
+    --sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html { background: var(--ground); }
+  body {
+    min-height: 100dvh; color: #fff; font: 16px/1.45 var(--sans);
+    font-variant-numeric: tabular-nums;
+    background-color: var(--ground);
+    /* rejilla de LED: solo en el fondo, nunca sobre fotos ni portadas */
+    background-image: radial-gradient(circle at 50% 50%, rgb(255 255 255 / .09) 0 1.15px, transparent 1.5px);
+    background-size: 6px 6px;
+    display: grid; grid-template-rows: auto 1fr auto;
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection { background: #fff; color: var(--ground); }
+  :focus-visible { outline: 3px solid #fff; outline-offset: 3px; border-radius: 4px; }
+  a { color: inherit; }
+  .ico { width: 20px; height: 20px; flex: none; }
+
+  header.top {
+    display: flex; align-items: center; gap: 40px; padding: 22px 56px 0;
+  }
+  .brand { font: 900 30px/1 var(--led); font-variation-settings: 'ROND' 100; letter-spacing: .02em; text-decoration: none; }
+  nav.tabs { display: flex; gap: 6px; }
+  nav.tabs a {
+    text-decoration: none; padding: 10px 14px 14px; font-weight: 600; font-size: 15px;
+    color: var(--tint); position: relative; border-radius: 6px;
+  }
+  nav.tabs a[aria-current="page"] { color: #fff; }
+  nav.tabs a[aria-current="page"]::after {
+    content: ""; position: absolute; left: 14px; right: 14px; bottom: 4px; height: 4px;
+    background: radial-gradient(circle, #fff 0 1.6px, transparent 2px) 0 0 / 6px 4px repeat-x;
+  }
+  .spacer { flex: 1; }
+  .demo {
+    font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--tint);
+    border: 1px solid rgb(255 255 255 / .35); padding: 5px 10px; border-radius: 999px;
+  }
+  .avatar {
+    width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+    background: #fff; color: var(--ground); font-weight: 800;
+  }
+
+  main {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 64px;
+    align-items: center; padding: 24px 56px 40px; max-width: 1440px; width: 100%; margin: 0 auto;
+  }
+  h1 {
+    font: 900 168px/0.92 var(--led); font-variation-settings: 'ROND' 100; letter-spacing: .01em; white-space: nowrap;
+    margin-left: -6px; animation: power 1.4s cubic-bezier(.2,.7,.2,1) both;
+  }
+  @keyframes power {
+    0% { font-weight: 100; opacity: 0; }
+    12% { opacity: 1; }
+    18% { opacity: .35; }
+    26% { opacity: 1; }
+    100% { font-weight: 900; opacity: 1; }
+  }
+  .lede { font-size: 26px; line-height: 1.3; margin-top: 22px; max-width: 30ch; color: var(--tint); }
+  .lede strong { color: #fff; font-weight: 700; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 22px; margin-top: 30px; }
+  .seg { display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: rgb(0 0 40 / .28); }
+  .seg button {
+    font: 600 15px var(--sans); color: var(--tint); background: none; border: 0;
+    padding: 10px 18px; border-radius: 999px; cursor: pointer;
+  }
+  .seg button[aria-pressed="true"] { background: #fff; color: var(--ground); }
+  .open { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; letter-spacing: .06em; text-decoration: none; padding: 10px 2px; }
+  .open:hover { text-decoration: underline; text-underline-offset: 5px; }
+
+  .ranks { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 32px; margin-top: 44px; max-width: 640px; }
+  .ranks li { display: grid; grid-template-columns: 52px 56px 1fr; align-items: center; gap: 14px; }
+  .ranks .n { font: 900 36px/1 var(--led); font-variation-settings: 'ROND' 100; color: var(--tint); }
+  .ranks img { width: 56px; height: 56px; border-radius: 4px; display: block; }
+  .ranks a { font-weight: 700; font-size: 18px; text-decoration: none; }
+  .ranks a:hover { text-decoration: underline; }
+
+  .photo { width: min(540px, 62vh); }
+  .photo img {
+    width: 100%; height: auto; aspect-ratio: 1; display: block; border-radius: 8px;
+    box-shadow: 0 30px 60px -18px var(--shadow), 0 8px 18px -6px var(--shadow);
+  }
+
+  .ticker {
+    background: #000; color: var(--lit); display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center; gap: 20px; padding: 12px 56px;
+  }
+  .ticker img { width: 48px; height: 48px; border-radius: 4px; display: block; }
+  .marquee { overflow: hidden; white-space: nowrap; mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent); }
+  .marquee .track { display: inline-flex; animation: run 26s linear infinite; }
+  .marquee span { font: 800 30px/1 var(--led); font-variation-settings: 'ROND' 100; letter-spacing: .04em; padding-right: 1.2em; }
+  .marquee:hover .track { animation-play-state: paused; }
+  @keyframes run { to { transform: translateX(-50%); } }
+  .credit { display: flex; align-items: center; gap: 18px; font-size: 13px; color: #c8c8c8; }
+  .credit a { font-weight: 700; color: #fff; letter-spacing: .06em; font-size: 13px; text-decoration: none; display: inline-flex; gap: 6px; align-items: center; }
+  .credit img { width: 96px; height: auto; border-radius: 0; }
+  .bottom-tabs { display: none; }
+
+  @media (prefers-reduced-motion: reduce) {
+    h1, .marquee .track { animation: none; }
+  }
+
+  /* ---------- móvil ---------- */
+  @media (max-width: 720px) {
+    body { padding-bottom: 136px; display: block; }
+    header.top { padding: 16px 20px 0; gap: 12px; }
+    .brand { font-size: 24px; }
+    nav.tabs { display: none; }
+    .demo { font-size: 11px; padding: 4px 8px; }
+    .avatar { width: 34px; height: 34px; }
+    main { grid-template-columns: 1fr; gap: 0; padding: 18px 16px 24px; }
+    .photo { order: 2; width: 100%; margin-top: 16px; }
+    .photo img { width: 100%; height: auto; aspect-ratio: 1; border-radius: 4px; }
+    .text { display: contents; }
+    h1 { order: 1; font-size: 66px; margin-left: -2px; }
+    .lede { order: 3; font-size: 19px; margin-top: 16px; }
+    .controls { order: 4; margin-top: 18px; gap: 12px; }
+    .ranks { order: 5; grid-template-columns: 1fr; margin-top: 28px; }
+    .ticker { position: fixed; left: 0; right: 0; bottom: 64px; padding: 8px 16px; gap: 12px; grid-template-columns: auto minmax(0, 1fr) auto; }
+    .ticker img { width: 40px; height: 40px; }
+    .marquee span { font-size: 22px; }
+    .ranks .n { font-size: 26px; }
+    .credit .lbl, .credit a { display: none; }
+    .credit img { width: 76px; }
+    .bottom-tabs {
+      display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; height: 64px;
+      background: var(--ground-deep); border-top: 1px solid rgb(255 255 255 / .14);
+    }
+    .bottom-tabs a { display: grid; justify-items: center; align-content: center; gap: 3px; font-size: 11px; font-weight: 600; color: var(--tint); text-decoration: none; }
+    .bottom-tabs a[aria-current="page"] { color: #fff; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#">Escuchas</a>
+  <nav class="tabs" id="tabs" aria-label="Secciones"></nav>
+  <span class="spacer"></span>
+  <span class="demo">Datos de ejemplo</span>
+  <span class="avatar" aria-label="Mario">M</span>
+</header>
+
+<main>
+  <div class="text">
+    <h1 id="name"></h1>
+    <p class="lede" id="lede"></p>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Periodo">
+        <button aria-pressed="true">4 semanas</button><button aria-pressed="false">6 meses</button><button aria-pressed="false">1 año</button>
+      </div>
+      <a class="open" id="open" href="#">ESCUCHAR EN SPOTIFY <span id="out"></span></a>
+    </div>
+    <ol class="ranks" id="ranks"></ol>
+  </div>
+  <figure class="photo"><img id="photo" alt=""></figure>
+</main>
+
+<footer class="ticker" aria-label="Sonando ahora">
+  <img id="now-cover" alt="">
+  <div class="marquee"><div class="track" id="now-text"></div></div>
+  <div class="credit"><span class="lbl">Datos de</span><img src="logo/Full_Logo_Green_RGB.svg" alt="Spotify"><a id="now-open" href="#">ABRIR SPOTIFY</a></div>
+</footer>
+<nav class="bottom-tabs" id="btabs" aria-label="Secciones"></nav>
+
+<script src="data.js"></script>
+<script src="common.js"></script>
+<script>
+  const a = D.artists;
+  document.getElementById('tabs').innerHTML = NAV.map(([, l], i) => `<a href="#" ${i ? '' : 'aria-current="page"'}>${l}</a>`).join('');
+  document.getElementById('btabs').innerHTML = NAV.map(([k, l], i) => `<a href="#" ${i ? '' : 'aria-current="page"'}>${icon(k)}<span>${l}</span></a>`).join('');
+  document.getElementById('name').textContent = a[0].name;
+  document.getElementById('lede').innerHTML = `<strong>es tu artista más escuchada</strong> de las últimas 4 semanas, ${esc(periodDates())}.`;
+  document.getElementById('out').innerHTML = icon('out', 'ico');
+  document.getElementById('open').href = a[0].url;
+  const ph = document.getElementById('photo'); ph.src = a[0].img; ph.alt = `Foto de ${a[0].name}`;
+  document.getElementById('ranks').innerHTML = a.slice(1, 5).map((x, i) =>
+    `<li><span class="n">${String(i + 2).padStart(2, '0')}</span><img src="${x.img320}" alt=""><a href="${x.url}">${esc(x.name)}</a></li>`).join('');
+  const n = D.now;
+  document.getElementById('now-cover').src = n.cover64.replace('00004851', '00001e02');
+  document.getElementById('now-cover').alt = `Portada de ${n.name}`;
+  const line = `SONANDO AHORA · ${esc(n.name)} · ${esc(n.artists)} · ${clock(61000)} / ${clock(n.ms)} ·`;
+  document.getElementById('now-text').innerHTML = `<span>${line}</span><span aria-hidden="true">${line}</span>`;
+  document.getElementById('now-open').href = n.url;
+
+  // Fondo: color de la portada que está sonando, con contraste AA para el texto blanco y el secundario.
+  artColor(n.cover300).then((rgb) => {
+    const [h, s] = rgbToHsl(rgb), sat = Math.max(s, 0.9);
+    let l = 0.5, g = hslToRgb(h, sat, l);
+    while (contrast(g, [255, 255, 255]) < 5.4 && l > 0.15) { l -= 0.01; g = hslToRgb(h, sat, l); }
+    let tl = 0.86, t = hslToRgb(h, 1, tl);
+    while (contrast(t, g) < 4.6 && tl < 0.98) { tl += 0.01; t = hslToRgb(h, 1, tl); }
+    const lit = hslToRgb(h, 1, 0.76);
+    const css = (c) => `rgb(${c.map(Math.round).join(' ')})`;
+    const r = document.documentElement.style;
+    r.setProperty('--ground', css(g));
+    r.setProperty('--ground-deep', css(hslToRgb(h, sat, l * 0.62)));
+    r.setProperty('--tint', css(t));
+    r.setProperty('--lit', css(lit));
+    r.setProperty('--shadow', `hsl(${h} 90% 12% / .6)`);
+    document.documentElement.dataset.ready = '1';
+    console.log('ground', css(g), 'white', contrast(g, [255, 255, 255]).toFixed(2), 'tint', contrast(t, g).toFixed(2), 'lit on black', contrast(lit, [0, 0, 0]).toFixed(2));
+  });
+
+  // El nombre se ajusta al ancho disponible (nombres largos como «Rauw Alejandro»).
+  function fit() {
+    const h1 = document.getElementById('name'), max = innerWidth < 720 ? 66 : 168;
+    h1.style.fontSize = max + 'px';
+    const room = h1.parentElement.clientWidth || innerWidth - 32;
+    if (h1.scrollWidth > room) h1.style.fontSize = Math.floor(max * room / h1.scrollWidth) + 'px';
+  }
+  document.fonts.ready.then(() => setTimeout(fit, 1500));
+</script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=360, initial-scale=1">
+<title>Escuchas — Compartir mi cartel (maqueta)</title>
+<link rel="stylesheet" href="node_modules/@fontsource-variable/big-shoulders-display/index.css">
+<link rel="stylesheet" href="mix.css">
+<style>
+  /* Imagen para stories, 1080 × 1920. Solo nombres (texto): ni fotos ni portadas salen de la app. */
+  html, body { width: 360px; height: 640px; overflow: hidden; }
+  body { padding: 0; background: var(--paper); color: var(--ink); display: grid; grid-template-rows: auto 1fr auto; text-align: center; }
+  .top { padding: 34px 20px 0; }
+  h1 { font: 900 58px/0.88 var(--display); letter-spacing: .005em; }
+  .when { font: 700 17px/1 var(--display); letter-spacing: .04em; margin-top: 10px; }
+  .ed { display: inline-block; margin-top: 10px; font: 800 12px var(--sans); letter-spacing: .06em; background: var(--ink); color: var(--paper); border-radius: 999px; padding: 5px 10px; }
+  .lineup { align-self: center; padding: 0 14px; gap: 6px; }
+  .head { font: 900 88px/0.88 var(--display); letter-spacing: .005em; }
+  .t2 { font: 800 34px/1.04 var(--display); }
+  .t3 { font: 800 24px/1.1 var(--display); }
+  .t4 { font: 700 18px/1.15 var(--display); color: var(--ink-2); }
+  .foot { background: #fff; display: flex; justify-content: space-between; align-items: center; padding: 12px 18px; }
+  .foot .brand { font-size: 24px; }
+  .foot .credit img { width: 76px; }
+</style>
+</head>
+<body>
+  <div class="top">
+    <h1>Mario Sound</h1>
+    <p class="when" id="dates"></p>
+    <span class="ed">EDICIÓN 4 SEMANAS</span>
+  </div>
+  <div class="lineup" id="lineup"></div>
+  <div class="foot"><span class="brand">Escuchas</span><span class="credit">Datos de <img src="logo/Full_Logo_Black_RGB.svg" alt="Spotify"></span></div>
+<script src="data.js"></script>
+<script src="common.js"></script>
+<script>
+  const a = D.artists;
+  document.getElementById('dates').textContent = periodDates();
+  const plain = (list, cls) => `<div class="tier ${cls}">${list.map((x) => `<span>${esc(x.name)}</span>`).join('<span class="dot" aria-hidden="true"></span>')}</div>`;
+  document.getElementById('lineup').innerHTML = `<div class="tier head"><span>${esc(a[0].name)}</span></div>` + plain(a.slice(1, 4), 't2') + plain(a.slice(4, 8), 't3') + plain(a.slice(8, 18), 't4');
+  document.fonts.ready.then(() => setTimeout(() => {
+    const dots = [...document.querySelectorAll('.tier .dot')];
+    const mid = (el) => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
+    for (const d of dots) if (Math.abs(mid(d.previousElementSibling) - mid(d.nextElementSibling)) > 4) d.classList.add('eol');
+  }, 300));
+</script>
+</body>
+</html>

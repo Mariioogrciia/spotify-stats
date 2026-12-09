@@ -1,4 +1,4 @@
-# spotify-stats
+# stats-spotify
 
 Tu «Wrapped» de Spotify cuando quieras, sin esperar a diciembre.
 
@@ -19,6 +19,8 @@ El historial completo no está en la API. Se pide en spotify.com → Cuenta → 
 
 Es minimalista y oscura. Tiene una barra lateral en escritorio y una barra inferior en el móvil. El color de acento sale de la portada de lo que suena o de tu artista nº 1, y tiñe el fondo poco a poco. Las pestañas cambian con transición (View Transitions API), las listas entran escalonadas, las cifras cuentan desde cero y las barras crecen al aparecer. Mientras algo carga se ve un esqueleto animado. Si el sistema pide menos movimiento, se respeta.
 
+Esta es la primera versión. La nueva interfaz, «Panel de festival», está en maquetas en [`design/`](design/README.md) y es la que se va a montar.
+
 ## Puesta en marcha
 
 1. En <https://developer.spotify.com/dashboard> crea una app y marca «Web API».
@@ -26,10 +28,10 @@ Es minimalista y oscura. Tiene una barra lateral en escritorio y una barra infer
 3. `cp .env.example .env.local` y pon tu `VITE_SPOTIFY_CLIENT_ID`.
 4. `npm install && npm run dev` y abre <http://127.0.0.1:5173/>.
 
-## Límites de Spotify (desde febrero de 2026)
+## Límites de Spotify (2026)
 
-En modo desarrollo, la cuenta dueña de la app tiene que ser Premium, solo se permite un Client ID por persona y como mucho 5 usuarios autorizados, que se añaden en *User Management* del dashboard. Algunos campos o endpoints pueden llegar recortados. Si una sección da 403, es por eso.
+En el nivel Personal, la cuenta dueña de la app tiene que ser Premium y como mucho hay 5 usuarios más, que se añaden en *User Management* del dashboard. Cada desarrollador puede tener hasta 25 apps, y las cuotas se cuentan por cuenta de desarrollador. Para abrirla a cualquiera hace falta el nivel Business: empresa registrada, verificación y aprobación de Spotify. Algunos campos o endpoints pueden llegar recortados. Si una sección da 403, es por eso.
 
 ## Publicarla
 
-`npm run build` genera `dist/`, que sirve en cualquier hosting estático (Vercel, Netlify, GitHub Pages). Si va en una subcarpeta: `BASE_PATH=/spotify-stats/ npm run build`. Pon `VITE_SPOTIFY_CLIENT_ID` en las variables de entorno del hosting y añade la URL final a las Redirect URIs.
+`npm run build` genera `dist/`, que sirve en cualquier hosting estático (Vercel, Netlify, GitHub Pages). Si va en una subcarpeta: `BASE_PATH=/stats-spotify/ npm run build`. Pon `VITE_SPOTIFY_CLIENT_ID` en las variables de entorno del hosting y añade la URL final a las Redirect URIs.
