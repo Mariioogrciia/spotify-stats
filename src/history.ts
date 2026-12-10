@@ -2,7 +2,8 @@
 // tal cual o de sus .json, y se guarda solo en este navegador (IndexedDB), aparte para cada cuenta de Spotify.
 // Del zip solo se abren los ficheros del historial de escuchas: los demás (tus datos personales) ni se leen.
 // De cada escucha se guarda lo justo: cuándo acabó, cuánto sonó, qué canción y de quién (y el id de la canción, si
-// viene). Nunca la IP, el país, el dispositivo ni nada más del fichero.
+// viene) y, del ampliado, cómo sonó: si iba en aleatorio, sin conexión, y cómo empezó y acabó. Nunca la IP, el país,
+// el dispositivo ni nada más del fichero.
 import { indiceZip, leerTexto, ZipIlegible } from './zip';
 
 export { ZipIlegible };
@@ -16,7 +17,20 @@ const AMPLIADO = 1, DE_CUENTA = 0;
 export const DIARIO = 2;
 
 /** Una escucha mientras se junta lo subido con lo guardado. `t`: cuándo acabó, en segundos desde 1970 (UTC). */
-interface Escucha { t: number; ms: number; cancion: string; artista: string; id: string; fuente: number }
+interface Escucha { t: number; ms: number; cancion: string; artista: string; id: string; fuente: number; x: number }
+
+/**
+ * Cómo sonó (solo el ampliado), en un número: bit 0, que se sabe; 1, aleatorio; 2, sin conexión; 3-4, cómo acabó
+ * (FIN); 5-6, cómo empezó (INICIO). 0: no se sabe (los datos de la cuenta, el diario o lo subido antes de guardarlo).
+ */
+export const FIN = ['Hasta el final', 'Las pasas', 'Vuelves atrás', 'Paras o cierras'] as const;
+export const INICIO = ['Las eliges tú', 'Siguen solas', 'Saltando desde otra', 'Otras'] as const;
+function como(x: Record<string, unknown>): number {
+  const fin = x.reason_end, ini = x.reason_start;
+  const f = fin === 'trackdone' ? 0 : fin === 'fwdbtn' ? 1 : fin === 'backbtn' ? 2 : 3;
+  const i = ini === 'clickrow' || ini === 'playbtn' ? 0 : ini === 'trackdone' ? 1 : ini === 'fwdbtn' || ini === 'backbtn' ? 2 : 3;
+  return 1 | (x.shuffle === true ? 2 : 0) | (x.offline === true ? 4 : 0) | (f << 3) | (i << 5);
+}
 interface Podcast { t: number; ms: number; show: string; fuente: number }
 
 /**
@@ -32,6 +46,8 @@ export interface Guardado {
   artistas: string[];
   /** Escuchas de música, de la más antigua a la más reciente: fin (s), ms, canción y de dónde sale. */
   t: Uint32Array; ms: Uint32Array; c: Uint32Array; f: Uint8Array;
+  /** Cómo sonó cada una (ver `como`). No está en lo guardado antes de que existiera. */
+  x?: Uint16Array;
   /** Pódcast, aparte: fin (s), ms, programa (posición en `shows`) y de dónde sale. */
   shows: string[]; pt: Uint32Array; pms: Uint32Array; ps: Uint32Array; pf: Uint8Array;
 }
@@ -57,7 +73,7 @@ function leerEscuchas(datos: unknown, musica: Escucha[], pods: Podcast[]): numbe
   for (const r of datos) {
     if (!r || typeof r !== 'object') continue;
     const x = r as Record<string, unknown>;
-    let t: number, ms: number, cancion: unknown, artista: unknown, show: unknown, id = '', fuente: number;
+    let t: number, ms: number, cancion: unknown, artista: unknown, show: unknown, id = '', fuente: number, cx = 0;
     if ('ts' in x) {
       t = Date.parse(String(x.ts)) / 1000;
       ms = Number(x.ms_played);
@@ -66,6 +82,7 @@ function leerEscuchas(datos: unknown, musica: Escucha[], pods: Podcast[]): numbe
       show = x.episode_show_name;
       id = ID.exec(String(x.spotify_track_uri ?? ''))?.[1] ?? '';
       fuente = AMPLIADO;
+      cx = 'reason_end' in x || 'shuffle' in x ? como(x) : 0;
     } else if ('endTime' in x) {
       t = finDeCuenta(x.endTime);
       ms = Number(x.msPlayed);
@@ -78,7 +95,7 @@ function leerEscuchas(datos: unknown, musica: Escucha[], pods: Podcast[]): numbe
     t = Math.round(t);
     ms = Math.min(Math.round(ms), 2 ** 32 - 1);
     // Sin título ni artista (audiolibros, entradas vacías) no es música; con programa, es un pódcast.
-    if (typeof cancion === 'string' && cancion && typeof artista === 'string' && artista) musica.push({ t, ms, cancion, artista, id, fuente });
+    if (typeof cancion === 'string' && cancion && typeof artista === 'string' && artista) musica.push({ t, ms, cancion, artista, id, fuente, x: cx });
     else if (typeof show === 'string' && show) pods.push({ t, ms, show, fuente });
     else continue;
     n++;
@@ -134,7 +151,7 @@ function desplegar(g: Guardado): { musica: Escucha[]; pods: Podcast[] } {
   return {
     musica: Array.from(g.t, (t, i) => {
       const c = g.c[i];
-      return { t, ms: g.ms[i], cancion: g.canciones[c], artista: g.artistas[g.artistaDe[c]], id: g.ids[c], fuente: g.f[i] };
+      return { t, ms: g.ms[i], cancion: g.canciones[c], artista: g.artistas[g.artistaDe[c]], id: g.ids[c], fuente: g.f[i], x: g.x?.[i] ?? 0 };
     }),
     pods: Array.from(g.pt, (t, i) => ({ t, ms: g.pms[i], show: g.shows[g.ps[i]], fuente: g.pf[i] })),
   };
@@ -156,7 +173,8 @@ function sinRepetir<T>(xs: T[], clave: (x: T) => string): T[] {
  */
 export function juntar(antes: Guardado | null, l: Pick<Lectura, 'musica' | 'pods'>, subido = Date.now()): Guardado {
   const ya = antes ? desplegar(antes) : { musica: [], pods: [] };
-  const musica = [...ya.musica, ...l.musica], pods = [...ya.pods, ...l.pods];
+  // Lo nuevo primero: si una escucha ya estaba, se queda la recién subida (puede traer más, como cómo sonó).
+  const musica = [...l.musica, ...ya.musica], pods = [...l.pods, ...ya.pods];
   let fin = -1;
   for (const e of [...musica, ...pods]) if (e.fuente === AMPLIADO && e.t > fin) fin = e.t;
   const vale = (e: { t: number; fuente: number }) => e.fuente === AMPLIADO || e.t > fin;
@@ -171,6 +189,7 @@ function compactar(m: Escucha[], p: Podcast[], subido: number): Guardado {
   const artistas: string[] = [], canciones: string[] = [], artistaDe: number[] = [], ids: string[] = [];
   const deArtista = new Map<string, number>(), deCancion = new Map<string, number>();
   const t = new Uint32Array(m.length), ms = new Uint32Array(m.length), c = new Uint32Array(m.length), f = new Uint8Array(m.length);
+  const x = new Uint16Array(m.length);
   m.forEach((e, i) => {
     const ka = e.artista.toLowerCase();
     let a = deArtista.get(ka);
@@ -179,7 +198,7 @@ function compactar(m: Escucha[], p: Podcast[], subido: number): Guardado {
     let k = deCancion.get(kc);
     if (k === undefined) { k = canciones.push(e.cancion) - 1; artistaDe.push(a); ids.push(e.id); deCancion.set(kc, k); }
     else if (!ids[k] && e.id) ids[k] = e.id;
-    t[i] = e.t; ms[i] = e.ms; c[i] = k; f[i] = e.fuente;
+    t[i] = e.t; ms[i] = e.ms; c[i] = k; f[i] = e.fuente; x[i] = e.x;
   });
   const shows: string[] = [], deShow = new Map<string, number>();
   const pt = new Uint32Array(p.length), pms = new Uint32Array(p.length), ps = new Uint32Array(p.length), pf = new Uint8Array(p.length);
@@ -189,7 +208,7 @@ function compactar(m: Escucha[], p: Podcast[], subido: number): Guardado {
     if (s === undefined) { s = shows.push(e.show) - 1; deShow.set(k, s); }
     pt[i] = e.t; pms[i] = e.ms; ps[i] = s; pf[i] = e.fuente;
   });
-  return { v: 1, subido, canciones, artistaDe: Uint32Array.from(artistaDe), ids, artistas, t, ms, c, f, shows, pt, pms, ps, pf };
+  return { v: 1, subido, canciones, artistaDe: Uint32Array.from(artistaDe), ids, artistas, t, ms, c, f, x, shows, pt, pms, ps, pf };
 }
 
 // ---------- Guardado en este navegador (IndexedDB), uno por cuenta ----------
@@ -316,6 +335,8 @@ export interface Resumen {
   diaRecord: { dia: number; ms: number; c: number } | null;
   /** Solo en un año con historial de antes: artistas que suenan por primera vez y el que más minutos se llevó. */
   nuevos: { cuantos: number; a: number; c: number; ms: number } | null;
+  /** Cómo escuchas, de las escuchas que lo traen (`n`): en aleatorio, sin conexión (ms), y cómo acaban y empiezan. */
+  como: { n: number; ms: number; aleatorio: number; offlineMs: number; fin: number[]; inicio: number[] } | null;
 }
 
 const indices = (n: number) => Array.from({ length: n }, (_, i) => i);
@@ -436,11 +457,25 @@ export function resumir(h: Historial, anio: number | null): Resumen {
     if (mejor >= 0) nuevos = { cuantos, a: mejor, c: suCancion[mejor], ms: msA[mejor] };
   }
 
+  let comoR: Resumen['como'] = null;
+  if (g.x) {
+    const cm = { n: 0, ms: 0, aleatorio: 0, offlineMs: 0, fin: [0, 0, 0, 0], inicio: [0, 0, 0, 0] };
+    for (let i = i0; i < i1; i++) {
+      const x = g.x[i];
+      if (!(x & 1)) continue;
+      cm.n++; cm.ms += g.ms[i];
+      if (x & 2) cm.aleatorio++;
+      if (x & 4) cm.offlineMs += g.ms[i];
+      cm.fin[(x >> 3) & 3]++; cm.inicio[(x >> 5) & 3]++;
+    }
+    if (cm.n) comoR = cm;
+  }
+
   let podcastMs = 0;
   for (let i = 0; i < g.pt.length; i++) if (anio === null || h.panio[i] === anio) podcastMs += g.pms[i];
 
   return {
-    anio, ms, podcastMs, unidad, periodos, calor, topArtistas, topCanciones, fiel, saltada, mejor, primera, diaRecord, nuevos,
+    anio, ms, podcastMs, unidad, periodos, calor, topArtistas, topCanciones, fiel, saltada, mejor, primera, diaRecord, nuevos, como: comoR,
     desde: i1 > i0 ? g.t[i0] * 1000 - g.ms[i0] : 0, hasta: i1 > i0 ? g.t[i1 - 1] * 1000 : 0,
     entradas: i1 - i0, reproducciones, saltadas,
     canciones: veces.reduce((s, v) => s + (v > 0 ? 1 : 0), 0), artistas: conReproduccion.reduce((s, v) => s + v, 0),

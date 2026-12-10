@@ -64,7 +64,7 @@ export function conDiario(base: Guardado | null, apuntes: Apunte[]): ConDiario {
   const fin = base && base.t.length ? Math.max(base.t[base.t.length - 1], base.pt.length ? base.pt[base.pt.length - 1] : 0) : -1;
   const musica = apuntes.map((x, i) => {
     const ms = Math.max(0, Math.min(x.d, i ? x.f - apuntes[i - 1].f : Infinity));
-    return { t: Math.round(x.f / 1000), ms: Math.min(Math.round(ms), 2 ** 32 - 1), cancion: x.n, artista: x.a, id: x.id, fuente: DIARIO };
+    return { t: Math.round(x.f / 1000), ms: Math.min(Math.round(ms), 2 ** 32 - 1), cancion: x.n, artista: x.a, id: x.id, fuente: DIARIO, x: 0 };
   }).filter((e) => e.t > fin);
   if (!musica.length) return { g: base, delDiario: 0, desdeDiario: 0 };
   return { g: juntar(base, { musica, pods: [] }, base?.subido ?? 0), delDiario: musica.length, desdeDiario: musica[0].t * 1000 - musica[0].ms };

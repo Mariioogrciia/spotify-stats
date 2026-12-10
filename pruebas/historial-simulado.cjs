@@ -139,8 +139,8 @@ const VACIO = {
 };
 const registro = (t, ms, k) => ({
   ts: iso(t), platform: k % 3 ? 'android' : 'osx', ms_played: ms, conn_country: 'ES', ip_addr: `192.0.2.${(k % 250) + 1}`, ...VACIO,
-  reason_start: k % 5 ? 'trackdone' : 'clickrow', reason_end: ms < 30000 ? 'fwdbtn' : 'trackdone', shuffle: k % 2 === 0, skipped: ms < 30000,
-  offline: false, offline_timestamp: null, incognito_mode: false,
+  reason_start: k % 5 ? 'trackdone' : 'clickrow', reason_end: ms < 30000 ? (k % 7 ? 'fwdbtn' : 'backbtn') : k % 13 ? 'trackdone' : 'endplay',
+  shuffle: k % 2 === 0, skipped: ms < 30000, offline: k % 17 === 0, offline_timestamp: null, incognito_mode: false,
 });
 const ampliado = (e, k) => ({
   ...registro(e.t, e.ms, k), master_metadata_track_name: e.c.nombre, master_metadata_album_artist_name: e.c.artista,

@@ -5,9 +5,9 @@ import { enlaceBusqueda, enlaceCancion, fichaArtista, fichaCancion, type Ficha }
 import { cargarDiario, borrarDiario, conDiario, versionDiario } from '../diario';
 import { ajustarTextos } from '../fit';
 import { abrirWrapped } from '../wrapped';
-import { columnas, DIAS, leyendaCalor, mapaDeCalor, minutos, num, tabla } from '../graficos';
+import { barras, columnas, DIAS, leyendaCalor, mapaDeCalor, minutos, num, tabla } from '../graficos';
 import {
-  borrarHistorial, cargarHistorial, guardarHistorial, juntar, leerSubida, preparar, resumir, talDiaComoHoy, type Guardado, type Historial,
+  borrarHistorial, cargarHistorial, FIN, INICIO, guardarHistorial, juntar, leerSubida, preparar, resumir, talDiaComoHoy, type Guardado, type Historial,
   type Apunte, type Lectura, type Resumen,
 } from '../history';
 import { state } from '../store';
@@ -241,6 +241,10 @@ function pintarDatos(vista: HTMLElement, cuenta: string, h: Historial, mensaje: 
       <div class="sec-head"><div><h2>Cuándo escuchas</h2><p id="pico"></p></div></div>
       <figure class="chart calor"><div id="calor"></div>${leyendaCalor()}<figcaption>Minutos por día de la semana y hora.</figcaption><div id="calor-tabla"></div></figure>
     </section>
+    <section class="card" id="como" hidden>
+      <div class="sec-head"><div><h2>Cómo escuchas</h2><p id="como-p"></p></div></div>
+      <div class="como-dos" id="como-dos"></div>
+    </section>
     <div class="two">
       <section class="card">
         <div class="sec-head"><div><h2>Tus himnos</h2><p>Las que más veces has puesto.</p></div><button class="more" type="button" id="ver-can" aria-controls="can-100" aria-expanded="false" hidden></button></div>
@@ -299,6 +303,7 @@ function pintarAnio(vista: HTMLElement, h: Historial, ver: Ver) {
   ] as const).map(([l, v]) => `<div class="stat"><span class="l">${l}</span><span class="v">${v}</span></div>`).join('');
   pintarCartel(vista, r, h, vigente, ver.art);
   pintarCuando(vista, r);
+  pintarComo(vista, r, h);
   pintarHimnos(vista, r, h, vigente, ver.can);
   pintarCuriosidades(q('facts'), r, h, vigente);
   ajustarTextos(vista);
@@ -394,6 +399,26 @@ function pintarCuando(vista: HTMLElement, r: Resumen) {
   mapaDeCalor(sitio, min, 'Minutos por día de la semana y hora');
   q('calor-tabla').innerHTML = tabla('Minutos por día de la semana y hora', ['Día', ...Array.from({ length: 24 }, (_, x) => `${x} h`)],
     min.map((fila, d) => [DIAS[d], ...fila.map((v) => num(v))]));
+}
+
+/** Aleatorio, sin conexión y cómo empiezan y acaban las canciones: solo lo trae el historial ampliado. */
+function pintarComo(vista: HTMLElement, r: Resumen, h: Historial) {
+  const card = vista.querySelector<HTMLElement>('#como')!, p = vista.querySelector<HTMLElement>('#como-p')!, dos = vista.querySelector<HTMLElement>('#como-dos')!;
+  card.hidden = !h.ampliado;
+  if (!h.ampliado) return;
+  const c = r.como;
+  if (!c) {
+    p.textContent = 'Vuelve a subir el zip de tu historial ampliado para verlo: antes no se guardaba.';
+    dos.innerHTML = '';
+    return;
+  }
+  const pct = (n: number, de: number) => (de ? Math.round((n / de) * 100) : 0);
+  const off = pct(c.offlineMs, c.ms);
+  p.textContent = `En aleatorio, el ${pct(c.aleatorio, c.n)} % de las veces.${off ? ` Sin conexión, el ${off} % de los minutos.` : ' Siempre con conexión.'}`;
+  const filas = (nombres: readonly string[], xs: number[]) => nombres.map((nombre, i) => ({ nombre, valor: pct(xs[i], c.n) })).filter((x) => x.valor > 0);
+  const unidad = (n: number) => `${n} % de las veces`;
+  dos.innerHTML = `<div><h3 class="como-t">Cómo acaban <span>% de las veces</span></h3>${barras(filas(FIN, c.fin), unidad)}</div>
+    <div><h3 class="como-t">Cómo empiezan <span>% de las veces</span></h3>${barras(filas(INICIO, c.inicio), unidad)}</div>`;
 }
 
 function pintarHimnos(vista: HTMLElement, r: Resumen, h: Historial, vigente: () => boolean, ver: Ver['can']) {
