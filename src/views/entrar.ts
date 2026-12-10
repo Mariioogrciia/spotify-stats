@@ -1,5 +1,6 @@
 // Entrar: la portada de la app sin sesión. Un cartel con lo que vas a ver y el botón para entrar con Spotify.
 import { redirectUri } from '../auth';
+import { pieAutor } from '../autor';
 import { logoCredito } from '../paleta';
 import { esc, icon } from '../ui';
 import { avisoHtml } from './avisos';
@@ -39,5 +40,6 @@ export function pintarEntrar(app: HTMLElement, { conClientId, error, reintentar 
         </ul>
       </section>
       <footer class="credit">Datos de <img class="logo-credito" src="${logoCredito()}" alt="Spotify" width="96" height="26"></footer>
+      ${pieAutor()}
     </main>`;
 }

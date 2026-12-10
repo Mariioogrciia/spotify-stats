@@ -1,6 +1,7 @@
 // Armazón de la app con sesión: cabecera con pestañas y cuenta, la columna de la vista, «Sonando ahora»
 // (tarjeta en escritorio, barra en el móvil) y las pestañas de abajo del móvil.
 import type { User } from './api';
+import { pieAutor } from './autor';
 import { aplicarPaleta, paletaActual, PALETAS, type Paleta } from './paleta';
 import { TABS, type Tab } from './store';
 import { esc, icon, pickImage } from './ui';
@@ -42,6 +43,7 @@ export function pintarShell(app: HTMLElement, user: User, { salir }: { salir: ()
       <div class="layout">
         <div class="content" id="vista" tabindex="-1"></div>
         <aside data-np="card"></aside>
+        ${pieAutor()}
       </div>
     </main>
     <aside data-np="bar" class="only-mobile"></aside>

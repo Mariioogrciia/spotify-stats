@@ -140,7 +140,8 @@ function pintarGeneros(cont: HTMLElement, sub: HTMLElement, arts: Artist[]) {
   const n = new Map<string, number>();
   for (const a of arts) for (const g of new Set(a.genres ?? [])) n.set(g, (n.get(g) ?? 0) + 1);
   const top = [...n].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0], 'es')).slice(0, 5);
-  sub.textContent = arts.length > 1 ? `Cuántos de tus ${arts.length} artistas tocan cada uno.` : 'Cuántos de tus artistas tocan cada uno.';
+  sub.textContent = (arts.length > 1 ? `Cuántos de tus ${arts.length} artistas tocan cada uno.` : 'Cuántos de tus artistas tocan cada uno.')
+    + (n.size > 5 ? ` En total, ${cuantos(n.size, 'género', 'géneros')} distintos.` : '');
   cont.innerHTML = top.length
     ? barras(top.map(([nombre, valor]) => ({ nombre, valor })), (v) => cuantos(v, 'artista', 'artistas'))
     : `<p class="vacio">${arts.length ? 'Spotify no da géneros para tus artistas de este periodo.' : 'Aún no hay artistas en tu top de este periodo.'}</p>`;

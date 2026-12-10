@@ -267,3 +267,17 @@
 #pl-h1 { overflow-wrap: anywhere; }
 /* La descripción de una playlist: como mucho tres líneas. */
 .hero .pl-desc { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+
+/* ---- Pie con quién ha hecho la app y sus redes ---- */
+footer.autor { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; margin-top: 28px; padding: 18px 0 6px; border-top: 1px solid var(--line); color: var(--text-2); font-size: 14px; }
+footer.autor b { color: var(--ink); font-weight: 700; }
+footer.autor .redes { display: flex; gap: 8px; list-style: none; margin: 0; padding: 0; }
+footer.autor .redes a { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: var(--ink); background: var(--bg); border: 1px solid var(--line); transition: background-color .15s, color .15s; }
+footer.autor .redes a:hover { background: var(--ink); color: var(--bg); }
+footer.autor .redes a:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.entrar footer.autor { margin-top: 0; }
+@media (max-width: 720px) { footer.autor { margin-top: 18px; justify-content: center; text-align: center; } }
+/* En la app, el pie va en la columna de la vista; la tarjeta de «Sonando ahora» baja a su lado hasta el final. */
+.layout > footer.autor { grid-column: 1; grid-row: 2; }
+.layout > [data-np="card"] { grid-column: 2; grid-row: 1 / span 2; }
+@media (max-width: 1100px) { .layout > footer.autor { grid-row: auto; } }

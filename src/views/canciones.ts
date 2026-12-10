@@ -1,7 +1,9 @@
-// Canciones: tu setlist con lo que sube y baja, los artistas que más se repiten y tu top en cifras.
+// Canciones: tu setlist con lo que sube y baja, los artistas que más se repiten, tu top en cifras, de qué época es
+// y cuánto duran sus canciones.
 import type { TimeRange, Track } from '../api';
+import { epocas } from '../biblioteca';
 import { ajustarTextos } from '../fit';
-import { barras } from '../graficos';
+import { barras, columnas, num, tabla } from '../graficos';
 import { PERIODO, RANGES, state } from '../store';
 import { cuantos, durText, esc, fechasPeriodo, fmtClock, icon } from '../ui';
 import {
@@ -38,6 +40,16 @@ export function pintarCanciones(vista: HTMLElement, { alCaducar }: { alCaducar: 
         <ul class="mini-stats fill" id="cifras"></ul>
       </section>
     </div>
+    <div class="two">
+      <section class="card">
+        <div class="sec-head"><div><h2>De qué época es tu top</h2><p id="dec-sub"></p></div></div>
+        <figure class="chart" id="dec"></figure>
+      </section>
+      <section class="card">
+        <div class="sec-head"><div><h2>Cuánto duran</h2><p id="dur-sub"></p></div></div>
+        <figure class="chart" id="dur"></figure>
+      </section>
+    </div>
     ${credito()}`;
 
   const q = (id: string) => vista.querySelector<HTMLElement>(`#${id}`)!;
@@ -49,7 +61,7 @@ export function pintarCanciones(vista: HTMLElement, { alCaducar }: { alCaducar: 
 function periodo(vista: HTMLElement, alCaducar: () => void, ver: ReturnType<typeof verTodo>) {
   const r = state.range, yo = ++turno;
   const q = (id: string) => vista.querySelector<HTMLElement>(`#${id}`)!;
-  const hero = q('hero'), setlist = q('setlist'), rep = q('rep'), cifras = q('cifras');
+  const hero = q('hero'), setlist = q('setlist'), rep = q('rep'), cifras = q('cifras'), dec = q('dec'), dur = q('dur');
   const vigente = () => yo === turno && hero.isConnected;
   const fechas = `${PERIODO[r].titulo} · ${fechasPeriodo(PERIODO[r].dias)}`;
   q('sub').textContent = fechas;
@@ -67,6 +79,10 @@ function periodo(vista: HTMLElement, alCaducar: () => void, ver: ReturnType<type
   rep.innerHTML = '<span class="sk sk-fila" aria-hidden="true"></span>'.repeat(5);
   cifras.setAttribute('aria-busy', 'true');
   cifras.innerHTML = esqueletoFilas();
+  for (const f of [dec, dur]) {
+    f.setAttribute('aria-busy', 'true');
+    f.innerHTML = '<span class="sk sk-graf" aria-hidden="true"></span>';
+  }
 
   Promise.all(RANGES.map(([x]) => topCanciones(x)))
     .then(([c, m, l]) => {
@@ -76,15 +92,18 @@ function periodo(vista: HTMLElement, alCaducar: () => void, ver: ReturnType<type
       if (tracks.length) q('sub').textContent = `Top ${tracks.length} · ${fechas}`;
       pintarSetlist(vista, tops, r, ver);
       pintarCifras(cifras, q('cifras-sub'), tracks);
+      pintarDecadas(dec, q('dec-sub'), tracks);
+      pintarDuraciones(dur, q('dur-sub'), tracks);
       void repetidos(rep, q('rep-sub'), tracks, vigente);
     })
     .catch((e) => { if (vigente()) siFalla(e, alCaducar, () => {
-      for (const x of [hero, setlist, rep, cifras]) x.removeAttribute('aria-busy');
+      for (const x of [hero, setlist, rep, cifras, dec, dur]) x.removeAttribute('aria-busy');
       hero.classList.add('hero-vacio');
       conAviso(hero, e, () => periodo(vista, alCaducar, ver));
       setlist.hidden = true;
       rep.innerHTML = '<p class="vacio">Sin datos de este periodo por ahora.</p>';
       cifras.innerHTML = '<li class="vacio">Sin datos de este periodo por ahora.</li>';
+      dec.innerHTML = dur.innerHTML = '<p class="vacio">Sin datos de este periodo por ahora.</p>';
     }); });
 }
 
@@ -170,4 +189,55 @@ function pintarCifras(ul: HTMLElement, sub: HTMLElement, tracks: Track[]) {
     + (antigua
       ? `<li><span>La más antigua<a class="cual" href="${esc(enlace(antigua.t.external_urls))}" ${FUERA}>${esc(antigua.t.name)} · ${esc(nombres(antigua.t))}</a></span><b>${antigua.y}</b></li>`
       : '<li><span>La más antigua</span><b>—</b></li>');
+}
+
+const COLORES = { marca: 'var(--mark)', eje: 'var(--text-2)', valor: 'var(--ink)', linea: 'var(--line)' };
+const masAlta = (xs: { n: number }[]) => xs.reduce((m, x, i, a) => (x.n > a[m].n ? i : m), 0);
+
+/** De qué época es tu top: canciones por década en que salieron y cuántos años tienen de media. */
+function pintarDecadas(fig: HTMLElement, sub: HTMLElement, tracks: Track[]) {
+  fig.removeAttribute('aria-busy');
+  const e = epocas(tracks);
+  if (!e.porDecada.length || e.edadMedia === null) {
+    sub.textContent = '';
+    fig.innerHTML = `<p class="vacio">${tracks.length ? 'Spotify no dice de qué año son.' : 'Aún no hay canciones en tu top de este periodo.'}</p>`;
+    return;
+  }
+  const xs = e.porDecada, max = masAlta(xs), titulo = 'Canciones de tu top por década';
+  const edad = Math.round(e.edadMedia);
+  sub.textContent = `${edad >= 1 ? `De media, salieron hace ${cuantos(edad, 'año', 'años')}.` : 'De media, son de este mismo año.'} Tu década: los ${xs[max].decada}.`;
+  fig.innerHTML = `<div class="columnas"></div><figcaption>Según el año en que salió el disco de cada una.</figcaption>${
+    tabla(titulo, ['Década', 'Canciones'], xs.map((x) => [`De ${x.decada} a ${x.decada + 9}`, num(x.n)]))}`;
+  columnas(fig.querySelector<HTMLElement>('.columnas')!, xs.map((x) => ({ valor: x.n, tip: `${cuantos(x.n, 'canción', 'canciones')}|De ${x.decada} a ${x.decada + 9}` })), {
+    alto: 170, titulo, etiqueta: (i) => (xs.length <= 6 || i % 2 === 0 ? String(xs[i].decada) : ''),
+    cifras: new Set([max]), formato: num, ...COLORES,
+  });
+}
+
+/** Tramos de duración, en minutos: [desde, hasta). */
+const TRAMOS: [number, number, string, string][] = [
+  [0, 2, '<2', 'Menos de 2 min'], [2, 3, '2–3', 'De 2 a 3 min'], [3, 4, '3–4', 'De 3 a 4 min'],
+  [4, 5, '4–5', 'De 4 a 5 min'], [5, Infinity, '5+', '5 min o más'],
+];
+
+/** Cuánto duran las canciones de tu top: cuántas hay en cada tramo, la media y la más larga. */
+function pintarDuraciones(fig: HTMLElement, sub: HTMLElement, tracks: Track[]) {
+  fig.removeAttribute('aria-busy');
+  if (!tracks.length) {
+    sub.textContent = '';
+    fig.innerHTML = '<p class="vacio">Aún no hay canciones en tu top de este periodo.</p>';
+    return;
+  }
+  const xs = TRAMOS.map(([a, b, corta, larga]) => ({
+    corta, larga, n: tracks.filter((t) => t.duration_ms >= a * 60000 && t.duration_ms < b * 60000).length,
+  }));
+  const max = masAlta(xs), titulo = 'Canciones de tu top por duración';
+  const media = tracks.reduce((s, t) => s + t.duration_ms, 0) / tracks.length;
+  const larga = tracks.reduce((m, t) => (t.duration_ms > m.duration_ms ? t : m));
+  sub.innerHTML = `De media, ${esc(fmtClock(media))}. La más larga: <a href="${esc(enlace(larga.external_urls))}" ${FUERA}>${esc(larga.name)}</a> (${esc(fmtClock(larga.duration_ms))}).`;
+  fig.innerHTML = `<div class="columnas"></div><figcaption>Cuántas canciones de tu top hay en cada tramo de duración.</figcaption>${
+    tabla(titulo, ['Duración', 'Canciones'], xs.map((x) => [x.larga, num(x.n)]))}`;
+  columnas(fig.querySelector<HTMLElement>('.columnas')!, xs.map((x) => ({ valor: x.n, tip: `${cuantos(x.n, 'canción', 'canciones')}|${x.larga}` })), {
+    alto: 170, titulo, etiqueta: (i) => `${xs[i].corta} min`, cifras: new Set([max]), formato: num, ...COLORES,
+  });
 }

@@ -777,6 +777,9 @@ const ESCENARIOS = {
       ok((await txt(p, 'h1')) === 'Tu cartel, cuando tú quieras.', `titular (${nom})`);
       ok(S.api.length === 0, `sin sesión no se llama a la API (${nom})`, S.api.length);
       ok((await p.title()) === 'Escuchas', `título de la pestaña (${nom})`);
+      ok((await txt(p, 'footer.autor p')) === 'Desarrollado por Mario García', `el pie con quién la ha hecho (${nom})`);
+      ok((await p.getAttribute('footer.autor a[aria-label="GitHub"]', 'href')) === 'https://github.com/Mariioogrciia', `el enlace a GitHub (${nom})`);
+      ok(await p.$$eval('footer.autor a', (n) => n.every((x) => x.href.startsWith('https://') && x.target === '_blank')), `las redes, con su dirección y aparte (${nom})`);
       const d = await desborde(p);
       ok(d.scroll <= 0 && !d.fuera.length, `sin desborde (${nom})`, d);
       const colgados = await p.$$eval('.tier .dot', (n) => n.filter((x) => !x.classList.contains('eol')).map((x) => {
@@ -1415,7 +1418,8 @@ const ESCENARIOS = {
     ok(await p.$$eval('#fieles li a', (n) => n.every((a) => a.title === a.querySelector('b').textContent)), 'cada fila lleva el nombre entero (por si se corta)');
     const gen = await p.$$eval('#generos .hb li', (n) => n.map((li) => `${li.querySelector('.lab span').textContent}=${li.querySelector('.val').textContent}`));
     ok(gen.join(',') === 'urbano latino=7,reggaeton=6,pop=5,latin pop=4,trap latino=3', 'tus géneros, tal como los da Spotify', gen);
-    ok((await txt(p, '#generos-sub')) === 'Cuántos de tus 18 artistas tocan cada uno.', 'el subtítulo de los géneros');
+    const nGen = new Set(Object.values(GENEROS).flat()).size;
+    ok((await txt(p, '#generos-sub')) === `Cuántos de tus 18 artistas tocan cada uno. En total, ${nGen} géneros distintos.`, 'el subtítulo de los géneros', await txt(p, '#generos-sub'));
     ok(['short_term', 'medium_term', 'long_term'].every((r) => cuenta(S, `/me/top/artists?time_range=${r}`) === 1) && cuenta(S, '/me/top/tracks') === 0,
       'pide los tres tops de artistas, una vez cada uno, y ninguna canción');
     const d = await desborde(p);
@@ -1503,6 +1507,13 @@ const ESCENARIOS = {
     const esperadas = [`Duración total=${durTexto(D.tracks.reduce((s, t) => s + t.ms, 0))}`, 'Artistas distintos=12',
       `Explícitas=${D.tracks.filter((t) => t.explicit).length} de 10`, 'Estrenadas en 2026=1 de 10', 'La más antigua=2013'];
     ok(cif.join('|') === esperadas.join('|'), 'tu top en cifras', cif);
+    // De qué época es y cuánto duran: una columna por década (sin huecos) y cinco tramos de duración.
+    const decs = D.tracks.map((t) => Math.floor(Number.parseInt(FECHAS[t.name] ?? '2020', 10) / 10) * 10);
+    ok((await p.$$('#dec svg g.col')).length === (Math.max(...decs) - Math.min(...decs)) / 10 + 1, 'de qué época es tu top: una columna por década');
+    const tramos = await p.$$eval('#dur details.tabla tbody tr', (n) => n.map((tr) => tr.querySelector('td').textContent));
+    const tramosE = [[0, 2], [2, 3], [3, 4], [4, 5], [5, Infinity]].map(([x, y]) => String(D.tracks.filter((t) => t.ms >= x * 60000 && t.ms < y * 60000).length));
+    ok(tramos.join(',') === tramosE.join(','), 'cuánto duran, por tramos', [tramos, tramosE]);
+    ok((await p.$$('footer.autor')).length === 1 && (await txt(p, 'footer.autor p')) === 'Desarrollado por Mario García', 'el pie con quién la ha hecho');
     ok((await txt(p, '#cifras .cual')) === 'I Wanna Be Yours · Arctic Monkeys' && (await p.getAttribute('#cifras .cual', 'href')).startsWith('https://open.spotify.com/track/'), 'la más antigua, con su enlace');
     ok(['short_term', 'medium_term', 'long_term'].every((r) => cuenta(S, `/me/top/tracks?time_range=${r}`) === 1) && cuenta(S, '/me/top/artists') === 0 && cuenta(S, '/artists/') === 0,
       'pide los tres tops de canciones y nada más');
@@ -1593,6 +1604,25 @@ const ESCENARIOS = {
     ok((await p.$$('#hero svg g.col')).length === 24, '24 columnas, una por hora');
     const horas = await p.$$eval('#hero details.tabla tbody tr', (n) => n.map((tr) => tr.querySelector('th').textContent));
     ok(horas.includes('8:00') && horas.includes('14:00') && horas.includes('22:00') && !horas.includes('3:00'), 'la tabla, solo con las horas con música', horas);
+    // A qué hora escuchas y quién suena: de las 50, sumando todos los días.
+    ok((await p.$$('#horas svg g.col')).length === 24 && !(await p.$eval('#ritmo', (n) => n.hidden)), 'a qué hora escuchas: 24 columnas con las 50');
+    const porHora50 = Array(24).fill(0);
+    todas.forEach((x, i) => {
+      for (let a2 = fins[i] - ms[i], b2 = fins[i]; a2 < b2;) {
+        const d = new Date(a2); d.setUTCMinutes(0, 0, 0);
+        const c = Math.min(b2, d.getTime() + 36e5);
+        porHora50[(new Date(a2).getUTCHours() + 1) % 24] += (c - a2) / 6e4; // Madrid en diciembre: UTC+1
+        a2 = c;
+      }
+    });
+    const hFuerte = porHora50.indexOf(Math.max(...porHora50));
+    const subHoras = await txt(p, '#horas-sub');
+    ok(subHoras.startsWith(`Tu hora fuerte: de ${hFuerte}:00 a ${(hFuerte + 1) % 24}:00, con ${Math.round(porHora50[hFuerte])} min. Sumando tus 50 últimas escuchas`), 'tu hora fuerte', [subHoras, hFuerte]);
+    const quienes = await p.$$eval('#quien .hb li', (n) => n.map((li) => `${li.querySelector('.lab span').textContent}=${li.querySelector('.val').textContent}`));
+    const cuenta50 = new Map();
+    todas.forEach((x) => { for (const ar of x.track.artists) cuenta50.set(ar.name, (cuenta50.get(ar.name) ?? 0) + 1); });
+    const top50 = [...cuenta50].sort((x, y) => y[1] - x[1])[0];
+    ok(quienes.length === Math.min(5, cuenta50.size) && quienes[0] === `${top50[0]}=${top50[1]}`, 'quién suena estos días', [quienes, top50]);
     const minTabla = await p.$$eval('#hero details.tabla tbody td', (n) => n.reduce((a, x) => a + parseInt(x.textContent, 10), 0));
     ok(Math.abs(minTabla - Math.round(ms.filter((_, i) => fins[i] - ms[i] >= ini).reduce((a, x) => a + x, 0) / 60000)) <= 12, 'los minutos de la tabla suman lo de hoy', minTabla);
     const ses = p.locator('#dias .day:first-child .ses').first();
