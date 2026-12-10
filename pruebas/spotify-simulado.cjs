@@ -1082,8 +1082,22 @@ const ESCENARIOS = {
   // El color de «Sonando ahora» sigue a la portada de lo que suena: azul, rojo, casi en blanco y negro, oscura, naranja.
   async colorPortada(b) {
     const S = escenario();
-    const { ctx, p, errs } = await abrir(b, S);
+    const { ctx, p, errs } = await abrir(b, S, { dsf: 2 });
     await esperarInicio(p);
+    // Para revisar a ojo: la tarjeta con cada portada, ya pintada del todo (el color entra con una transición).
+    // Sin etiqueta, así que no se enseña tal cual.
+    let nFoto = 0;
+    const fotoColor = async (nombre) => {
+      await p.waitForFunction((s) => {
+        const el = document.querySelector(s), t = document.createElement('i');
+        t.style.color = el.style.getPropertyValue('--np-bg').trim();
+        document.body.append(t);
+        const quiero = getComputedStyle(t).color;
+        t.remove();
+        return getComputedStyle(el).backgroundColor === quiero;
+      }, CARD);
+      await p.locator(CARD).screenshot({ path: path.join(OUT, `revisar-color-${++nFoto}-${nombre.toLowerCase().replace(/\s+/g, '-')}.png`) });
+    };
     const leer = () => p.evaluate(() => {
       const card = document.querySelector('[data-np="card"]'), bar = document.querySelector('[data-np="bar"]');
       const v = (el, n) => el.style.getPropertyValue(n).trim();
@@ -1102,6 +1116,7 @@ const ESCENARIOS = {
     let c = await leer();
     ok(c.bg && c.bg === c.barra, 'el color de la portada va a la tarjeta y a la barra', c);
     ok(c.rgb[2] > c.rgb[0] + 60 && c.rgb[2] > c.rgb[1] + 40, 'portada azul (SUPERESTRELLA): fondo azul', c.bg);
+    await fotoColor('SUPERESTRELLA');
     await p.waitForFunction((c) => getComputedStyle(document.querySelector(c)).backgroundColor.replace(/\s|rgb\(|\)/g, '').replace(/,/g, ',') !== '', CARD);
     ok(c.blanco >= 6 && c.segundo >= 4.5, 'texto blanco a 6:1 y secundario a 4,5:1 o más', c);
     const casos = [
@@ -1119,6 +1134,7 @@ const ESCENARIOS = {
       c = await leer();
       ok(bien(c.rgb) && c.bg === c.barra, msg, c);
       ok(c.blanco >= 6 && c.segundo >= 4.5, `${nombre}: texto blanco a 6:1 y secundario a 4,5:1 o más`, c);
+      await fotoColor(nombre);
     }
     await p.waitForTimeout(1000);
     c = await leer();

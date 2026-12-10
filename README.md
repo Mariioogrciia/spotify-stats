@@ -56,7 +56,7 @@ Permisos que pide, todos de solo lectura: `user-read-private`, `user-top-read`, 
 - Recientes: los días y las sesiones, la canción que se pasa a los 40 s (cuenta solo lo que sonó) y los minutos por hora. Estas pruebas fijan la fecha del navegador para que «Hoy» y «Ayer» salgan siempre igual;
 - Historial: con un historial inventado de 2019 a 2026 (`pruebas/historial-simulado.cjs`), en sus dos formatos y en zip, compara cada cifra con la calculada aparte; también juntar las dos descargas, subir lo mismo dos veces, zips rotos o sin historial, borrar, arrastrar y soltar, sin fotos, el móvil y que no se guarde la IP ni se abra `Userdata.json`.
 
-Usa los datos de prueba de las maquetas, y las capturas llevan la etiqueta «DATOS SIMULADOS». Los ficheros del historial inventado se escriben en la carpeta temporal del sistema.
+Usa los datos de prueba de las maquetas, y las capturas llevan la etiqueta «DATOS SIMULADOS», salvo las que empiezan por `revisar-` (la cabecera en tabletas, la tarjeta de «Sonando ahora» con cada portada…), que son solo para mirarlas a ojo. Los ficheros del historial inventado se escriben en la carpeta temporal del sistema.
 
 ```sh
 VITE_SPOTIFY_CLIENT_ID=prueba npm run build && npm run preview   # en otra terminal
