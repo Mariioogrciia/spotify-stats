@@ -4,6 +4,7 @@
 import { enlaceBusqueda, enlaceCancion, fichaArtista, fichaCancion, type Ficha } from '../fichas';
 import { cargarDiario, borrarDiario, conDiario, versionDiario } from '../diario';
 import { ajustarTextos } from '../fit';
+import { abrirWrapped } from '../wrapped';
 import { columnas, DIAS, leyendaCalor, mapaDeCalor, minutos, num, tabla } from '../graficos';
 import {
   borrarHistorial, cargarHistorial, guardarHistorial, juntar, leerSubida, preparar, resumir, talDiaComoHoy, type Guardado, type Historial,
@@ -227,6 +228,8 @@ function pintarDatos(vista: HTMLElement, cuenta: string, h: Historial, mensaje: 
     ${h.anios.length > 1 ? `<div class="chips anios" role="group" aria-label="Año" id="anios">${[null, ...h.anios].map((y) =>
       `<button type="button" data-anio="${y ?? 'todo'}" aria-pressed="${y === anioElegido}">${y ?? 'Todo'}</button>`).join('')}</div>` : ''}
     <section class="card hero hero-num" id="hero" aria-label="Tus minutos"></section>
+    <section class="card wr-entrada" aria-labelledby="wr-h"><div><h2 id="wr-h"></h2><p>En historias, una cifra por pantalla, y al final un cartel para guardar y compartir.</p></div>
+      <button class="btn btn-ink" type="button" id="wr-abrir">VER TU WRAPPED</button></section>
     <div class="stats" id="stats"></div>
     <section class="card" id="cartel">
       <div class="sec-head"><div><h2 id="cartel-h">Tu cartel histórico</h2><p>Los artistas a los que más minutos has dado.</p></div><button class="more" type="button" id="ver-art" aria-controls="art-100" aria-expanded="false" hidden></button></div>
@@ -288,6 +291,8 @@ function pintarAnio(vista: HTMLElement, h: Historial, ver: Ver) {
   const vigente = () => yo === turno && enHistorial(vista);
   const q = (id: string) => vista.querySelector<HTMLElement>(`#${id}`)!;
   pintarHero(q('hero'), r, h);
+  q('wr-h').textContent = r.anio === null ? 'Tu Wrapped de toda tu vida' : `Tu Wrapped de ${r.anio}`;
+  q('wr-abrir').onclick = () => abrirWrapped(r, h, q('wr-abrir'));
   q('stats').innerHTML = ([
     ['Reproducciones', num(r.reproducciones)], ['Canciones distintas', num(r.canciones)], ['Artistas distintos', num(r.artistas)],
     ['Saltadas', `${r.entradas ? Math.round((r.saltadas / r.entradas) * 100) : 0} %`],

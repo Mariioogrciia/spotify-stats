@@ -2006,6 +2006,55 @@ const ESCENARIOS = {
     await ctx.close();
   },
 
+  // El Wrapped: historias de lo que se mira en el Historial, con el teclado y al tocar, y el cartel como imagen.
+  async wrapped(b) {
+    const h = hist();
+    for (const [w, alto, movil, nom] of [[1440, 900, false, 'escritorio'], [390, 844, true, 'movil']]) {
+      const S = escenario({ recientes: 'vacio' });
+      const { ctx, p, errs } = await abrir(b, S, { hash: '#historial', dsf: 2, w, h: alto, movil, paleta: movil ? 'cobalto' : undefined });
+      await p.waitForSelector('.subir');
+      await subir(p, h.zipAmpliado);
+      await esperarHistorial(p);
+      const e = HIST.esperado(HIST.plano(h.amp), h.ampPods);
+      ok((await txt(p, '#wr-h')) === 'Tu Wrapped de toda tu vida', `${nom}: la entrada al Wrapped dice de qué es`);
+      await p.click('#anios button[data-anio="2024"]');
+      ok((await txt(p, '#wr-h')) === 'Tu Wrapped de 2024', `${nom}: al elegir un año, el Wrapped es de ese año`);
+      await p.click('#wr-abrir');
+      await p.waitForSelector('dialog.wr[open]');
+      const n = await p.$$eval('dialog.wr .wr-s', (x) => x.length);
+      ok(n >= 9, `${nom}: unas cuantas historias`, n);
+      ok(await p.evaluate(() => document.activeElement?.classList.contains('wr-sigue')), `${nom}: el foco, en «Siguiente»`);
+      const e24 = HIST.esperado(HIST.plano(h.amp), h.ampPods, 2024);
+      await p.keyboard.press('ArrowRight');
+      const fig = await p.$eval('dialog.wr .wr-s:not([hidden]) .wr-fig', (x) => x.textContent);
+      ok(fig === n$(e24.min), `${nom}: los minutos del año`, [fig, n$(e24.min)]);
+      const txtMin = await p.$eval('dialog.wr .wr-s:not([hidden]) .wr-t', (x) => x.textContent);
+      ok(/que en 2023\.$/.test(txtMin), `${nom}: y comparados con el año anterior`, txtMin);
+      await p.keyboard.press('ArrowRight');
+      await p.waitForTimeout(700);
+      ok((await p.$eval('dialog.wr .wr-s:not([hidden]) .wr-nm', (x) => x.textContent)) === e24.topArt[0].nombre, `${nom}: tu artista del año`);
+      await captura(p, `wrapped-artista-${nom}`);
+      // Tocar a la izquierda vuelve.
+      const box = await p.$eval('dialog.wr .wr-pila', (x) => { const r = x.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; });
+      await p.mouse.click(box[0] + 20, box[1] + box[3] / 2);
+      ok((await p.$eval('dialog.wr .wr-s:not([hidden])', (x) => x.getAttribute('aria-label'))) === `2 de ${n}`, `${nom}: tocar a la izquierda vuelve atrás`);
+      for (let i = 0; i < n; i++) await p.keyboard.press('ArrowRight');
+      await p.waitForTimeout(600);
+      ok((await p.$eval('dialog.wr .wr-s:not([hidden])', (x) => x.getAttribute('aria-label'))) === `${n} de ${n}`, `${nom}: llega al cartel y no pasa de ahí`);
+      await captura(p, `wrapped-cartel-${nom}`);
+      const [descarga] = await Promise.all([p.waitForEvent('download'), p.click('[data-wr="guardar"]')]);
+      ok(descarga.suggestedFilename() === 'escuchas-2024.png', `${nom}: guarda el cartel como imagen`, descarga.suggestedFilename());
+      const ruta = path.join(OUT, `wrapped-cartel-${nom}.png`);
+      await descarga.saveAs(ruta);
+      ok(fs.statSync(ruta).size > 20000, `${nom}: la imagen tiene algo dentro`, fs.statSync(ruta).size);
+      await p.keyboard.press('Escape');
+      await p.waitForFunction(() => !document.querySelector('dialog.wr'), null, { timeout: 3000 }).catch(() => {});
+      ok(!(await p.$('dialog.wr')) && await p.evaluate(() => document.activeElement?.id === 'wr-abrir'), `${nom}: Escape cierra y el foco vuelve al botón`);
+      ok(errs.length === 0, `${nom}: sin errores de consola`, errs);
+      await ctx.close();
+    }
+  },
+
   async historialSoltar(b) {
     const h = hist();
     const S = escenario({ recientes: 'vacio' });

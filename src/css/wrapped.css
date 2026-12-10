@@ -1,0 +1,90 @@
+/* Tu Wrapped: historias a pantalla completa en el móvil y una tarjeta alta, como un móvil, en el ordenador.
+   Tres tonos que salen de la paleta elegida: papel, tinta y fondo. */
+.wr-entrada { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.wr-entrada h2 { font: 800 30px/1 var(--display); color: var(--ink); }
+.wr-entrada p { color: var(--text-2); font-size: 14px; margin-top: 4px; }
+.wr-entrada .btn { flex: none; }
+
+.wr { border: 0; padding: 0; margin: auto; width: min(440px, 100vw); height: min(860px, 100dvh); max-width: 100vw; max-height: 100dvh;
+  border-radius: 16px; overflow: hidden; background: var(--ink); color: var(--on-ink); overscroll-behavior: contain; }
+.wr::backdrop { background: rgb(0 0 0 / .72); }
+.wr[open] { display: grid; grid-template: 1fr / 1fr; }
+.wr-pila, .wr-s { grid-area: 1 / 1; min-height: 0; }
+.wr-pila { display: grid; cursor: pointer; user-select: none; }
+.wr-s { display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: 72px 32px 88px; overflow-y: auto; }
+.wr-s[hidden] { display: none; }
+.wr-papel { background: var(--paper); color: var(--on-paper); }
+.wr-tinta { background: var(--ink); color: var(--on-ink); }
+.wr-fondo { background: var(--surface); color: var(--text); }
+.wr-fondo .wr-k, .wr-fondo .wr-n, .wr-fondo .wr-fig { color: var(--ink); }
+
+.wr-k { font: 800 14px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; opacity: .85; }
+.wr-xl { font: 900 clamp(96px, 34vw, 150px)/.85 var(--display); letter-spacing: -.01em; }
+.wr-fig { font: 900 clamp(80px, 26vw, 128px)/.85 var(--display); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.wr-u { font: 800 22px/1.1 var(--sans); margin-top: -6px; }
+.wr-nm { font: 800 clamp(40px, 12vw, 56px)/.95 var(--display); text-wrap: balance; overflow-wrap: anywhere; }
+.wr-t { font-size: 17px; line-height: 1.45; text-wrap: pretty; }
+
+.wr-img { display: grid; place-items: center; flex: none; background: color-mix(in srgb, currentColor 14%, transparent); border-radius: 4px; overflow: hidden; }
+.wr-img .ico { width: 40%; height: 40%; opacity: .6; }
+.wr-img img { width: 100%; height: 100%; display: block; }
+.wr-big { width: min(280px, 72vw); aspect-ratio: 1; border-radius: 8px; }
+.wr-mini { width: 52px; height: 52px; }
+.wr-mini .ico { width: 22px; height: 22px; }
+.wr-abrir { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; font: 800 12px var(--sans); letter-spacing: .06em;
+  color: inherit; text-decoration: none; padding: 9px 14px; border-radius: 999px; box-shadow: inset 0 0 0 2px currentColor; }
+.wr-abrir .ico { width: 14px; height: 14px; }
+
+.wr-top { list-style: none; padding: 0; display: grid; gap: 14px; }
+.wr-top li { display: grid; grid-template-columns: 30px 52px minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.wr-n { font: 900 32px/1 var(--display); text-align: right; }
+.wr-top b { font-size: 17px; line-height: 1.2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wr-top b small { display: block; font-size: 14px; font-weight: 500; opacity: .75; overflow: hidden; text-overflow: ellipsis; }
+.wr-top li > span:last-child { font-size: 14px; opacity: .8; white-space: nowrap; }
+
+.wr-horas { display: flex; align-items: flex-end; gap: 3px; height: 150px; }
+.wr-horas i { flex: 1; background: currentColor; border-radius: 2px 2px 0 0; min-height: 2px; }
+.wr-ejes { display: flex; justify-content: space-between; font-size: 12px; opacity: .75; margin-top: -6px; }
+
+.wr-cartel { border-radius: 12px; padding: 22px; background: var(--paper); color: var(--on-paper); display: grid; gap: 6px; }
+.wr-cartel .wr-fig { font-size: 84px; }
+.wr-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 10px; }
+.wr-cols h3 { font: 800 22px/1 var(--display); text-transform: uppercase; margin-bottom: 6px; }
+.wr-cols ol { padding-left: 18px; display: grid; gap: 4px; font-size: 14px; font-weight: 600; }
+.wr-cols li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wr-acciones { display: flex; flex-wrap: wrap; gap: 10px; }
+.wr-btn { background: var(--paper); color: var(--on-paper); }
+.wr-btn-line { background: transparent; color: inherit; box-shadow: inset 0 0 0 2px currentColor; }
+.wr-bajar { transform: rotate(180deg); }
+.wr-estado { font-size: 14px; min-height: 1.4em; }
+
+.wr-barras { position: absolute; z-index: 2; top: 22px; left: 16px; right: 60px; display: flex; gap: 4px; pointer-events: none; }
+.wr-barras i { flex: 1; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--text-2) 45%, transparent); overflow: hidden; }
+.wr-barras i.hecha { background: var(--red); }
+.wr-cerrar, .wr-ir { position: absolute; z-index: 2; width: 44px; height: 44px; border-radius: 50%; border: 0; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--bg) 88%, transparent); color: var(--text); cursor: pointer; }
+.wr-cerrar { top: 4px; right: 8px; width: 40px; height: 40px; }
+.wr-ir { bottom: 20px; }
+.wr-atras { left: 16px; }
+.wr-sigue { right: 16px; }
+.wr-sigue .ico { transform: rotate(180deg); }
+.wr-ir:disabled { opacity: .35; cursor: default; }
+.wr-cerrar:focus-visible, .wr-ir:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .wr-s:not([hidden]) > * { animation: wr-entra .45s cubic-bezier(.2, .8, .2, 1) both; }
+  .wr-s:not([hidden]) > :nth-child(2) { animation-delay: .06s; }
+  .wr-s:not([hidden]) > :nth-child(n + 3) { animation-delay: .12s; }
+  /* Las fotos y portadas no se animan (normas de Spotify): solo aparecen. */
+  .wr-s:not([hidden]) > .wr-img { animation: none; }
+}
+@keyframes wr-entra { from { opacity: 0; transform: translateY(14px); } }
+
+@media (max-width: 720px) {
+  .wr { width: 100vw; height: 100dvh; border-radius: 0; }
+  .wr-s { padding: calc(64px + env(safe-area-inset-top)) 24px calc(88px + env(safe-area-inset-bottom)); }
+  .wr-barras { top: calc(12px + env(safe-area-inset-top)); }
+  .wr-cerrar { top: calc(2px + env(safe-area-inset-top)); }
+  .wr-ir { bottom: calc(18px + env(safe-area-inset-bottom)); }
+  .wr-entrada { flex-direction: column; align-items: flex-start; }
+}

@@ -312,6 +312,10 @@ export interface Resumen {
   saltada: { c: number; veces: number; enTop: boolean } | null;
   /** La primera reproducción: qué canción y cuándo empezó (ms). */
   primera: { c: number; t: number } | null;
+  /** El día con más minutos (días desde 1970) y la canción que más sonó ese día. */
+  diaRecord: { dia: number; ms: number; c: number } | null;
+  /** Solo en un año con historial de antes: artistas que suenan por primera vez y el que más minutos se llevó. */
+  nuevos: { cuantos: number; a: number; c: number; ms: number } | null;
 }
 
 const indices = (n: number) => Array.from({ length: n }, (_, i) => i);
@@ -331,13 +335,14 @@ export function resumir(h: Historial, anio: number | null): Resumen {
   const conReproduccion = new Uint8Array(nA);
   const calor = Array.from({ length: 7 }, () => new Array<number>(24).fill(0));
   const porMes = new Map<number, number>(), artistasPorMes = new Map<number, Map<number, number>>();
-  const dias: number[] = [];
+  const dias: number[] = [], msDia = new Map<number, number>();
   let ms = 0, reproducciones = 0, saltadas = 0, primera: Resumen['primera'] = null;
 
   for (let i = i0; i < i1; i++) {
     const m = g.ms[i], c = g.c[i], a = g.artistaDe[c], mes = h.anio[i] * 12 + h.mes[i];
     ms += m; msA[a] += m; msC[c] += m;
     calor[h.semana[i]][h.hora[i]] += m;
+    msDia.set(h.dia[i], (msDia.get(h.dia[i]) ?? 0) + m);
     porMes.set(mes, (porMes.get(mes) ?? 0) + m);
     let am = artistasPorMes.get(mes);
     if (!am) artistasPorMes.set(mes, (am = new Map()));
@@ -409,11 +414,33 @@ export function resumir(h: Historial, anio: number | null): Resumen {
     if (!racha || k - ini + 1 > racha.dias) racha = { dias: k - ini + 1, desde: dias[ini], hasta: dias[k] };
   }
 
+  let diaRecord: Resumen['diaRecord'] = null;
+  for (const [dia, v] of msDia) if (!diaRecord || v > diaRecord.ms) diaRecord = { dia, ms: v, c: -1 };
+  if (diaRecord) {
+    const delDia = new Map<number, number>();
+    for (let i = i0; i < i1; i++) if (h.dia[i] === diaRecord.dia) delDia.set(g.c[i], (delDia.get(g.c[i]) ?? 0) + g.ms[i]);
+    diaRecord.c = [...delDia].sort((x, y) => y[1] - x[1])[0][0];
+  }
+
+  // Descubrimientos: artistas que no habían sonado (30 s o más) antes de este año.
+  let nuevos: Resumen['nuevos'] = null;
+  if (anio !== null && i0 > 0) {
+    const antes = new Uint8Array(nA);
+    for (let i = 0; i < i0; i++) if (g.ms[i] >= UMBRAL) antes[g.artistaDe[g.c[i]]] = 1;
+    let cuantos = 0, mejor = -1;
+    for (let a = 0; a < nA; a++) {
+      if (!conReproduccion[a] || antes[a]) continue;
+      cuantos++;
+      if (mejor < 0 || msA[a] > msA[mejor]) mejor = a;
+    }
+    if (mejor >= 0) nuevos = { cuantos, a: mejor, c: suCancion[mejor], ms: msA[mejor] };
+  }
+
   let podcastMs = 0;
   for (let i = 0; i < g.pt.length; i++) if (anio === null || h.panio[i] === anio) podcastMs += g.pms[i];
 
   return {
-    anio, ms, podcastMs, unidad, periodos, calor, topArtistas, topCanciones, fiel, saltada, mejor, primera,
+    anio, ms, podcastMs, unidad, periodos, calor, topArtistas, topCanciones, fiel, saltada, mejor, primera, diaRecord, nuevos,
     desde: i1 > i0 ? g.t[i0] * 1000 - g.ms[i0] : 0, hasta: i1 > i0 ? g.t[i1 - 1] * 1000 : 0,
     entradas: i1 - i0, reproducciones, saltadas,
     canciones: veces.reduce((s, v) => s + (v > 0 ? 1 : 0), 0), artistas: conReproduccion.reduce((s, v) => s + v, 0),

@@ -71,6 +71,7 @@ const ICONS: Record<string, string> = {
   candado: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/>',
   lib: '<path d="M5 4v16M10 4v16M14.5 5.2l4.6 14.6"/>',
   atras: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+  cerrar: '<path d="M6 6l12 12M18 6 6 18"/>',
   corazon: '<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20z"/>',
 };
 
