@@ -29,7 +29,6 @@ export function pintarShell(app: HTMLElement, user: User, { salir }: { salir: ()
       <a class="brand" href="#inicio">Escuchas</a>
       <nav class="tabs" aria-label="Secciones">${TABS.map(([id, l]) => `<a href="#${id}" data-tab="${id}">${l}</a>`).join('')}</nav>
       <span class="spacer"></span>
-      <a class="cab-compat" href="#compatibilidad">${icon('corazon')}<span>Compatibilidad</span></a>
       <div class="cuenta-wrap">
         <span class="cab-nm" aria-hidden="true">${esc(primerNombre(user) || nombre)}${icon('down')}</span>
         <button class="avatar" type="button" aria-label="Tu cuenta y la paleta" aria-haspopup="dialog" aria-expanded="false" aria-controls="cuenta">${inicial}${foto(36)}</button>
@@ -45,7 +44,7 @@ export function pintarShell(app: HTMLElement, user: User, { salir }: { salir: ()
     </header>
     <main>
       <div class="layout">
-        <nav class="indice" aria-labelledby="indice-h" hidden><div class="ficha"><span class="avatar" aria-hidden="true">${inicial}${foto(96)}</span><b>${esc(nombre)}</b><span>${clavePropia() ? 'Con tu propia clave de Spotify' : 'Con tu cuenta de Spotify'}</span></div><h2 id="indice-h">En esta página</h2><ol></ol><button class="arriba" type="button">${icon('up')} Volver arriba</button></nav>
+        <nav class="indice sin-secciones" aria-labelledby="indice-h"><div class="ficha"><span class="avatar" aria-hidden="true">${inicial}${foto(96)}</span><b>${esc(nombre)}</b><span>${clavePropia() ? 'Con tu propia clave de Spotify' : 'Con tu cuenta de Spotify'}</span></div><h2 id="indice-h">En esta página</h2><ol></ol><button class="arriba" type="button">${icon('up')} Volver arriba</button></nav>
         <div class="content" id="vista" tabindex="-1"></div>
         <aside data-np="card"></aside>
         ${pieAutor()}

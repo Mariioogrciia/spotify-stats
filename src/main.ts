@@ -5,7 +5,6 @@ import './css/panel.css';
 import './css/app.css';
 import './css/wrapped.css';
 import './css/ancho.css';
-import { aplicarAncho } from './ancho';
 import { ApiError, getMe } from './api';
 import { getAccessToken, handleRedirect, hasClientId, haySesion, login, logout, SinConexion } from './auth';
 import { apuntarRecientes, seguirApuntando } from './diario';
@@ -27,7 +26,6 @@ import { pieAutor } from './autor';
 import { pintarInicio } from './views/inicio';
 import { pintarRecientes } from './views/recientes';
 
-aplicarAncho();
 const app = document.querySelector<HTMLDivElement>('#app')!;
 let vista: HTMLElement | null = null;
 
