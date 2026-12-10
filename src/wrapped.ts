@@ -297,52 +297,103 @@ export function abrirWrapped(r: Resumen, h: Historial, origen: HTMLElement) {
   d.querySelector<HTMLButtonElement>('.wr-sigue')!.focus();
 }
 
-/** El cartel como imagen vertical (1080 × 1920, para historias): solo texto, en los colores de la paleta. */
+/** El cartel como imagen vertical (1080 × 1920, para historias): un cartel de concierto, solo texto, en los colores de la paleta.
+ *  Arriba tu año y tus minutos; en medio tus artistas como en el cartel de un festival; abajo tus canciones. */
 async function imagenCartel(r: Resumen, h: Historial): Promise<Blob> {
   const g = h.g, css = getComputedStyle(document.documentElement);
   const color = (v: string) => css.getPropertyValue(v).trim();
-  const fondo = color('--ink'), texto = color('--on-ink');
-  // El color de acento, el del papel, solo si se lee bien sobre la tinta; si no (Cobalto), el del texto.
-  const acento = contraste(color('--paper'), fondo) >= 3 ? color('--paper') : texto;
-  const W = 1080, H = 1920, M = 96;
+  const fondo = color('--paper'), texto = color('--on-paper');
+  // El rojo de los puntos y los números, solo si se lee bien sobre el papel; si no, el del texto.
+  const acento = contraste(color('--red'), fondo) >= 3 ? color('--red') : texto;
+  const W = 1080, H = 1920, M = 80, ANCHO = W - 2 * M;
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
   const x = cv.getContext('2d')!;
+  await document.fonts.load("900 100px 'Big Shoulders Display Variable'");
   await document.fonts.ready;
   const display = (px: number, peso = 900) => `${peso} ${px}px 'Big Shoulders Display Variable', 'Arial Narrow', sans-serif`;
-  const sans = (px: number, peso = 600) => `${peso} ${px}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
-  /** Escribe recortando con «…» si no cabe en `ancho`. */
-  const linea = (s: string, px: number, py: number, ancho: number) => {
+  const sans = (px: number, peso = 700) => `${peso} ${px}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
+  /** Recorta con «…» si no cabe en `ancho`. */
+  const corta = (s: string, ancho: number) => {
     let t = s;
     while (t.length > 1 && x.measureText(t).width > ancho) t = t.slice(0, -2) + '…';
-    x.fillText(t, px, py);
+    return t;
   };
+  /** El cuerpo más grande (hasta `max`) con el que `s` cabe en `ancho`. */
+  const cabe = (s: string, ancho: number, max: number, min = 40, peso = 900) => {
+    let px = max;
+    x.font = display(px, peso);
+    while (px > min && x.measureText(s).width > ancho) { px -= 4; x.font = display(px, peso); }
+    return px;
+  };
+  const punto = (cx: number, cy: number, rad: number) => { x.fillStyle = acento; x.beginPath(); x.arc(cx, cy, rad, 0, Math.PI * 2); x.fill(); };
+  const filete = (y: number) => { x.fillStyle = texto; x.fillRect(M, y, ANCHO, 6); };
 
   x.fillStyle = fondo; x.fillRect(0, 0, W, H);
-  x.fillStyle = acento; x.font = display(64); x.textBaseline = 'alphabetic';
-  x.fillText('ESCUCHAS', M, M + 50);
-  x.fillStyle = texto; x.font = display(150);
-  linea(r.anio === null ? 'MI HISTORIA' : `MI ${r.anio}`, M, 380, W - 2 * M);
-  x.fillStyle = acento; x.font = display(300);
-  linea(num(r.ms / 60000), M, 690, W - 2 * M);
-  x.fillStyle = texto; x.font = sans(44, 700);
-  x.fillText('minutos de música', M, 770);
+  x.textBaseline = 'alphabetic';
+  // La marca, como en la cabecera de la app: el nombre y su punto.
+  x.fillStyle = texto; x.font = display(60);
+  x.fillText('ESCUCHAS', M, M + 52);
+  punto(M + x.measureText('ESCUCHAS').width + 14, M + 44, 8);
 
-  const col = (tituloCol: string, filas: string[], px: number, ancho: number) => {
-    x.fillStyle = acento; x.font = display(64, 800); x.fillText(tituloCol.toUpperCase(), px, 920);
-    filas.forEach((f, i) => {
-      x.fillStyle = acento; x.font = display(56, 800); x.fillText(String(i + 1), px, 1020 + i * 110);
-      x.fillStyle = texto; x.font = sans(40, 700); linea(f, px + 56, 1016 + i * 110, ancho - 56);
+  x.fillStyle = texto;
+  const anio = r.anio === null ? 'MI HISTORIA' : `MI ${r.anio}`;
+  x.font = display(cabe(anio, ANCHO, 170));
+  x.fillText(anio, M - 4, 300);
+  const mins = num(r.ms / 60000);
+  x.font = display(cabe(mins, ANCHO + 8, 400));
+  x.fillText(mins, M - 6, 640);
+  x.font = display(64);
+  x.fillText('MINUTOS DE MÚSICA', M, 720);
+  filete(760);
+
+  // Los artistas, como el cartel de un festival: el nº 1 a lo grande y los demás en filas que bajan, con puntos.
+  const arts = r.topArtistas.slice(0, 5).map((a) => g.artistas[a.a].toUpperCase());
+  let y = 788;
+  x.textAlign = 'center';
+  const fila = (nombres: string[], max: number) => {
+    if (!nombres.length) return;
+    const sep = 56;
+    let px = max, total = 0;
+    for (;; px -= 4) {
+      x.font = display(px);
+      total = nombres.reduce((s, n) => s + x.measureText(n).width, 0) + sep * (nombres.length - 1);
+      if (total <= ANCHO || px <= 44) break;
+    }
+    y += px * 0.92;
+    let cx = W / 2 - Math.min(total, ANCHO) / 2;
+    x.textAlign = 'left';
+    nombres.forEach((n, i) => {
+      const t = corta(n, ANCHO / nombres.length);
+      x.fillStyle = texto; x.fillText(t, cx, y);
+      cx += x.measureText(t).width;
+      if (i < nombres.length - 1) { punto(cx + sep / 2, y - px * 0.36, px * 0.09); cx += sep; }
     });
+    y += px * 0.14;
   };
-  const ancho = (W - 2 * M - 48) / 2;
-  col('Artistas', r.topArtistas.slice(0, 5).map((a) => g.artistas[a.a]), M, ancho);
-  col('Canciones', r.topCanciones.slice(0, 5).map((c) => g.canciones[c.c]), M + ancho + 48, ancho);
+  fila(arts.slice(0, 1), 220);
+  y += 12;
+  fila(arts.slice(1, 3), 110);
+  fila(arts.slice(3, 5), 80);
+  y = Math.max(y + 34, 1230);
+  filete(y);
+
+  // Las canciones, en lista: número y título.
+  y += 82;
+  x.textAlign = 'left';
+  x.fillStyle = texto; x.font = display(64);
+  x.fillText('CANCIONES', M, y);
+  y += 22;
+  r.topCanciones.slice(0, 5).forEach((c, i) => {
+    y += 58;
+    x.fillStyle = acento; x.font = display(56); x.fillText(String(i + 1), M, y + 2);
+    x.fillStyle = texto; x.font = sans(40); x.fillText(corta(g.canciones[c.c], ANCHO - 70), M + 62, y);
+  });
 
   if (r.racha || r.diaRecord) {
-    x.fillStyle = texto; x.font = sans(36, 600);
+    x.fillStyle = texto; x.font = sans(34, 600);
     const partes = [r.racha ? `${num(r.racha.dias)} días seguidos` : '', r.diaRecord ? `récord: ${num(r.diaRecord.ms / 60000)} min en un día` : ''].filter(Boolean);
-    linea(partes.join(' · '), M, 1640, W - 2 * M);
+    x.fillText(corta(partes.join(' · '), ANCHO), M, H - M - 86);
   }
   // Datos de Spotify, con su logo entero y monocromo (el verde solo va sobre blanco o negro).
   x.fillStyle = texto; x.font = sans(32, 600); x.fillText('Datos de', M, H - M - 8);
