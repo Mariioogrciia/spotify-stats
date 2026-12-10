@@ -26,7 +26,9 @@ require(path.join(REPO, 'design/maquetas/data.js'));
 const D = window.DEMO;
 
 // ---------- Datos simulados ----------
-const SCOPES = 'user-read-private user-top-read user-read-recently-played user-read-currently-playing user-read-playback-state';
+// Los permisos de antes de la Biblioteca (una sesión de entonces) y los de ahora.
+const SCOPES_VIEJOS = 'user-read-private user-top-read user-read-recently-played user-read-currently-playing user-read-playback-state';
+const SCOPES = `${SCOPES_VIEJOS} playlist-read-private playlist-read-collaborative user-library-read user-follow-read`;
 const scdn = (rel) => 'https://i.scdn.co/image/' + path.basename(rel);
 const idDe = (url) => url.split('/').pop();
 // Géneros y fechas de disco de prueba, con la forma en que los da Spotify (géneros en minúscula, fecha AAAA-MM-DD).
@@ -95,6 +97,16 @@ const recientes = (n) => Array.from({ length: n }, (_, i) => ({
 // Dos días de escuchas, como en la maqueta de Recientes: sesiones con más de media hora entre medias, una canción
 // que se pasa a los 40 s y la última sesión acabando justo antes de AHORA_FIJO. played_at es la hora en que acabó.
 const AHORA_FIJO = '2026-12-09T22:51:00+01:00';
+// Nueve escuchas de esta noche en las que «Artista Invitado» colabora en cuatro canciones sin ir nunca el primero,
+// y Quevedo va el primero en tres: quien más ha sonado es el invitado.
+function colabos() {
+  const INV = { id: 'artista-invitado', name: 'Artista Invitado', type: 'artist', uri: 'spotify:artist:artista-invitado', external_urls: { spotify: 'https://open.spotify.com/artist/artista-invitado' } };
+  const con = (c) => ({ ...c, id: `${c.id}-con-invitado`, artists: [...c.artists, INV] });
+  const lista = [CANC[1], con(CANC[0]), CANC[6], con(CANC[5]), CANC[1], con(CANC[8]), CANC[9], CANC[1], con(CANC[4])];
+  let at = Date.parse('2026-12-09T22:00:00+01:00');
+  const out = lista.map((c) => { at += c.duration_ms; const x = { track: c, played_at: new Date(at).toISOString(), context: null }; at += 5000; return x; });
+  return out.reverse();
+}
 function sesiones50() {
   let semilla = 11;
   const azar = () => { semilla |= 0; semilla = (semilla + 0x6D2B79F5) | 0; let t = Math.imul(semilla ^ (semilla >>> 15), 1 | semilla); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -126,6 +138,123 @@ const LARGOS = [
 ];
 const CANCION_LARGA = { ...cancion(D.tracks[0]), id: 'larga', name: 'Una canción con un título larguísimo que no cabe en una línea (versión extendida en directo)', album: { name: 'x', images: [] }, artists: [{ id: null, name: 'Orquesta Sinfónica y Coro de la Comunidad de Madrid' }] };
 
+// ---------- Biblioteca de prueba ----------
+// Playlists tuyas y de otros, me gusta, álbumes guardados y artistas que sigues. Como Spotify desde febrero de 2026:
+// de las playlists de otros solo da los datos de fuera (cuántas canciones tiene, o ni eso). Las portadas son las de
+// las maquetas; lo de prueba va sin portada.
+const usuario = (id, display_name) => ({ id, display_name, type: 'user', uri: `spotify:user:${id}`, external_urls: { spotify: `https://open.spotify.com/user/${id}` } });
+const YO = usuario('usuario-prueba', 'Mario'), SPOTIFY_U = usuario('spotify', 'Spotify'), LUCIA = usuario('lucia-prueba', 'Lucía');
+// Alguien sin nombre a la vista: Spotify da su id, una tira larga sin espacios.
+const SIN_NOMBRE = usuario('31q2w3e4r5t6y7u8i9o0p1a2s3d4', null);
+const sinMs = (ms) => new Date(ms).toISOString().replace('.000Z', 'Z');
+// Canciones de prueba para llenar: sin portada, a nombre de artistas de las maquetas o de prueba (alguna con dos),
+// con años de disco de 1968 a 2026.
+const PARA_LLENAR = [...ARTISTAS.slice(0, 12), ...RELLENO_ART.slice(0, 8)];
+const guardadaN = (k) => {
+  const a = PARA_LLENAR[(k * 7) % PARA_LLENAR.length], b = k % 6 === 0 ? PARA_LLENAR[(k * 7 + 3) % PARA_LLENAR.length] : null;
+  return {
+    type: 'track', id: `guardada-${k + 1}`, name: `Guardada de prueba ${k + 1}`, duration_ms: 140000 + ((k * 7919) % 120000), explicit: k % 5 === 0,
+    artists: [a, b].filter(Boolean).map((x) => ({ id: x.id, name: x.name, type: 'artist', external_urls: x.external_urls })),
+    album: { name: 'Disco de prueba', release_date: String(1968 + ((k * 13) % 59)), release_date_precision: 'year', images: [] },
+    external_urls: { spotify: `https://open.spotify.com/track/guardada-${k + 1}` },
+  };
+};
+// Me gusta: del más nuevo al más viejo, más seguidos cuanto más recientes, a lo largo de unos ocho años y medio.
+// Los nueve últimos son canciones de las maquetas y el primero de todos, «I Wanna Be Yours».
+const ULTIMO_ME_GUSTA = Date.parse('2026-12-09T19:14:00Z'), SPAN_ME_GUSTA = 8.6 * 365.25 * 864e5;
+const RECIENTES_MG = [0, 1, 2, 3, 4, 5, 7, 8, 9].map((i) => CANC[i]);
+const meGustaCache = new Map();
+function meGustaSim(n) {
+  if (!meGustaCache.has(n)) {
+    meGustaCache.set(n, Array.from({ length: n }, (_, i) => ({
+      added_at: sinMs(ULTIMO_ME_GUSTA - Math.round((SPAN_ME_GUSTA * (i / Math.max(1, n - 1)) ** 1.6) / 60000) * 60000),
+      track: i === n - 1 ? CANC[6] : i < RECIENTES_MG.length ? RECIENTES_MG[i] : guardadaN(i - RECIENTES_MG.length),
+    })));
+  }
+  return meGustaCache.get(n);
+}
+// Las playlists, en el orden de tu biblioteca. `fuera`: de otro; 'total' da cuántas tiene y 'nada', ni eso.
+// `antigua`: con la forma de antes de 2026 (tracks y track); `sinFechas`: añadidas «en 1970», como las muy viejas.
+const PLAYLISTS = [
+  { id: 'pl-verano', name: 'Verano 2026', owner: YO, n: 45, tapa: 5, desc: 'Lo que sonó en la playa &amp; la piscina. <a href="spotify:playlist:pl-verano">Más aquí</a>', desde: '2026-06-01T10:00:00Z', hasta: '2026-09-15T21:30:00Z' },
+  { id: 'pl-exitos', name: 'Éxitos España', owner: SPOTIFY_U, n: 50, tapa: 1, desc: 'Lo más escuchado ahora en España.', fuera: 'total' },
+  { id: 'pl-gym', name: 'Gym', owner: YO, n: 130, tapa: 9, desde: '2023-01-10T08:00:00Z', hasta: '2026-11-30T19:00:00Z' },
+  { id: 'pl-lucia', name: 'Las de Lucía', owner: LUCIA, n: 33, tapa: 3, fuera: 'total' },
+  { id: 'pl-vacia', name: 'Para mañana', owner: YO, n: 0, tapa: null },
+  { id: 'pl-sin-tapa', name: 'Sin portada', owner: YO, n: 8, tapa: null, desde: '2025-03-02T09:00:00Z', hasta: '2025-03-02T09:40:00Z' },
+  { id: 'pl-novedades', name: 'Novedades Viernes', owner: SPOTIFY_U, n: 100, tapa: 7, fuera: 'nada' },
+  { id: 'pl-larga', name: 'Canciones para cantar a gritos en el coche cuando nadie te ve', owner: YO, n: 12, tapa: 0 },
+  { id: 'pl-asturias', name: 'Viaje a Asturias', owner: YO, n: 20, tapa: 6, colaborativa: true, desde: '2025-08-01T08:00:00Z', hasta: '2025-08-03T23:00:00Z' },
+  { id: 'pl-chill', name: 'Chill', owner: SIN_NOMBRE, n: 27, tapa: 2, fuera: 'total' },
+  { id: 'pl-domingo', name: 'Domingo', owner: YO, n: 15, tapa: 8, antigua: true },
+  { id: 'pl-concentracion', name: 'Concentración', owner: YO, n: 25, tapa: 4 },
+  { id: 'pl-rock', name: 'Rock Clásico', owner: SPOTIFY_U, n: 80, tapa: 6, fuera: 'total' },
+  { id: 'pl-clasicos', name: 'Clásicos', owner: YO, n: 18, tapa: 3, sinFechas: true },
+  { id: 'pl-fiesta', name: 'Fiesta', owner: YO, n: 30, tapa: 0 },
+  { id: 'pl-indie', name: 'Indie de domingo', owner: LUCIA, n: 22, tapa: 9, fuera: 'total' },
+];
+const MAS_PLAYLISTS = Array.from({ length: 59 }, (_, i) => ({ id: `pl-prueba-${i + 1}`, name: `Playlist de prueba ${i + 1}`, owner: i % 3 ? YO : LUCIA, n: 10 + i, tapa: null, ...(i % 3 ? {} : { fuera: 'total' }) }));
+const conItems = (x) => (x.antigua ? 'tracks' : 'items');
+const plLite = (x) => ({
+  id: x.id, name: x.name, type: 'playlist', uri: `spotify:playlist:${x.id}`, collaborative: !!x.colaborativa, public: !x.colaborativa,
+  description: x.desc ?? '', owner: x.owner, images: x.tapa === null ? null : CANC[x.tapa].album.images.map((i) => ({ ...i })), snapshot_id: `snap-${x.id}`,
+  external_urls: { spotify: `https://open.spotify.com/playlist/${x.id}` },
+  ...(x.fuera === 'nada' ? {} : { [conItems(x)]: { href: `https://api.spotify.com/v1/playlists/${x.id}/items`, total: x.n } }),
+});
+// Lo que hay dentro de una playlist tuya. «Verano 2026» lleva 43 canciones, un episodio y una canción que ya no está
+// (Spotify la da como null); «Gym», un archivo local (sin id, sin enlace y sin año).
+const dentroCache = new Map();
+function dentroDe(x) {
+  if (dentroCache.has(x.id)) return dentroCache.get(x.id);
+  const j = [...PLAYLISTS, ...MAS_PLAYLISTS].indexOf(x);
+  let cosas;
+  if (x.id === 'pl-verano') {
+    cosas = [...CANC, ...Array.from({ length: 33 }, (_, k) => guardadaN(400 + k))];
+    cosas.splice(20, 0, EPISODIO);
+    cosas.splice(30, 0, null);
+  } else {
+    cosas = Array.from({ length: x.n }, (_, k) => (k < 3 ? CANC[(j + k) % CANC.length] : guardadaN(600 + j * 150 + k)));
+    if (x.id === 'pl-gym') cosas[57] = { type: 'track', id: null, name: 'Grabación del móvil', duration_ms: 201000, explicit: false, artists: [{ id: null, name: 'Mario', type: 'artist' }], album: { name: '', release_date: null, images: [] }, external_urls: {}, is_local: true };
+  }
+  const desde = Date.parse(x.desde ?? '2024-01-01T12:00:00Z'), hasta = Date.parse(x.hasta ?? '2026-10-01T12:00:00Z');
+  const fuera = cosas.map((c, k) => {
+    const at = x.sinFechas ? '1970-01-01T00:00:00Z' : sinMs(Math.round((desde + ((hasta - desde) * k) / Math.max(1, cosas.length - 1)) / 1000) * 1000);
+    return { added_at: at, added_by: { id: YO.id, type: 'user' }, is_local: !!c?.is_local, [x.antigua ? 'track' : 'item']: c };
+  });
+  dentroCache.set(x.id, fuera);
+  return fuera;
+}
+const paginaDe = (ruta, todos, off, lim, extra = '') => ({
+  href: `https://api.spotify.com/v1${ruta}?offset=${off}&limit=${lim}${extra}`, items: todos.slice(off, off + lim), limit: lim, offset: off, total: todos.length,
+  next: off + lim < todos.length ? `https://api.spotify.com/v1${ruta}?offset=${off + lim}&limit=${lim}${extra}` : null,
+  previous: off > 0 ? `https://api.spotify.com/v1${ruta}?offset=${Math.max(0, off - lim)}&limit=${lim}${extra}` : null,
+});
+function albumesSim(n) {
+  return Array.from({ length: n }, (_, i) => {
+    const c = i < CANC.length ? CANC[i] : null, a = RELLENO_ART[i % RELLENO_ART.length], id = c ? `album-${c.id}` : `album-prueba-${i + 1}`;
+    return {
+      added_at: sinMs(Date.parse('2026-11-20T18:00:00Z') - i * 23 * 864e5),
+      album: {
+        type: 'album', album_type: 'album', id, name: c ? c.album.name : `Álbum de prueba ${i + 1}`, total_tracks: 10 + (i % 7),
+        artists: c ? c.artists : [{ id: a.id, name: a.name, type: 'artist' }], images: c ? c.album.images.map((im) => ({ ...im })) : [],
+        release_date: c ? c.album.release_date : String(1990 + (i % 36)), release_date_precision: c ? 'day' : 'year',
+        external_urls: { spotify: `https://open.spotify.com/album/${id}` },
+      },
+    };
+  });
+}
+// Artistas que sigues: diez de las maquetas (cinco de tu top del año no están) y doce de prueba que no salen en tus tops.
+const SIGO = [...orden(['Bad Bunny', 'ROSALÍA', 'Quevedo', 'C. Tangana', 'Feid', 'Aitana', 'Tame Impala', 'Billie Eilish', 'Kendrick Lamar', 'Daft Punk']), ...RELLENO_ART.slice(0, 12)];
+const MAS_SIGO = [...SIGO, ...RELLENO_ART.slice(12), ...Array.from({ length: 70 }, (_, i) => ({
+  id: `seguido-${i + 1}`, name: `Seguido de prueba ${i + 1}`, type: 'artist', genres: [], images: [], external_urls: { spotify: `https://open.spotify.com/artist/seguido-${i + 1}` },
+}))];
+const bib = (S) => ({
+  playlists: S.biblioteca === 'vacia' ? [] : S.biblioteca === 'muchas' ? [...PLAYLISTS, ...MAS_PLAYLISTS] : PLAYLISTS,
+  meGusta: meGustaSim(S.biblioteca === 'vacia' ? 0 : S.biblioteca === 'muchas' ? 5130 : 230),
+  albumes: albumesSim(S.biblioteca === 'vacia' ? 0 : S.biblioteca === 'muchas' ? 75 : 20),
+  sigo: S.biblioteca === 'vacia' ? [] : S.biblioteca === 'muchas' ? MAS_SIGO : SIGO,
+});
+
 // El historial descargado de prueba (ver historial-simulado.cjs), con sus ficheros en una carpeta temporal. Spotify
 // conoce sus canciones de las maquetas (con portada) y las «Canción de prueba» de artistas de las maquetas (sin
 // portada); las de «Artista de prueba» no las conoce: dan 404 y no salen al buscarlas.
@@ -141,9 +270,9 @@ const PISTAS = () => (pistas ??= new Map([...CANC.map((t) => [t.id, t]), ...hist
 
 function escenario(o = {}) {
   return {
-    me: 200, nombre: 'Mario', top: 'ok', ahora: 'sonando', item: null, progreso: 81000, cola: 'ok', recientes: 'ok', largo: false,
+    me: 200, nombre: 'Mario', foto: 'ok', top: 'ok', ahora: 'sonando', item: null, progreso: 81000, cola: 'ok', recientes: 'ok', largo: false,
     refresh: 'ok', validos: new Set(['tok-1']), n: 2, api: [], cuentas: [], imagenes: 0, fuera: [], authorize: null, ritmo: 0,
-    retraso: null, sinRed: null, cancelar: false, invalidarTrasMe: false, fichas: 'ok', ...o,
+    retraso: null, sinRed: null, cancelar: false, invalidarTrasMe: false, fichas: 'ok', biblioteca: 'ok', bibFalla: {}, ...o,
   };
 }
 
@@ -169,8 +298,16 @@ async function enrutar(route, S) {
   return route.abort();
 }
 
+// La foto de perfil simulada: una silueta dibujada, no la de nadie.
+const PERFIL_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 300 300"><rect width="300" height="300" fill="#e76f51"/><circle cx="150" cy="122" r="58" fill="#fde8df"/><path d="M46 300c8-64 50-104 104-104s96 40 104 104z" fill="#fde8df"/></svg>';
+const FOTOS_PERFIL = {
+  ok: [{ url: 'https://i.scdn.co/image/ab6775700000ee85perfil-simulado', width: 300, height: 300 }, { url: 'https://i.scdn.co/image/ab67757000003b82perfil-simulado', width: 64, height: 64 }],
+  no: [],
+  rota: [{ url: 'https://i.scdn.co/image/ab6775700000ee85no-existe', width: 300, height: 300 }],
+};
 function imagen(route, u, S) {
   S.imagenes++;
+  if (u.pathname.endsWith('perfil-simulado')) return route.fulfill({ status: 200, headers: { ...CORS, 'content-type': 'image/svg+xml' }, body: PERFIL_SVG });
   const f = path.join(IMG, path.basename(u.pathname));
   if (!fs.existsSync(f)) return route.fulfill({ status: 404, headers: CORS, body: '' });
   return route.fulfill({ status: 200, headers: { ...CORS, 'content-type': 'image/jpeg', 'cache-control': 'max-age=3600' }, body: fs.readFileSync(f) });
@@ -229,7 +366,7 @@ async function api(route, req, u, S) {
   if (p === '/me') {
     if (S.me === 403) return r(403, { error: { status: 403, message: 'Check settings on developer.spotify.com/dashboard, the user may not be registered.' } });
     const res = r(200, {
-      id: 'usuario-prueba', account_id: 'usuario-prueba', display_name: S.nombre, images: [], type: 'user',
+      id: 'usuario-prueba', account_id: 'usuario-prueba', display_name: S.nombre, images: FOTOS_PERFIL[S.foto], type: 'user',
       uri: 'spotify:user:usuario-prueba', external_urls: { spotify: 'https://open.spotify.com/user/usuario-prueba' },
     });
     if (S.invalidarTrasMe) S.validos.delete(tok);
@@ -261,7 +398,8 @@ async function api(route, req, u, S) {
   if (p === '/me/player/recently-played') {
     const lim = Number(q.get('limit') || 20);
     if (S.recientes === 500) return r(500, { error: { status: 500, message: 'Server error' } });
-    const items = S.recientes === 'vacio' ? [] : S.recientes === 'sesiones' ? sesiones50().slice(0, lim) : recientes(lim);
+    const items = S.recientes === 'vacio' ? [] : S.recientes === 'sesiones' ? sesiones50().slice(0, lim)
+      : S.recientes === 'colabos' ? colabos().slice(0, lim) : recientes(lim);
     return r(200, { href: 'https://api.spotify.com/v1/me/player/recently-played', items, limit: lim, next: null, cursors: null });
   }
   // Fotos, portadas y enlaces para el historial: con la cuota agotada, nada.
@@ -286,6 +424,36 @@ async function api(route, req, u, S) {
       return r(200, { tracks: pagina(items.slice(0, lim)) });
     }
     return r(400, { error: { status: 400, message: 'Bad search type' } });
+  }
+  // ---- Biblioteca ----
+  if (/^\/me\/(playlists|tracks|albums|following)$/.test(p) || p.startsWith('/playlists/')) {
+    if (S.biblioteca === 403) return r(403, { error: { status: 403, message: 'Insufficient client scope' } });
+    const clave = p.startsWith('/playlists/') ? 'playlist' : p.split('/')[2];
+    if (S.bibFalla[clave] > 0) { S.bibFalla[clave]--; return r(500, { error: { status: 500, message: 'Server error' } }); }
+    const B = bib(S), off = Number(q.get('offset') || 0), lim = Number(q.get('limit') || 20);
+    if (p === '/me/playlists') return r(200, paginaDe(p, B.playlists.map(plLite), off, Math.min(lim, 50)));
+    if (p === '/me/tracks') return r(200, paginaDe(p, B.meGusta, off, Math.min(lim, 50)));
+    if (p === '/me/albums') return r(200, paginaDe(p, B.albumes, off, Math.min(lim, 50)));
+    if (p === '/me/following') {
+      if (q.get('type') !== 'artist') return r(400, { error: { status: 400, message: 'Invalid type' } });
+      const desde = q.get('after') ? B.sigo.findIndex((a) => a.id === q.get('after')) + 1 : 0, l = Math.min(lim, 50);
+      const items = B.sigo.slice(desde, desde + l), mas = desde + l < B.sigo.length, ult = items[items.length - 1]?.id;
+      return r(200, { artists: {
+        href: `https://api.spotify.com/v1/me/following?type=artist&limit=${l}`, items, limit: l, total: B.sigo.length, cursors: { after: mas ? ult : null },
+        next: mas ? `https://api.spotify.com/v1/me/following?type=artist&limit=${l}&after=${encodeURIComponent(ult)}` : null,
+      } });
+    }
+    const [, , id, resto] = p.split('/');
+    const x = [...PLAYLISTS, ...MAS_PLAYLISTS].find((y) => y.id === decodeURIComponent(id || ''));
+    if (!x) return r(404, { error: { status: 404, message: 'Resource not found' } });
+    if (resto === 'items' || resto === 'tracks') {
+      if (x.fuera) return r(403, { error: { status: 403, message: 'Forbidden' } });
+      return r(200, paginaDe(`/playlists/${x.id}/${resto}`, dentroDe(x), off, Math.min(lim, 100)));
+    }
+    if (resto) return r(404, { error: { status: 404, message: 'Service not found' } });
+    // De las de otros, solo los datos de fuera; de las tuyas, también las 100 primeras de dentro.
+    if (x.fuera) return r(200, plLite(x));
+    return r(200, { ...plLite(x), followers: { href: null, total: 3 }, [conItems(x)]: paginaDe(`/playlists/${x.id}/${conItems(x)}`, dentroDe(x), 0, 100) });
   }
   return r(404, { error: { status: 404, message: 'Service not found' } });
 }
@@ -537,6 +705,65 @@ async function comprobarHistorial(p, e, anio, nom) {
 }
 
 // ---------- Escenarios ----------
+// ---------- Biblioteca: esperar y lo que tiene que salir, calculado aparte ----------
+/** Espera a la Biblioteca pintada: nada cargando y el contenido quieto (las fotos de artistas llegan después). */
+async function esperarBiblioteca(p) {
+  await p.waitForSelector('#vista h1');
+  await p.waitForFunction(() => !document.querySelector('#vista [aria-busy="true"], #vista .sk'), null, { timeout: 20000 });
+  await p.waitForFunction(() => {
+    const h = document.querySelector('#vista').innerHTML, igual = window.__simAntes === h;
+    window.__simAntes = h;
+    return igual;
+  }, null, { polling: 300, timeout: 20000 });
+  await p.evaluate(() => document.fonts.ready);
+  await cargarImagenes(p);
+  await p.waitForTimeout(150);
+}
+const anioMadrid = (ms) => Number(new Date(ms).toLocaleString('en-US', { timeZone: 'Europe/Madrid', year: 'numeric' }));
+const fechaLarga = (ms) => new Date(ms).toLocaleDateString('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'long', year: 'numeric' });
+const durTextSim = (ms) => { const m = Math.round(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
+const anioDisco = (t) => { const y = parseInt(t?.album?.release_date ?? '', 10); return y >= 1900 && y <= 2100 ? y : 0; };
+const tablaDe = (p, sel) => p.$$eval(`${sel} table tbody tr`, (n) => n.map((r) => [...r.children].map((c) => c.textContent)));
+const barrasDe = (p, sel) => p.$$eval(`${sel} .hb li`, (n) => n.map((x) => [x.querySelector('.lab > span:last-child').textContent, x.querySelector('.val').textContent]));
+/** Quién sale en más canciones: cada una cuenta para todos sus artistas (una vez); a igualdad, el que salió antes. */
+function quienesMas(ts, n = 5) {
+  const m = new Map();
+  ts.forEach((t, i) => {
+    const vistos = new Set();
+    for (const a of t.artists) {
+      const k = a.id ?? a.name;
+      if (vistos.has(k)) continue;
+      vistos.add(k);
+      const x = m.get(k) ?? { nombre: a.name, n: 0, i };
+      x.n++;
+      m.set(k, x);
+    }
+  });
+  return [...m.values()].sort((a, b) => b.n - a.n || a.i - b.i).slice(0, n).map((x) => [x.nombre, String(x.n)]);
+}
+/** Canciones por década (sin huecos), la edad media en 2026 y la más antigua (la primera con el año más viejo). */
+function porDecadas(ts) {
+  const ys = ts.map(anioDisco).filter(Boolean), d = new Map();
+  for (const y of ys) d.set(Math.floor(y / 10) * 10, (d.get(Math.floor(y / 10) * 10) ?? 0) + 1);
+  const filas = [];
+  for (let k = Math.min(...d.keys()); k <= Math.max(...d.keys()); k += 10) filas.push([`De ${k} a ${k + 9}`, n$(d.get(k) ?? 0)]);
+  const min = Math.min(...ys);
+  return { filas, edad: Math.round(ys.reduce((a, y) => a + (2026 - y), 0) / ys.length), antigua: [ts.find((t) => anioDisco(t) === min).name, min] };
+}
+/** Me gusta por año en la hora de Madrid, del primero a 2026, sin huecos (lo de antes de 2008 no cuenta). */
+function porAnios(xs) {
+  const m = new Map();
+  for (const x of xs) {
+    const ms = Date.parse(x.added_at);
+    if (ms < Date.UTC(2008, 0, 1)) continue;
+    m.set(anioMadrid(ms), (m.get(anioMadrid(ms)) ?? 0) + 1);
+  }
+  const out = [];
+  for (let y = Math.min(...m.keys()); y <= Math.max(2026, ...m.keys()); y++) out.push([y, m.get(y) ?? 0]);
+  return out;
+}
+const anios$ = (xs) => xs.map(([y, n]) => [String(y), n$(n)]);
+
 const ESCENARIOS = {
   async entrar(b) {
     for (const [w, h, nom, movil] of [[1440, 900, 'escritorio', false], [390, 844, 'movil', true]]) {
@@ -580,7 +807,7 @@ const ESCENARIOS = {
     const a = S.authorize || {};
     ok(a.client_id === 'prueba' && a.response_type === 'code' && a.code_challenge_method === 'S256', 'authorize: client_id, code y S256', a);
     ok(a.redirect_uri === BASE, `authorize: redirect_uri ${BASE}`, a.redirect_uri);
-    ok(a.scope === SCOPES, 'authorize: los 5 permisos justos', a.scope);
+    ok(a.scope === SCOPES, 'authorize: los 9 permisos justos, todos de lectura', a.scope);
     ok((a.state || '').length >= 16 && (a.code_challenge || '').length === 43, 'authorize: state aleatorio y challenge en base64url');
     ok(S.canjeBien === true, 'token: el verifier casa con el challenge, mismo redirect_uri y client_id', S.cuentas[0]);
     ok(p.url() === BASE, 'la dirección queda limpia, sin code ni state', p.url());
@@ -651,7 +878,7 @@ const ESCENARIOS = {
         const v2 = Number(await p.getAttribute(`${CARD} .np-track`, 'aria-valuenow'));
         ok(v1 >= 81 && v2 - v1 >= 2, 'la barra avanza sola', [v1, v2]);
         ok(/^\d:\d\d de 3:03$/.test(await p.getAttribute(`${CARD} .np-track`, 'aria-valuetext')), 'progreso legible para lectores de pantalla');
-        const bg = await p.evaluate((c) => getComputedStyle(document.querySelector(c)).getPropertyValue('--np-bg').trim(), CARD);
+        const bg = await p.evaluate((c) => document.querySelector(c).style.getPropertyValue('--np-bg').trim(), CARD);
         ok(bg && bg !== 'rgb(25 20 20)', 'color de la tarjeta sacado de la portada', bg);
         const desb = await p.$eval(CARD, (c) => c.scrollHeight - c.clientHeight);
         ok(desb <= 1, 'nada se sale de la tarjeta', desb);
@@ -821,6 +1048,91 @@ const ESCENARIOS = {
     ok(await p.isVisible(`${CARD} .np-hueco`) && await p.isVisible(`${CARD} .np-open`), 'hueco con icono y ABRIR SPOTIFY');
     ok(errs.length === 0, 'sin errores de consola', errs);
     await captura(p, 'sonando-nada-escritorio');
+    await ctx.close();
+  },
+
+  // La foto de tu perfil de Spotify en el avatar (y en el menú de la cuenta); sin foto, o si no carga, la inicial.
+  async fotoPerfil(b) {
+    for (const [foto, msg] of [['ok', 'con foto'], ['no', 'sin foto en Spotify'], ['rota', 'con una foto que no carga']]) {
+      const S = escenario({ foto });
+      const { ctx, p, errs } = await abrir(b, S, { dsf: 2 });
+      await esperarInicio(p);
+      await p.waitForTimeout(300);
+      const av = await p.evaluate(() => [...document.querySelectorAll('.avatar')].map((a) => {
+        const im = a.querySelector('img');
+        return { texto: a.textContent.trim(), img: !!im, src: im?.getAttribute('src') ?? '', alt: im?.getAttribute('alt'), cargada: !!im && im.complete && im.naturalWidth > 0,
+          tapa: !!im && Math.abs(im.getBoundingClientRect().width - a.getBoundingClientRect().width) < 1 };
+      }));
+      ok(av.length === 2 && av.every((a) => a.texto === 'M'), `${msg}: la inicial sigue debajo`, av);
+      if (foto === 'ok') {
+        ok(av.every((a) => a.img && a.cargada && a.tapa && a.alt === '' && a.src.includes('perfil-simulado')), 'la foto de Spotify tapa el avatar entero, en la cabecera y en el menú', av);
+        ok(av[0].src.includes('ab6775700000ee85'), 'con la foto grande en pantallas de doble densidad', av[0].src);
+        await p.click('button.avatar');
+        await p.waitForSelector('#cuenta:not([hidden])');
+        await captura(p, 'avatar-foto-menu');
+        await p.keyboard.press('Escape');
+      } else {
+        ok(av.every((a) => !a.img), `${msg}: solo la inicial`, av);
+      }
+      ok(excepciones(errs).length === 0, `${msg}: sin excepciones`, errs);
+      await ctx.close();
+    }
+  },
+
+  // El color de «Sonando ahora» sigue a la portada de lo que suena: azul, rojo, casi en blanco y negro, oscura, naranja.
+  async colorPortada(b) {
+    const S = escenario();
+    const { ctx, p, errs } = await abrir(b, S);
+    await esperarInicio(p);
+    const leer = () => p.evaluate(() => {
+      const card = document.querySelector('[data-np="card"]'), bar = document.querySelector('[data-np="bar"]');
+      const v = (el, n) => el.style.getPropertyValue(n).trim();
+      const rgb = (t) => (t.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
+      const lum = (c) => { const [r, g, b] = c.map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+      const con = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+      const bg = v(card, '--np-bg'), tint = v(card, '--np-tint');
+      return { bg, tint, barra: v(bar, '--np-bg'), rgb: rgb(bg), pintado: rgb(getComputedStyle(card).backgroundColor).join(),
+        blanco: +con(rgb(bg), [255, 255, 255]).toFixed(2), segundo: +con(rgb(tint), rgb(bg)).toFixed(2) };
+    });
+    const esperarColor = (antes) => p.waitForFunction((a) => {
+      const v = document.querySelector('[data-np="card"]').style.getPropertyValue('--np-bg').trim();
+      return v && v !== a;
+    }, antes, { timeout: 10000 });
+    await esperarColor('');
+    let c = await leer();
+    ok(c.bg && c.bg === c.barra, 'el color de la portada va a la tarjeta y a la barra', c);
+    ok(c.rgb[2] > c.rgb[0] + 60 && c.rgb[2] > c.rgb[1] + 40, 'portada azul (SUPERESTRELLA): fondo azul', c.bg);
+    await p.waitForFunction((c) => getComputedStyle(document.querySelector(c)).backgroundColor.replace(/\s|rgb\(|\)/g, '').replace(/,/g, ',') !== '', CARD);
+    ok(c.blanco >= 6 && c.segundo >= 4.5, 'texto blanco a 6:1 y secundario a 4,5:1 o más', c);
+    const casos = [
+      [3, 'Mala Mujer', ([r, g, bl]) => r > g + 100 && r > bl + 100, 'portada roja (Mala Mujer): fondo rojo'],
+      [2, 'La Perla', ([r, g, bl]) => r === 25 && g === 20 && bl === 20, 'portada casi en blanco y negro (La Perla): el #191414 de Spotify'],
+      [6, 'I Wanna Be Yours', ([r, g, bl]) => Math.max(r, g, bl) < 60 && Math.max(r, g, bl) - Math.min(r, g, bl) < 20, 'portada oscura (I Wanna Be Yours): un oscuro apenas teñido, no un azul vivo'],
+      [5, 'LUNA', ([r, g, bl]) => r > bl + 80 && r > g + 40, 'portada naranja (LUNA): fondo naranja'],
+    ];
+    for (const [i, nombre, bien, msg] of casos) {
+      const antes = c.bg;
+      S.item = CANC[i];
+      await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      await p.waitForFunction(([s, n]) => document.querySelector(`${s} .np-p-title`)?.textContent === n, [CARD, nombre]);
+      await esperarColor(antes);
+      c = await leer();
+      ok(bien(c.rgb) && c.bg === c.barra, msg, c);
+      ok(c.blanco >= 6 && c.segundo >= 4.5, `${nombre}: texto blanco a 6:1 y secundario a 4,5:1 o más`, c);
+    }
+    await p.waitForTimeout(1000);
+    c = await leer();
+    ok(c.pintado === c.rgb.join(), 'la tarjeta se pinta con ese color', c);
+    // De vuelta a una canción ya vista: el color sale de lo ya calculado y la portada no se vuelve a pedir para eso.
+    const imgs = S.imagenes;
+    S.item = AHORA;
+    await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await p.waitForFunction((s) => document.querySelector(`${s} .np-p-title`)?.textContent === 'SUPERESTRELLA', CARD);
+    await esperarColor(c.bg);
+    c = await leer();
+    ok(c.rgb[2] > c.rgb[0] + 60, 'al volver a SUPERESTRELLA, otra vez azul', c.bg);
+    ok(S.imagenes - imgs <= 2, 'sin pedir otra vez la portada para el color', S.imagenes - imgs);
+    ok(excepciones(errs).length === 0, 'sin excepciones', errs);
     await ctx.close();
   },
 
@@ -1214,6 +1526,19 @@ const ESCENARIOS = {
     }
   },
 
+  // Quien colabora en más canciones cuenta aunque no vaya el primero (como en «los que más se repiten» de Canciones).
+  async recientesColabos(b) {
+    const S = escenario({ recientes: 'colabos' });
+    const { ctx, p, errs } = await abrir(b, S, { hash: '#recientes', reloj: AHORA_FIJO });
+    await esperarInicio(p);
+    await p.waitForSelector('#hero .fig');
+    const h = await txt(p, '#hero p');
+    ok(h === 'De música hoy, en 9 canciones. Quien más ha sonado: Artista Invitado, en 4 de ellas.', 'quien colabora en más canciones cuenta aunque no vaya el primero', h);
+    ok(await p.$eval('#hero', (x) => !!x.querySelector('.hero-art')), 'con su foto o el hueco de la foto');
+    ok(excepciones(errs).length === 0, 'sin excepciones', errs);
+    await ctx.close();
+  },
+
   async recientes(b) {
     const S = escenario({ recientes: 'sesiones' });
     const { ctx, p, errs } = await abrir(b, S, { hash: '#recientes', dsf: 2, reloj: AHORA_FIJO });
@@ -1237,7 +1562,11 @@ const ESCENARIOS = {
     ok((await p.$$('#dias .day:last-child .ses-cta')).length === 1 && (await p.getAttribute('.ses-cta a', 'href')) === '#historial',
       'el último día acaba con «¿Y antes?» y lleva a la pestaña Historial');
     const h = await txt(p, '#hero p');
-    ok(h.startsWith('De música hoy, en 28 canciones. Lo que más has puesto:'), 'el resumen de hoy', h);
+    // Quien más ha sonado hoy: cada canción cuenta para todos sus artistas, también los que colaboran.
+    const deHoy = todas.slice(-28), porArtista = new Map();
+    deHoy.forEach((x, i) => { for (const a of x.track.artists) { const v = porArtista.get(a.name) ?? { n: 0, u: 0 }; v.n++; v.u = i; porArtista.set(a.name, v); } });
+    const [quien, q] = [...porArtista].sort((x, y) => y[1].n - x[1].n || y[1].u - x[1].u)[0];
+    ok(h === `De música hoy, en 28 canciones. Quien más ha sonado: ${quien}, en ${q.n} de ellas.`, 'el resumen de hoy, contando también las colaboraciones', [h, quien, q.n]);
     ok((await p.$$('#hero svg g.col')).length === 24, '24 columnas, una por hora');
     const horas = await p.$$eval('#hero details.tabla tbody tr', (n) => n.map((tr) => tr.querySelector('th').textContent));
     ok(horas.includes('8:00') && horas.includes('14:00') && horas.includes('22:00') && !horas.includes('3:00'), 'la tabla, solo con las horas con música', horas);
@@ -1652,6 +1981,310 @@ const ESCENARIOS = {
     ok(d.scroll <= 0 && !d.fuera.length, 'sin desborde', d);
     await captura(p, 'historial-sin-fotos-noche-escritorio', { completa: true });
     ok(excepciones(errs).length === 0, 'sin excepciones', errs);
+    await ctx.close();
+  },
+
+  async biblioteca(b) {
+    const S = escenario();
+    const { ctx, p, errs } = await abrir(b, S, { hash: '#biblioteca', reloj: AHORA_FIJO, dsf: 2 });
+    await esperarBiblioteca(p);
+    const mg = meGustaSim(230), primero = mg[229], ts = mg.map((x) => x.track);
+    ok((await txt(p, 'h1')) === 'Tu biblioteca' && (await p.title()) === 'Biblioteca · Escuchas', 'titular y título de la pestaña', await p.title());
+    ok((await p.getAttribute('header nav a[data-tab="biblioteca"]', 'aria-current')) === 'page', 'pestaña Biblioteca marcada');
+    const st = await p.$$eval('#stats .stat', (n) => n.map((x) => [x.querySelector('.l').textContent, x.querySelector('.v').textContent, x.querySelector('.n').textContent]));
+    ok(JSON.stringify(st) === JSON.stringify([['Me gusta', '230', `desde ${anioMadrid(Date.parse(primero.added_at))}`], ['Playlists', '16', '10 tuyas'], ['Artistas que sigues', '22', ''], ['Álbumes guardados', '20', '']]), 'las cuatro cifras', st);
+    // Tu primer me gusta
+    ok((await txt(p, '#hero .nm')) === 'I Wanna Be Yours' && (await p.getAttribute('#hero .nm', 'href')) === CANC[6].external_urls.spotify, 'tu primer me gusta, enlazado a la canción', await txt(p, '#hero .nm'));
+    const heroP = await txt(p, '#hero p');
+    ok(heroP === `Tu primer me gusta. De Arctic Monkeys. Lo guardaste el ${fechaLarga(Date.parse(primero.added_at))}; desde entonces, 229 canciones más.`, 'cuándo lo guardaste y cuántas después', heroP);
+    ok((await p.getAttribute('#hero img', 'src')).includes(path.basename(D.tracks[6].cover)), 'con su portada grande', await p.getAttribute('#hero img', 'src'));
+    const pedidasMg = S.api.filter((e) => e.p === '/me/tracks').map((e) => new URLSearchParams(e.q).get('offset'));
+    ok(pedidasMg.length === 6 && pedidasMg.filter((o) => o === '0').length === 1 && pedidasMg.includes('229') && ['50', '100', '150', '200'].every((o) => pedidasMg.includes(o)), 'me gusta: la primera página una vez, el primero de todos y el resto de 50 en 50', pedidasMg);
+    // Lo último que has guardado
+    const ult = await p.$$eval('#mg-ult li', (n) => n.map((x) => [x.querySelector('b').textContent, x.querySelector('.d').textContent]));
+    ok(ult.map((x) => x[0]).join('|') === 'DtMF|Columbia|La Perla|Mala Mujer|Si Antes Te Hubiera Conocido', 'lo último que has guardado, del más nuevo al más viejo', ult);
+    ok(ult.map((x) => x[1]).join('|') === 'hace 2 h|hace 15 h|ayer|hace 3 días|hace 4 días', 'con cuándo lo guardaste', ult.map((x) => x[1]));
+    // Playlists
+    const pls = await p.$$eval('#pls-1 li', (n) => n.map((x) => [x.querySelector('.nm').textContent, [...x.querySelectorAll('.by')].map((y) => y.textContent).join(' · '), x.querySelector('a').getAttribute('href'), x.querySelector('a').target]));
+    ok(pls.length === 12 && pls.map((x) => x[0]).join('|') === PLAYLISTS.slice(0, 12).map((x) => x.name).join('|'), 'las 12 primeras playlists, en el orden de tu biblioteca', pls.map((x) => x[0]));
+    ok(pls[0][1] === '45 canciones · Tuya' && pls[1][1] === '50 canciones · De Spotify' && pls[4][1] === '0 canciones · Tuya' && pls[6][1] === 'De Spotify' && pls[9][1] === `27 canciones · De ${SIN_NOMBRE.id}`, 'bajo cada una, cuántas canciones y de quién', pls.map((x) => x[1]));
+    ok(pls.every((x) => x[2] === `#biblioteca/${PLAYLISTS.find((y) => y.name === x[0]).id}` && !x[3]), 'cada una abre su página aquí mismo', pls.slice(0, 2));
+    ok((await txt(p, '#pls-sub')) === '10 son tuyas y 6, de otras personas.', 'cuántas son tuyas', await txt(p, '#pls-sub'));
+    ok((await p.$$('#pls-1 .sin-foto')).length === 2, 'las dos sin portada, con su hueco');
+    const chips = await p.$$eval('#pls-filtro button', (n) => n.map((x) => [x.textContent.replace(/\s+/g, ' ').trim(), x.getAttribute('aria-pressed')]));
+    ok(JSON.stringify(chips) === JSON.stringify([['Todas 16', 'true'], ['Tuyas 10', 'false'], ['De otros 6', 'false']]), 'filtro: todas, tuyas y de otros, con cuántas', chips);
+    ok((await txt(p, '#ver-pls')) === 'Ver las 16', '«Ver las 16»');
+    await p.click('#ver-pls');
+    ok(await p.isVisible('#pls-2') && (await p.$$('#pls-2 li')).length === 4 && (await txt(p, '#ver-pls')) === 'Ver menos', 'al pulsar, las 4 que faltan');
+    await p.click('#ver-pls');
+    await p.click('#pls-filtro [data-filtro="mias"]');
+    const mias = await p.$$eval('#pls-1 li .nm', (n) => n.map((x) => x.textContent));
+    ok(mias.join('|') === PLAYLISTS.filter((x) => !x.fuera).map((x) => x.name).join('|') && await p.isHidden('#ver-pls'), 'Tuyas: las 10, sin «Ver las…»', mias);
+    await p.click('#pls-filtro [data-filtro="otros"]');
+    const otras = await p.$$eval('#pls-1 li .nm', (n) => n.map((x) => x.textContent));
+    ok(otras.join('|') === PLAYLISTS.filter((x) => x.fuera).map((x) => x.name).join('|'), 'De otros: las 6', otras);
+    ok(await p.evaluate(() => document.activeElement?.dataset.filtro === 'otros' && document.activeElement.getAttribute('aria-pressed') === 'true'), 'el foco sigue en el filtro pulsado');
+    await p.click('#pls-filtro [data-filtro="todas"]');
+    // Me gusta año a año y de qué época
+    const anios = porAnios(mg);
+    ok(JSON.stringify(await tablaDe(p, '#mg-anios')) === JSON.stringify(anios$(anios)), 'me gusta por año: las cifras de la tabla', await tablaDe(p, '#mg-anios'));
+    ok((await p.$$('#mg-anios svg .col')).length === anios.length, 'una columna por año');
+    const top = anios.reduce((m, x) => (x[1] > m[1] ? x : m));
+    ok((await txt(p, '#mg-anios-sub')) === `El año que más: ${top[0]}, con ${top[1]} canciones.`, 'el año que más', await txt(p, '#mg-anios-sub'));
+    const dec = porDecadas(ts);
+    ok(JSON.stringify(await tablaDe(p, '#mg-dec')) === JSON.stringify(dec.filas), 'de qué época: canciones por década', await tablaDe(p, '#mg-dec'));
+    ok((await txt(p, '#mg-dec-sub')) === `De media, salieron hace ${dec.edad} años. La más antigua: ${dec.antigua[0]}, de ${dec.antigua[1]}.`, 'edad media y la más antigua', await txt(p, '#mg-dec-sub'));
+    // Los que más guardas
+    const quienes = quienesMas(ts);
+    ok(JSON.stringify(await barrasDe(p, '#mg-art')) === JSON.stringify(quienes), 'los que más guardas, contando a todos los de cada canción', await barrasDe(p, '#mg-art'));
+    const conFoto = quienes.filter(([n]) => AR[n]).length;
+    ok((await p.$$('#mg-art .hb img')).length === conFoto && (await p.$$('#mg-art .hb .sin-foto')).length === 5 - conFoto, 'con su foto si la tienen; si no, el hueco', conFoto);
+    // Artistas que sigues
+    const sig = await p.$$eval('#sig-1 li .nm', (n) => n.map((x) => x.textContent));
+    ok(sig.join('|') === SIGO.slice(0, 16).map((a) => a.name).join('|'), 'los 16 primeros que sigues', sig);
+    ok((await txt(p, '#ver-sig')) === 'Ver los 22' && (await txt(p, '#sig-sub')) === 'Sigues a 22 artistas.', '«Ver los 22»', await txt(p, '#sig-sub'));
+    ok((await p.$$eval('#sig-1 a', (n) => n.every((a) => a.target === '_blank' && a.rel === 'noopener' && a.href.startsWith('https://open.spotify.com/artist/')))), 'cada artista abre su página de Spotify');
+    const nosig = await p.$$eval('#nosig li', (n) => n.map((x) => `${x.querySelector('b').textContent}/${x.querySelector('b + span').textContent}`));
+    ok(nosig.join(' | ') === 'Arctic Monkeys/Nº 1 de tu último año | Frank Ocean/Nº 7 de tu último año | The Weeknd/Nº 8 de tu último año | Dua Lipa/Nº 9 de tu último año | KAROL G/Nº 11 de tu último año', 'los escuchas y no los sigues: tu top del año sin los que sigues', nosig);
+    const nosuen = await p.$$eval('#nosuen li b', (n) => n.map((x) => x.textContent));
+    ok(nosuen.join('|') === RELLENO_ART.slice(0, 5).map((a) => a.name).join('|') && (await txt(p, '#nosuen-sub')) === 'De los 22 que sigues, 12 no salen en ninguno de tus tops.', 'los sigues y no suenan: los de prueba', [nosuen, await txt(p, '#nosuen-sub')]);
+    // Álbumes
+    const alb = await p.$$eval('#alb-1 li', (n) => n.map((x) => [x.querySelector('.nm').textContent, x.querySelector('.by').textContent]));
+    ok(alb.length === 16 && alb[0].join('/') === 'DtMF/Bad Bunny' && alb[2].join('/') === 'La Perla/ROSALÍA, Yahritza Y Su Esencia', 'álbumes guardados, del último al primero, con quién los firma', alb.slice(0, 3));
+    ok((await txt(p, '#ver-alb')) === 'Ver los 20' && (await txt(p, '#alb-sub')) === 'Del último que guardaste al primero.', '«Ver los 20»');
+    // Peticiones y conjunto
+    ok(cuenta(S, '/me/playlists?limit=50') === 1 && cuenta(S, '/me/albums?limit=50') === 1 && cuenta(S, '/me/following?type=artist&limit=50') === 1, 'playlists, álbumes y seguidos, una petición cada uno');
+    ok(['short_term', 'medium_term', 'long_term'].every((r) => cuenta(S, `/me/top/artists?time_range=${r}`) === 1), 'tus tres tops de artistas, una vez cada uno');
+    const alt = await p.$$eval('.two', (n) => n.map((d) => [...d.children].map((c) => Math.round(c.getBoundingClientRect().height))));
+    ok(alt.length === 3 && alt.every((x) => x.length === 2 && x[0] === x[1]), 'tarjetas parejas a la misma altura', alt);
+    ok((await rotasDe(p)).length === 0, 'ninguna imagen rota', await rotasDe(p));
+    const d = await desborde(p);
+    ok(d.scroll <= 0 && !d.fuera.length, 'sin desborde', d);
+    ok(errs.length === 0, 'sin errores de consola', errs);
+    ok(S.fuera.length === 0, 'nada sale a otros sitios', S.fuera);
+    await p.mouse.move(0, 0);
+    await captura(p, 'biblioteca-escritorio', { completa: true });
+    // Tabletas: las seis pestañas arriba, sin echar el avatar de la pantalla
+    const cabeceras = [];
+    for (const w of [721, 768, 820, 900, 1000, 1001, 1100]) {
+      await p.setViewportSize({ width: w, height: 900 });
+      await p.waitForTimeout(120);
+      if (w === 768 || w === 1000) await p.locator('header.top').screenshot({ path: path.join(OUT, `revisar-cabecera-${w}.png`) });
+      cabeceras.push(await p.evaluate((w) => {
+        const av = document.querySelector('.cuenta-wrap').getBoundingClientRect(), tabs = [...document.querySelectorAll('header nav.tabs a')];
+        const ultima = tabs[tabs.length - 1].getBoundingClientRect();
+        return { w, cabe: document.documentElement.scrollWidth <= w && av.right <= w && ultima.right < av.left, tabs: tabs.length };
+      }, w));
+    }
+    ok(cabeceras.every((x) => x.cabe && x.tabs === 6), 'de 721 a 1100 px, seis pestañas arriba y el avatar dentro', cabeceras.filter((x) => !x.cabe));
+    await ctx.close();
+
+    // En el móvil, con Noche
+    const S2 = escenario();
+    const m = await abrir(b, S2, { hash: '#biblioteca', reloj: AHORA_FIJO, w: 390, h: 844, movil: true, paleta: 'noche', dsf: 2 });
+    await esperarBiblioteca(m.p);
+    const tabs = await m.p.$$eval('.bottom-tabs a', (n) => n.map((a) => [a.dataset.tab, a.getAttribute('aria-current'), a.scrollWidth <= a.clientWidth + 1, Math.round(a.getBoundingClientRect().width)]));
+    ok(tabs.length === 6 && tabs.find((x) => x[0] === 'biblioteca')?.[1] === 'page' && tabs.every((x) => x[2] && x[3] >= 60), 'abajo, seis pestañas que caben, con la Biblioteca marcada', tabs);
+    ok((await m.p.$$eval('#pls-1 li', (n) => n.length)) === 12 && (await m.p.$eval('#pls-1', (ol) => getComputedStyle(ol).gridTemplateColumns.split(' ').length)) === 3, 'playlists de tres en tres');
+    const dm = await desborde(m.p);
+    ok(dm.scroll <= 0 && !dm.fuera.length, 'sin desborde en el móvil', dm);
+    ok(m.errs.length === 0, 'sin errores de consola (móvil)', m.errs);
+    await m.p.mouse.move(0, 0);
+    await captura(m.p, 'biblioteca-noche-movil', { completa: true });
+    await m.ctx.close();
+  },
+
+  async bibliotecaPlaylist(b) {
+    const S = escenario();
+    const { ctx, p, errs } = await abrir(b, S, { hash: '#biblioteca', reloj: AHORA_FIJO, dsf: 2 });
+    await esperarBiblioteca(p);
+    await p.click('#pls-filtro [data-filtro="mias"]');
+    await p.click('#pls-1 a[href="#biblioteca/pl-verano"]');
+    await p.waitForURL(/#biblioteca\/pl-verano$/);
+    await esperarBiblioteca(p);
+    const dentro = dentroDe(PLAYLISTS[0]), ts = dentro.map((e) => e.item).filter((c) => c && c.type === 'track');
+    const ms = dentro.reduce((a, e) => a + (e.item?.duration_ms || 0), 0);
+    ok((await txt(p, 'h1')) === 'Tu playlist' && (await txt(p, '#hero .nm')) === 'Verano 2026', 'tu playlist, con su nombre en grande');
+    ok((await p.title()) === 'Verano 2026 · Escuchas', 'título de la pestaña con su nombre', await p.title());
+    ok((await txt(p, '#hero .pl-desc')) === 'Lo que sonó en la playa & la piscina. Más aquí', 'la descripción, como texto: sin entidades ni enlaces', await txt(p, '#hero .pl-desc'));
+    ok((await txt(p, '#sub')) === `43 canciones y 1 episodio · ${durTextSim(ms)}`, 'cuántas canciones y cuánto dura', await txt(p, '#sub'));
+    ok((await txt(p, '#hero p:not(.pl-desc)')) === 'Su primera canción entró el 1 de junio de 2026 y la última, el 15 de septiembre de 2026.', 'cuándo entró la primera y la última', await txt(p, '#hero p:not(.pl-desc)'));
+    ok((await p.getAttribute('#hero .btn', 'href')) === 'https://open.spotify.com/playlist/pl-verano', 'ABRIR EN SPOTIFY');
+    const dec = porDecadas(ts), distintos = new Set(ts.flatMap((t) => t.artists.map((a) => a.id ?? a.name))).size;
+    const st = await p.$$eval('#stats .stat', (n) => n.map((s) => [s.querySelector('.l').textContent, s.querySelector('.v').textContent]));
+    ok(JSON.stringify(st) === JSON.stringify([['Canciones', '43'], ['Duración', durTextSim(ms)], ['Artistas distintos', String(distintos)], ['Edad media', `${dec.edad} ${dec.edad === 1 ? 'año' : 'años'}`]]), 'las cuatro cifras de la playlist', st);
+    ok(JSON.stringify(await barrasDe(p, '#pl-art')) === JSON.stringify(quienesMas(ts)), 'quién más suena, contando a todos los de cada canción', await barrasDe(p, '#pl-art'));
+    ok(JSON.stringify(await tablaDe(p, '#pl-dec')) === JSON.stringify(dec.filas), 'de qué época es, por décadas', await tablaDe(p, '#pl-dec'));
+    ok((await txt(p, '#pl-dec-sub')) === `De media, salieron hace ${dec.edad} años. La más antigua: ${dec.antigua[0]}, de ${dec.antigua[1]}.`, 'edad media y la más antigua', await txt(p, '#pl-dec-sub'));
+    const filas1 = await p.$$eval('#pl-can-1 li b', (n) => n.map((x) => x.textContent));
+    ok(filas1.join('|') === ts.slice(0, 20).map((t) => t.name).join('|'), 'las 20 primeras, en su orden, sin el episodio ni la que ya no está', filas1);
+    ok((await txt(p, '#ver-can')) === 'Ver las 43' && (await txt(p, '#pl-can-sub')) === 'En el orden de la playlist, sin el episodio.', '«Ver las 43»', await txt(p, '#pl-can-sub'));
+    await p.click('#ver-can');
+    ok(await p.isVisible('#pl-can-2') && (await p.$$('#pl-can-2 li')).length === 23 && (await txt(p, '#pl-can-2 li .n')) === '21', 'al pulsar, las 23 que faltan, siguiendo la cuenta');
+    ok(cuenta(S, '/playlists/pl-verano') === 1, 'la playlist se pide una vez');
+    const alt = await p.$$eval('#pl-dos > .card', (n) => n.map((c) => Math.round(c.getBoundingClientRect().height)));
+    ok(alt.length === 2 && alt[0] === alt[1], 'quién más suena y de qué época, a la misma altura', alt);
+    const d = await desborde(p);
+    ok(d.scroll <= 0 && !d.fuera.length, 'sin desborde', d);
+    await p.click('#ver-can');
+    await p.mouse.move(0, 0);
+    await captura(p, 'biblioteca-playlist-escritorio', { completa: true });
+    // Volver a la biblioteca
+    await p.click('.volver');
+    await p.waitForURL(/#biblioteca$/);
+    await esperarBiblioteca(p);
+    ok((await p.getAttribute('#pls-filtro [data-filtro="mias"]', 'aria-pressed')) === 'true' && (await p.title()) === 'Biblioteca · Escuchas', 'al volver, el filtro sigue en Tuyas');
+    ok(cuenta(S, '/me/playlists') === 1 && cuenta(S, '/me/tracks?limit=50&offset=0') === 1, 'al volver no se pide otra vez la biblioteca');
+    // La de otro: Spotify no deja ver dentro
+    await p.evaluate(() => { location.hash = '#biblioteca/pl-exitos'; });
+    await esperarBiblioteca(p);
+    ok((await txt(p, 'h1')) === 'Playlist de Spotify' && (await txt(p, '#sub')) === '50 canciones', 'de otro: de quién es y cuántas tiene', await txt(p, 'h1'));
+    ok((await txt(p, '#hero p:not(.pl-desc)')) === 'Spotify solo deja ver lo que hay dentro de tus propias playlists. Esta es de Spotify: ábrela en Spotify para escucharla.', 'se explica que Spotify no deja ver dentro', await txt(p, '#hero p:not(.pl-desc)'));
+    ok(await p.isHidden('#stats') && await p.isHidden('#pl-dos') && await p.isHidden('#pl-can'), 'sin cifras ni canciones inventadas');
+    ok(cuenta(S, '/playlists/pl-exitos/') === 0, 'y no se piden sus canciones');
+    await p.mouse.move(0, 0);
+    await captura(p, 'biblioteca-playlist-ajena-escritorio');
+    await p.evaluate(() => { location.hash = '#biblioteca/pl-novedades'; });
+    await esperarBiblioteca(p);
+    ok((await txt(p, '#sub')) === '' && (await txt(p, 'h1')) === 'Playlist de Spotify', 'si ni dice cuántas tiene, no se pone número');
+    // Más de 100: se pide el resto; con un archivo local
+    await p.evaluate(() => { location.hash = '#biblioteca/pl-gym'; });
+    await esperarBiblioteca(p);
+    ok(cuenta(S, '/playlists/pl-gym/items?offset=100&limit=100') === 1 && (await txt(p, '#ver-can')) === 'Ver las 130', 'más de 100: se piden las que faltan', S.api.filter((e) => e.p.startsWith('/playlists/pl-gym')).map((e) => e.p + e.q));
+    const local = await p.$$eval('#pl-can-1 li, #pl-can-2 li', (n) => n.map((x) => [x.querySelector('b').textContent, x.querySelector('b a').getAttribute('href')]).find((x) => x[0] === 'Grabación del móvil'));
+    ok(local?.[1] === 'https://open.spotify.com/', 'el archivo local sale, sin enlace propio', local);
+    // Vacía, con la forma de antes y sin fechas
+    await p.evaluate(() => { location.hash = '#biblioteca/pl-vacia'; });
+    await esperarBiblioteca(p);
+    ok((await txt(p, '#sub')) === 'Vacía' && (await txt(p, '#hero p')) === 'Está vacía. Cuando le añadas canciones, aquí verás lo que cuentan.' && await p.isHidden('#stats'), 'una playlist vacía lo dice');
+    await p.evaluate(() => { location.hash = '#biblioteca/pl-domingo'; });
+    await esperarBiblioteca(p);
+    ok((await p.$$('#pl-can-1 li')).length === 15 && (await txt(p, '#stats .stat .v')) === '15', 'con la forma de antes de 2026 (tracks y track), igual');
+    await p.evaluate(() => { location.hash = '#biblioteca/pl-clasicos'; });
+    await esperarBiblioteca(p);
+    ok((await p.$$('#hero p')).length === 0 && (await txt(p, '#stats .stat .v')) === '18', 'con fechas de relleno (1970), no se dice cuándo entraron');
+    // Una que no existe
+    await p.evaluate(() => { location.hash = '#biblioteca/no-existe'; });
+    await esperarBiblioteca(p);
+    ok((await txt(p, '#hero .nm')) === 'No está' && (await p.getAttribute('#hero .btn', 'href')) === '#biblioteca', 'una playlist que no existe: lo dice y lleva a tu biblioteca');
+    ok(excepciones(errs).length === 0, 'sin excepciones', errs);
+    await ctx.close();
+
+    // En el móvil: la de alguien sin nombre (un id larguísimo) y la tuya
+    const S2 = escenario();
+    const m = await abrir(b, S2, { hash: '#biblioteca/pl-chill', reloj: AHORA_FIJO, w: 390, h: 844, movil: true, dsf: 2 });
+    await esperarBiblioteca(m.p);
+    ok((await txt(m.p, 'h1')) === `Playlist de ${SIN_NOMBRE.id}`, 'sin nombre, el id de quien la hizo');
+    const dm = await desborde(m.p);
+    ok(dm.scroll <= 0 && !dm.fuera.length, 'el id larguísimo se parte, sin desborde', dm);
+    await m.p.evaluate(() => { location.hash = '#biblioteca/pl-verano'; });
+    await esperarBiblioteca(m.p);
+    const dm2 = await desborde(m.p);
+    ok(dm2.scroll <= 0 && !dm2.fuera.length, 'tu playlist en el móvil, sin desborde', dm2);
+    ok(m.errs.length === 0, 'sin errores de consola (móvil)', m.errs);
+    await m.p.mouse.move(0, 0);
+    await captura(m.p, 'biblioteca-playlist-movil', { completa: true });
+    await m.ctx.close();
+  },
+
+  async bibliotecaPermiso(b) {
+    const S = escenario();
+    const { ctx, p, errs } = await abrir(b, S, { hash: '#biblioteca', scope: SCOPES_VIEJOS, dsf: 2 });
+    await p.waitForSelector('#permiso');
+    await p.evaluate(() => document.fonts.ready);
+    ok((await txt(p, '#permiso .nm')) === 'Falta un permiso' && await p.isVisible('#permiso [data-action="login"]'), 'sesión de antes de la Biblioteca: se explica y se ofrece volver a entrar');
+    ok(['/me/playlists', '/me/tracks', '/me/albums', '/me/following', '/playlists/'].every((x) => cuenta(S, x) === 0), 'sin el permiso no se pide nada de la biblioteca');
+    await p.mouse.move(0, 0);
+    await captura(p, 'biblioteca-permiso-escritorio');
+    await Promise.all([p.waitForURL(/accounts\.spotify\.com\/authorize/), p.click('#permiso [data-action="login"]')]);
+    await p.waitForURL(`${BASE}#biblioteca`);
+    await esperarBiblioteca(p);
+    ok(S.authorize?.scope === SCOPES, 'vuelve a entrar pidiendo también los permisos de la biblioteca', S.authorize?.scope);
+    ok((await txt(p, '#st-pls .v')) === '16' && (await txt(p, 'h1')) === 'Tu biblioteca', 'y vuelve a la Biblioteca, ya con todo');
+    const tok = await p.evaluate(() => JSON.parse(localStorage.getItem('ss.token')));
+    ok(tok?.scope === SCOPES, 'el token nuevo lleva los permisos nuevos', tok?.scope);
+    ok(await p.evaluate(() => sessionStorage.getItem('ss.volver') === null), 'a dónde volver se borra al usarlo');
+    ok(errs.length === 0, 'sin errores de consola', errs);
+    await ctx.close();
+    // Con los permisos en regla pero Spotify dice 403: lo mismo
+    const S2 = escenario({ biblioteca: 403 });
+    const r = await abrir(b, S2, { hash: '#biblioteca' });
+    await r.p.waitForSelector('#permiso');
+    ok((await txt(r.p, '#permiso .nm')) === 'Falta un permiso', 'si Spotify responde 403, también se pide volver a entrar');
+    ok(excepciones(r.errs).length === 0, 'sin excepciones (403)', r.errs);
+    await r.ctx.close();
+    // Desde otra pestaña, entrar con los permisos viejos no rompe nada: Inicio sale como siempre
+    const S3 = escenario();
+    const r3 = await abrir(b, S3, { scope: SCOPES_VIEJOS });
+    await esperarInicio(r3.p);
+    ok((await txt(r3.p, '#hero .nm')) === 'ROSALÍA' && cuenta(S3, '/me/playlists') === 0, 'con los permisos viejos, el resto de pestañas sigue igual');
+    await r3.ctx.close();
+  },
+
+  async bibliotecaVacia(b) {
+    const S = escenario({ biblioteca: 'vacia' });
+    const { ctx, p, errs } = await abrir(b, S, { hash: '#biblioteca', reloj: AHORA_FIJO, dsf: 2 });
+    await esperarBiblioteca(p);
+    ok((await txt(p, '#hero .nm')) === 'Aún no hay me gusta' && await p.$eval('#hero', (h) => h.classList.contains('hero-vacio')), 'sin me gusta: lo dice');
+    ok((await p.$$eval('#stats .v', (n) => n.map((x) => x.textContent))).join() === '0,0,0,0', 'cifras a cero');
+    ok((await txt(p, '#pls-1 .vacio')) === 'Aún no tienes playlists: ni tuyas ni de otros que sigas.' && await p.isHidden('#pls-filtro') && await p.isHidden('#ver-pls'), 'sin playlists: lo dice, sin filtro ni «Ver»');
+    const anchos = await p.$$eval('.tiles > .vacio', (n) => n.map((li) => {
+      const col = parseFloat(getComputedStyle(li.parentElement).gridTemplateColumns);
+      return [Math.round(li.getBoundingClientRect().width), Math.round(col)];
+    }));
+    ok(anchos.length === 3 && anchos.every(([w, col]) => w > 3 * col), 'cada vacío ocupa la fila, no una columna de fichas', anchos);
+    ok((await txt(p, '#mg-ult .vacio')) === 'Aún no has guardado ninguna canción.', 'sin lo último guardado');
+    ok((await p.$$('#mg-anios .vacio, #mg-dec .vacio, #mg-art .vacio')).length === 3, 'los gráficos de me gusta, vacíos y explicados');
+    ok((await txt(p, '#sig-1 .vacio')) === 'Aún no sigues a ningún artista.' && (await txt(p, '#nosuen .vacio')) === 'Aún no sigues a ningún artista.', 'sin artistas seguidos');
+    ok((await p.$$('#nosig li b')).length === 5, 'los escuchas y no los sigues: los cinco primeros de tu top');
+    ok((await txt(p, '#alb-1 .vacio')) === 'Aún no has guardado ningún álbum.', 'sin álbumes');
+    ok(cuenta(S, '/me/tracks') === 1, 'sin me gusta, una sola petición');
+    const d = await desborde(p);
+    ok(d.scroll <= 0 && !d.fuera.length, 'sin desborde', d);
+    ok(errs.length === 0, 'sin errores de consola', errs);
+    await p.mouse.move(0, 0);
+    await captura(p, 'biblioteca-vacia-escritorio', { completa: true });
+    await ctx.close();
+    // Fallan las playlists: aviso con «Volver a probar» y, al pulsarlo, las playlists
+    const S2 = escenario({ bibFalla: { playlists: 3 } });
+    const r = await abrir(b, S2, { hash: '#biblioteca', reloj: AHORA_FIJO });
+    await esperarBiblioteca(r.p);
+    ok(await r.p.isVisible('#pls-1 .aviso') && (await txt(r.p, '#st-pls .v')) === '—' && await r.p.isHidden('#pls-filtro'), 'si fallan las playlists: aviso, y la cifra sin dato');
+    const anchoAviso = await r.p.$eval('#pls-1 .li-aviso', (li) => Math.round(li.getBoundingClientRect().width / li.parentElement.getBoundingClientRect().width * 100));
+    ok(anchoAviso === 100, 'el aviso ocupa toda la tarjeta, no una columna de fichas', anchoAviso);
+    await r.p.locator('#pls').screenshot({ path: path.join(OUT, 'revisar-fallo-playlists.jpg'), type: 'jpeg', quality: 86 });
+    ok((await txt(r.p, '#st-mg .v')) === '230' && (await r.p.$$('#sig-1 li')).length === 16, 'lo demás sale igual');
+    await r.p.click('#pls-1 [data-action="reintentar"]');
+    await r.p.waitForSelector('#pls-1 li a');
+    ok((await r.p.$$('#pls-1 li')).length === 12 && (await txt(r.p, '#st-pls .v')) === '16' && await r.p.isVisible('#pls-filtro'), 'al volver a probar, las playlists');
+    ok(cuenta(S2, '/me/playlists') === 4, 'tres intentos con el fallo y uno al volver a probar', cuenta(S2, '/me/playlists'));
+    ok(excepciones(r.errs).length === 0, 'sin excepciones', r.errs);
+    await r.ctx.close();
+  },
+
+  async bibliotecaMuchas(b) {
+    const S = escenario({ biblioteca: 'muchas' });
+    const { ctx, p, errs } = await abrir(b, S, { hash: '#biblioteca', reloj: AHORA_FIJO });
+    await esperarBiblioteca(p);
+    const mg = meGustaSim(5130);
+    ok(cuenta(S, '/me/playlists') === 2 && cuenta(S, '/me/following') === 3, 'las playlists en dos páginas y los que sigues en tres', [cuenta(S, '/me/playlists'), cuenta(S, '/me/following')]);
+    const despues = S.api.filter((e) => e.p === '/me/following').map((e) => new URLSearchParams(e.q).get('after'));
+    ok(JSON.stringify(despues) === JSON.stringify([null, MAS_SIGO[49].id, MAS_SIGO[99].id]), 'siguiendo el cursor de Spotify', despues);
+    const offs = S.api.filter((e) => e.p === '/me/tracks').map((e) => Number(new URLSearchParams(e.q).get('offset')));
+    ok(offs.length === 101 && offs.includes(5129) && Math.max(...offs.filter((o) => o !== 5129)) === 4950, 'de 5130 me gusta se leen 5000 y, aparte, el primero de todos', [offs.length, Math.max(...offs)]);
+    const st = await p.$$eval('#stats .v', (n) => n.map((x) => x.textContent));
+    ok(st.join('|') === [n$(5130), '75', '120', '75'].join('|'), 'las cifras, las de Spotify', st);
+    ok((await txt(p, '#hero p')).endsWith(`desde entonces, ${n$(5129)} canciones más.`), 'el primer me gusta, aunque no entre en los 5000');
+    ok((await txt(p, '#mg-anios figcaption')).endsWith(`Cuentan tus ${n$(5000)} me gusta más recientes.`) && (await txt(p, '#mg-dec-sub')).endsWith(`Cuentan tus ${n$(5000)} me gusta más recientes.`), 'se dice que cuentan los 5000 más recientes');
+    ok(JSON.stringify(await tablaDe(p, '#mg-anios')) === JSON.stringify(anios$(porAnios(mg.slice(0, 5000)))), 'me gusta por año, de los 5000', await tablaDe(p, '#mg-anios'));
+    ok((await txt(p, '#ver-pls')) === 'Ver las 75' && (await txt(p, '#ver-sig')) === 'Ver los 120' && (await txt(p, '#sig-sub')) === 'Sigues a 120 artistas.', '«Ver las 75» y «Ver los 120»');
+    ok((await txt(p, '#alb-sub')) === 'Tienes 75: aquí, los 50 últimos que guardaste.' && (await txt(p, '#ver-alb')) === 'Ver los 50', 'de 75 álbumes, los 50 últimos, y se dice');
+    ok((await txt(p, '#nosuen-sub')) === 'De los 120 que sigues, 110 no salen en ninguno de tus tops.', 'los sigues y no suenan, de los 120', await txt(p, '#nosuen-sub'));
+    await p.click('#ver-pls');
+    ok((await p.$$('#pls-2 li')).length === 63, 'al pulsar, las 63 playlists que faltan');
+    const d = await desborde(p);
+    ok(d.scroll <= 0 && !d.fuera.length, 'sin desborde', d);
+    ok(errs.length === 0, 'sin errores de consola', errs);
     await ctx.close();
   },
 

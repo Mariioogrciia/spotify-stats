@@ -59,6 +59,13 @@ nav.tabs a[aria-current="page"] { background: var(--ink); color: var(--on-ink); 
 @keyframes up { from { opacity: 0; transform: translateY(12px); } }
 @media (prefers-reduced-motion: reduce) { .reveal { animation: none; } }
 
+/* Tabletas: las seis pestañas caben arriba sin echar el avatar de la pantalla. */
+@media (max-width: 1000px) {
+  header.top { padding: 14px 40px; gap: 14px; }
+  .brand { font-size: 26px; }
+  nav.tabs a { padding: 8px 9px; font-size: 14px; }
+}
+
 @media (max-width: 720px) {
   body { padding-bottom: 150px; }
   header.top { padding: 12px 16px; gap: 10px; }
@@ -66,7 +73,7 @@ nav.tabs a[aria-current="page"] { background: var(--ink); color: var(--on-ink); 
   nav.tabs { display: none; }
     .avatar { width: 34px; height: 34px; }
   .sec-head h2 { font-size: 26px; }
-  .bottom-tabs { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; z-index: 15; left: 0; right: 0; bottom: 0; height: calc(64px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); background: var(--bg); border-top: 1px solid var(--line); }
+  .bottom-tabs { display: grid; grid-template-columns: repeat(6, 1fr); position: fixed; z-index: 15; left: 0; right: 0; bottom: 0; height: calc(64px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); background: var(--bg); border-top: 1px solid var(--line); }
   .bottom-tabs a { display: grid; justify-items: center; align-content: center; gap: 3px; font-size: 11px; font-weight: 600; color: var(--text-2); text-decoration: none; }
   .bottom-tabs a[aria-current="page"] { color: var(--ink); }
   .bottom-tabs a[aria-current="page"] .ico { color: var(--red); }

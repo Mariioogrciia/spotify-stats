@@ -12,6 +12,7 @@ import { montarSonando, pararSonando } from './sonando';
 import { clearCache, state, TABS, type Tab } from './store';
 import { ocultarTip } from './graficos';
 import { pintarArtistas } from './views/artistas';
+import { pintarBiblioteca } from './views/biblioteca';
 import { pintarCanciones } from './views/canciones';
 import { pintarEntrar } from './views/entrar';
 import { pintarHistorial } from './views/historial';
@@ -21,9 +22,13 @@ import { pintarRecientes } from './views/recientes';
 const app = document.querySelector<HTMLDivElement>('#app')!;
 let vista: HTMLElement | null = null;
 
-function leerHash(): Tab {
-  const h = location.hash.slice(1);
-  return TABS.some(([id]) => id === h) ? (h as Tab) : 'inicio';
+/** La pestaña y, en la Biblioteca, la playlist abierta (#biblioteca/<id>). */
+function leerHash(): { tab: Tab; sub: string } {
+  const [h, ...resto] = location.hash.slice(1).split('/');
+  if (!TABS.some(([id]) => id === h)) return { tab: 'inicio', sub: '' };
+  let sub = '';
+  try { sub = h === 'biblioteca' ? decodeURIComponent(resto.join('/')) : ''; } catch { sub = ''; }
+  return { tab: h as Tab, sub };
 }
 
 /** Sin sesión: la portada para entrar, con el aviso de lo que haya pasado. */
@@ -61,6 +66,7 @@ function pintarVista(enfocar: boolean) {
   else if (tab === 'artistas') pintarArtistas(vista, con);
   else if (tab === 'canciones') pintarCanciones(vista, con);
   else if (tab === 'recientes') pintarRecientes(vista, con);
+  else if (tab === 'biblioteca') pintarBiblioteca(vista, con, state.sub);
   else pintarHistorial(vista);
   const nombre = TABS.find(([id]) => id === tab)![1];
   document.title = tab === 'inicio' ? 'Escuchas' : `${nombre} · Escuchas`;
@@ -69,9 +75,10 @@ function pintarVista(enfocar: boolean) {
 }
 
 async function arrancar() {
-  state.tab = leerHash();
   try {
     await handleRedirect();
+    // Tras volver de Spotify, la dirección ya dice a qué pestaña se vuelve.
+    ({ tab: state.tab, sub: state.sub } = leerHash());
     const habia = haySesion();
     if (!(await getAccessToken())) { entrar(habia ? new ApiError(401, 'Sesión caducada') : undefined); return; }
     state.user = await getMe();
@@ -88,9 +95,10 @@ async function arrancar() {
 }
 
 addEventListener('hashchange', () => {
-  const tab = leerHash();
-  if (tab === state.tab && location.hash) return;
+  const { tab, sub } = leerHash();
+  if (tab === state.tab && sub === state.sub && location.hash) return;
   state.tab = tab;
+  state.sub = sub;
   pintarVista(true);
 });
 

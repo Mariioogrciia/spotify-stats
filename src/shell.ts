@@ -3,7 +3,7 @@
 import type { User } from './api';
 import { aplicarPaleta, paletaActual, PALETAS, type Paleta } from './paleta';
 import { TABS, type Tab } from './store';
-import { esc, icon } from './ui';
+import { esc, icon, pickImage } from './ui';
 
 let quitar: AbortController | null = null;
 
@@ -15,6 +15,11 @@ export function pintarShell(app: HTMLElement, user: User, { salir }: { salir: ()
   const { signal } = quitar;
   const nombre = user.display_name?.trim() || user.id;
   const inicial = esc([...nombre][0]?.toUpperCase() ?? '·');
+  // La foto de tu perfil de Spotify encima de la inicial: si no hay o no carga, se queda la inicial.
+  const foto = (css: number) => {
+    const src = pickImage(user.images, css);
+    return src ? `<img class="avatar-foto" src="${esc(src)}" alt="" width="${css}" height="${css}" referrerpolicy="no-referrer">` : '';
+  };
   app.innerHTML = `
     <button class="saltar" type="button">Saltar al contenido</button>
     <header class="top">
@@ -22,9 +27,9 @@ export function pintarShell(app: HTMLElement, user: User, { salir }: { salir: ()
       <nav class="tabs" aria-label="Secciones">${TABS.map(([id, l]) => `<a href="#${id}" data-tab="${id}">${l}</a>`).join('')}</nav>
       <span class="spacer"></span>
       <div class="cuenta-wrap">
-        <button class="avatar" type="button" aria-label="Tu cuenta y la paleta" aria-haspopup="dialog" aria-expanded="false" aria-controls="cuenta">${inicial}</button>
+        <button class="avatar" type="button" aria-label="Tu cuenta y la paleta" aria-haspopup="dialog" aria-expanded="false" aria-controls="cuenta">${inicial}${foto(36)}</button>
         <div class="cuenta" id="cuenta" role="dialog" aria-label="Tu cuenta" hidden>
-          <div class="cuenta-quien"><span class="avatar" aria-hidden="true">${inicial}</span><div><b>${esc(nombre)}</b><span>Con tu cuenta de Spotify</span></div></div>
+          <div class="cuenta-quien"><span class="avatar" aria-hidden="true">${inicial}${foto(44)}</span><div><b>${esc(nombre)}</b><span>Con tu cuenta de Spotify</span></div></div>
           <fieldset class="paletas"><legend>Paleta</legend>
             <div class="pal-grid">${PALETAS.map(([k, l]) => `<label class="pal"><input type="radio" name="paleta" value="${k}"${k === paletaActual() ? ' checked' : ''}><span class="pal-mini" data-paleta="${k}" aria-hidden="true"><i></i><i></i><i></i></span><span class="pal-nm">${l}${icon('check')}</span></label>`).join('')}</div>
             <p class="pal-nota">Cada uno elige la suya. Se guarda en este dispositivo.</p>
@@ -43,6 +48,7 @@ export function pintarShell(app: HTMLElement, user: User, { salir }: { salir: ()
     <nav class="bottom-tabs" aria-label="Secciones">${TABS.map(([id, l, ic]) => `<a href="#${id}" data-tab="${id}">${icon(ic)}<span>${l}</span></a>`).join('')}</nav>`;
 
   const vista = app.querySelector<HTMLElement>('#vista')!;
+  app.querySelectorAll<HTMLImageElement>('.avatar-foto').forEach((im) => im.addEventListener('error', () => im.remove(), { once: true, signal }));
   app.querySelector('.saltar')!.addEventListener('click', () => vista.focus(), { signal });
 
   // Menú de la cuenta: quién eres, la paleta y cerrar sesión.

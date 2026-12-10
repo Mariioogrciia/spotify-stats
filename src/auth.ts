@@ -2,18 +2,24 @@
 // No hace falta servidor ni client secret: todo vive en el navegador.
 
 const CLIENT_ID = import.meta.env.VITE_SPOTIFY_CLIENT_ID as string | undefined;
-// Solo lo que se usa: tops, lo último que sonó, lo que suena y la cola («Después»).
+// Solo lo que se usa: tops, lo último que sonó, lo que suena, la cola («Después») y, para la Biblioteca,
+// tus playlists (también las privadas y las colaborativas), tus me gusta y álbumes guardados y a quién sigues.
+// Todo es de lectura: Escuchas no cambia nada de tu cuenta.
+export const PERMISOS_BIBLIOTECA = ['playlist-read-private', 'playlist-read-collaborative', 'user-library-read', 'user-follow-read'];
 const SCOPES = [
   'user-read-private',
   'user-top-read',
   'user-read-recently-played',
   'user-read-currently-playing',
   'user-read-playback-state',
+  ...PERMISOS_BIBLIOTECA,
 ].join(' ');
 
 const TOKEN_KEY = 'ss.token';
 const VERIFIER_KEY = 'ss.verifier';
 const STATE_KEY = 'ss.state';
+/** La pestaña desde la que se fue a entrar (por ejemplo, para dar un permiso nuevo): se vuelve a ella. */
+const VOLVER_KEY = 'ss.volver';
 
 interface StoredToken {
   access_token: string;
@@ -65,6 +71,8 @@ export async function login(): Promise<void> {
   const state = randomString(16);
   sessionStorage.setItem(VERIFIER_KEY, verifier);
   sessionStorage.setItem(STATE_KEY, state);
+  if (window.location.hash) sessionStorage.setItem(VOLVER_KEY, window.location.hash);
+  else sessionStorage.removeItem(VOLVER_KEY);
   const params = new URLSearchParams({
     client_id: CLIENT_ID,
     response_type: 'code',
@@ -129,9 +137,11 @@ export async function handleRedirect(): Promise<void> {
   const state = url.searchParams.get('state');
   const verifier = sessionStorage.getItem(VERIFIER_KEY);
   const expected = sessionStorage.getItem(STATE_KEY);
+  const volver = sessionStorage.getItem(VOLVER_KEY) ?? '';
   sessionStorage.removeItem(VERIFIER_KEY);
   sessionStorage.removeItem(STATE_KEY);
-  window.history.replaceState({}, '', redirectUri());
+  sessionStorage.removeItem(VOLVER_KEY);
+  window.history.replaceState({}, '', redirectUri() + (/^#[\w/-]*$/.test(volver) ? volver : ''));
   if (error === 'access_denied') throw new EntradaFallida('Has cancelado la entrada', 'No pasa nada: cuando quieras, vuelve a probar.');
   if (error) throw new EntradaFallida('Spotify no ha dejado entrar', `Spotify respondió «${error}». Vuelve a probar en un momento.`);
   if (!verifier || state !== expected) {

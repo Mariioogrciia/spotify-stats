@@ -2,8 +2,9 @@
    Normas de Spotify: la portada no se recorta, no se tapa ni se anima; la barra de progreso es solo
    informativa (sin tirador ni gesto de arrastrar); siempre hay logo de Spotify y enlace a la app. */
 [data-np] {
-  --np-bg: rgb(28 36 96);
-  --np-tint: rgb(205 212 255);
+  /* Mientras se lee la portada, el fondo que pide Spotify (#191414); luego, el color de la portada. */
+  --np-bg: rgb(25 20 20);
+  --np-tint: rgb(206 200 200);
   --np-line: rgb(255 255 255 / .26);
   color: #fff;
   font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;

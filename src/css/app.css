@@ -233,3 +233,37 @@
 }
 
 @media (prefers-reduced-motion: reduce) { .cuenta, .dias > * { animation: none; } }
+
+/* La foto de tu perfil de Spotify, encima de la inicial (que se queda debajo por si la foto no carga). */
+.avatar { position: relative; overflow: hidden; }
+.avatar-foto { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+
+/* ---- Biblioteca ---- */
+/* Fichas sin puesto (playlists, artistas que sigues, álbumes): el nombre ocupa todo el ancho y, como mucho, tres
+   líneas (entero, al pasar por encima). */
+.sin-rk .cap { grid-template-columns: minmax(0, 1fr); }
+.tiles.sin-rk .nm { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+.sin-rk .by { overflow-wrap: anywhere; }
+/* Un vacío o un aviso en lugar de las fichas ocupa toda la fila, no una columna. */
+.tiles > :is(.vacio, .li-aviso) { grid-column: 1 / -1; }
+/* Un enlace dentro del subtítulo de una sección («La más antigua: …»): subrayado y partiendo línea como el texto. */
+.sec-head p a { white-space: normal; flex: initial; font: inherit; color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.sec-head p a:hover { color: var(--text); }
+.sec-head p a:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; border-radius: 2px; }
+/* La nota bajo una cifra («12 tuyas»); mientras carga, la cifra es un bloque. */
+.stat .n { display: block; font-size: 13px; color: var(--text-2); margin-top: 4px; }
+.stat .n:empty { display: none; }
+.stat .v .sk { height: 28px; margin-top: 4px; }
+.chips .cn { font-weight: 500; }
+/* Un gráfico dentro de una tarjeta, y su hueco mientras llega. */
+.card:not(.hero) > figure.chart { margin-top: 14px; }
+.sk-graf { height: 170px; }
+/* Volver de una playlist a la biblioteca. */
+.volver { justify-self: start; display: inline-flex; align-items: center; gap: 6px; margin-bottom: -10px; padding: 6px 0; font: 700 14px var(--sans); color: var(--text-2); text-decoration: none; }
+.volver .ico { width: 18px; height: 18px; }
+.volver:hover { color: var(--text); }
+.volver:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
+/* El nombre de quien la hizo puede ser un id largo sin espacios. */
+#pl-h1 { overflow-wrap: anywhere; }
+/* La descripción de una playlist: como mucho tres líneas. */
+.hero .pl-desc { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }

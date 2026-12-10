@@ -16,7 +16,28 @@ export interface Episode {
   type: 'episode'; id: string; name: string; duration_ms: number; explicit?: boolean;
   images?: Image[]; show?: { name: string; images?: Image[] }; external_urls: Enlaces;
 }
-export interface Paging<T> { items: T[]; total?: number; next: string | null }
+export interface Paging<T> { items: T[]; total?: number; next: string | null; offset?: number }
+/** Listas con cursor (los artistas que sigues): la siguiente página va con `after`. */
+export interface CursorPaging<T> { items: T[]; total?: number; next: string | null; cursors?: { after?: string | null } | null }
+
+// Playlists (cambios de febrero de 2026): `tracks` pasa a llamarse `items` y, dentro, cada `track` pasa a `item`.
+// Spotify solo da lo que hay dentro de las playlists del usuario; de las demás, solo sus datos de fuera.
+// Se aceptan los dos nombres por si alguna respuesta llega con los antiguos.
+interface Cuantos { total?: number; href?: string }
+export interface PlaylistLite {
+  id: string; name: string; description?: string | null; images?: Image[] | null; collaborative?: boolean; public?: boolean | null;
+  owner: { id: string; display_name?: string | null; external_urls?: Partial<Enlaces> };
+  items?: Cuantos | null; tracks?: Cuantos | null; external_urls: Enlaces;
+}
+export interface PlaylistItem { added_at?: string | null; is_local?: boolean; item?: Track | Episode | null; track?: Track | Episode | null }
+export interface Playlist extends Omit<PlaylistLite, 'items' | 'tracks'> {
+  items?: (Paging<PlaylistItem> & Cuantos) | null; tracks?: (Paging<PlaylistItem> & Cuantos) | null;
+}
+export interface SavedTrack { added_at: string; track: Track }
+export interface SavedAlbum {
+  added_at: string;
+  album: Album & { id: string; artists: Track['artists']; external_urls: Enlaces; total_tracks?: number; album_type?: string };
+}
 export interface User { id: string; account_id?: string; display_name: string | null; images?: Image[] }
 export interface PlayHistory { track: Track; played_at: string }
 export interface NowPlaying {
@@ -83,3 +104,11 @@ export const buscar = (q: string, tipo: 'artist' | 'track') =>
 export const getRecent = (limit = 50) => api<Paging<PlayHistory>>(`/me/player/recently-played?limit=${limit}`);
 export const getNowPlaying = () => api<NowPlaying>('/me/player/currently-playing?additional_types=track,episode');
 export const getQueue = () => api<Queue>('/me/player/queue');
+
+// Biblioteca. `next` es la dirección entera de la página siguiente, tal como la da Spotify.
+export const getMisPlaylists = (next?: string) => api<Paging<PlaylistLite>>(next ?? '/me/playlists?limit=50');
+export const getPlaylist = (id: string) => api<Playlist>(`/playlists/${encodeURIComponent(id)}`);
+export const getMeGusta = (offset = 0) => api<Paging<SavedTrack>>(`/me/tracks?limit=50&offset=${offset}`);
+export const getAlbumesGuardados = () => api<Paging<SavedAlbum>>('/me/albums?limit=50');
+export const getSeguidos = (after?: string) =>
+  api<{ artists: CursorPaging<Artist> }>(`/me/following?type=artist&limit=50${after ? `&after=${encodeURIComponent(after)}` : ''}`);

@@ -145,13 +145,18 @@ async function pintarHero(hero: HTMLElement, dia: number, lista: Sesion[]) {
   const { en } = nombreDia(dia);
   const ms = xs.reduce((s, e) => s + e.ms, 0);
 
-  // Quién más ha sonado (por su artista principal); si empatan, el más reciente.
+  // Quién más ha sonado: cada canción cuenta para todos sus artistas, también los que colaboran (como en
+  // Canciones). Si empatan, el que sonó más tarde.
   const veces = new Map<string, { a: Track['artists'][number]; n: number; ultima: number }>();
   for (const e of xs) {
-    const a = e.t.artists[0];
-    if (!a) continue;
-    const clave = a.id ?? a.name, v = veces.get(clave);
-    if (v) { v.n++; v.ultima = e.fin; } else veces.set(clave, { a, n: 1, ultima: e.fin });
+    const vistos = new Set<string>();
+    for (const a of e.t.artists ?? []) {
+      const clave = a.id ?? a.name;
+      if (!clave || vistos.has(clave)) continue;
+      vistos.add(clave);
+      const v = veces.get(clave);
+      if (v) { v.n++; v.ultima = e.fin; } else veces.set(clave, { a, n: 1, ultima: e.fin });
+    }
   }
   const top = [...veces.values()].sort((x, y) => y.n - x.n || y.ultima - x.ultima)[0];
 
@@ -175,7 +180,7 @@ async function pintarHero(hero: HTMLElement, dia: number, lista: Sesion[]) {
     ? `<img class="hero-art" src="${esc(src)}" alt="Foto de ${esc(top!.a.name)}" width="400" height="400">`
     : `<span class="sin-foto hero-art" aria-hidden="true">${icon('mic')}</span>`;
   const quien = !top ? ''
-    : top.n > 1 ? ` Lo que más has puesto: <strong>${esc(top.a.name)}</strong>, ${cuantos(top.n, 'vez', 'veces')}.`
+    : top.n > 1 ? ` Quien más ha sonado: <strong>${esc(top.a.name)}</strong>, ${top.n === xs.length ? 'en todas' : `en ${top.n} de ellas`}.`
       : ` Lo último que sonó: <strong>${esc(top.a.name)}</strong>.`;
   const titulo = `Minutos por hora, ${en}`;
   hero.removeAttribute('aria-busy');

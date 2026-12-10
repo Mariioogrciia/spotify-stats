@@ -221,7 +221,10 @@ function pintar(cambio: boolean) {
   if (cambio && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     for (const r of roots) { r.classList.remove('np-swap'); void r.offsetWidth; r.classList.add('np-swap'); }
   }
-  void coloresDe(masPequena(p.imgs)).then((c) => { if (actual === p) pintarColores(c); });
+  // El color llega cuando se lee la portada. Se pone si sigue sonando algo con esa misma portada (la consulta
+  // siguiente crea otra pieza para la misma canción: comparar la pieza haría perder el color).
+  const portada = masPequena(p.imgs);
+  void coloresDe(portada).then((c) => { if (actual && masPequena(actual.imgs) === portada) pintarColores(c); });
 }
 
 function pintarColores(c: Colores) {

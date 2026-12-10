@@ -1,16 +1,18 @@
 // Estado compartido de la app y caché de peticiones.
 import type { TimeRange, User } from './api';
 
-export type Tab = 'inicio' | 'artistas' | 'canciones' | 'recientes' | 'historial';
+export type Tab = 'inicio' | 'artistas' | 'canciones' | 'recientes' | 'biblioteca' | 'historial';
 
 /** [id, nombre, icono] */
 export const TABS: [Tab, string, string][] = [
   ['inicio', 'Inicio', 'home'], ['artistas', 'Artistas', 'mic'], ['canciones', 'Canciones', 'note'],
-  ['recientes', 'Recientes', 'clock'], ['historial', 'Historial', 'chart'],
+  ['recientes', 'Recientes', 'clock'], ['biblioteca', 'Biblioteca', 'lib'], ['historial', 'Historial', 'chart'],
 ];
 
 export const state = {
   tab: 'inicio' as Tab,
+  /** Lo que va tras la pestaña en la dirección (#biblioteca/<id de una playlist>). */
+  sub: '',
   range: 'short_term' as TimeRange,
   user: null as User | null,
 };

@@ -16,6 +16,7 @@ Ver en cualquier momento tus estadísticas de escucha de Spotify:
 
 - tus artistas y canciones top en tres periodos (unas 4 semanas, unos 6 meses y alrededor de un año);
 - lo último que escuchaste (las 50 últimas escuchas) y lo que suena ahora;
+- tu biblioteca: tus playlists (y lo que hay dentro de las tuyas), tus me gusta, tus álbumes guardados y los artistas que sigues;
 - y, si subes tu historial ampliado descargado de Spotify, tus minutos totales, rachas, horarios y tops de toda la vida.
 
 Éxito: abrirla y reconocerte en tu música en segundos, y que apetezca volver y enseñársela a los amigos.
@@ -35,12 +36,13 @@ Junta los datos en vivo de la API (tops por periodo, recientes, lo que suena) co
 ## Capabilities and Constraints
 
 - Stack existente: Vite + TypeScript sin framework, web estática. Interfaz en español.
-- Secciones: Inicio, Artistas, Canciones, Recientes e Historial.
+- Secciones: Inicio, Artistas, Canciones, Recientes, Biblioteca e Historial.
 - API de Spotify en modo desarrollo (cambios de febrero de 2026):
   - Se ha quitado `popularity` y `followers` de los artistas, `popularity` de canciones y álbumes, y `country`, `product` y `email` del usuario.
-  - La búsqueda devuelve como mucho 10 resultados, ya no existe «Get Several Artists/Tracks» y en las playlists `tracks` se llama ahora `items`.
-  - Siguen disponibles: `/me/top`, recently-played, currently-playing, `/me/tracks`, `/me/following`, `/me/playlists`, `/search`, `/artists/{id}` y `/tracks/{id}`. Los artistas siguen trayendo `images` (fotos) y `genres`.
+  - La búsqueda devuelve como mucho 10 resultados, ya no existe «Get Several Artists/Tracks/Albums» y en las playlists `tracks` se llama ahora `items`. De las playlists de otros solo se da lo de fuera (nombre, portada, dueño), sin sus canciones.
+  - Siguen disponibles: `/me/top`, recently-played, currently-playing, `/me/tracks`, `/me/albums`, `/me/following`, `/me/playlists`, `/playlists/{id}`, `/search`, `/artists/{id}` y `/tracks/{id}`. Los artistas siguen trayendo `images` (fotos) y `genres`.
   - La cola (`/me/player/queue`) se usa si responde. Si da error o la sesión no tiene `user-read-playback-state`, «Sonando ahora» enseña lo que sonó antes.
+- Permisos, todos de solo lectura. La Biblioteca necesita `playlist-read-private`, `playlist-read-collaborative`, `user-library-read` y `user-follow-read`; a una sesión de antes de pedirlos, esa pestaña le pide volver a entrar, y el resto sigue funcionando.
 - La API no da minutos ni número de reproducciones: eso solo sale del historial descargado.
 - Recientes: la API da solo las 50 últimas escuchas, sin podcasts, y a veces tarda un rato en apuntar las últimas. Cada escucha cuenta lo que sonó: su duración o, si se pasó antes, hasta la siguiente (`played_at` se toma como la hora en que acabó). Una sesión se corta tras más de 30 min sin música.
 - Niveles de acceso de Spotify (2026):
