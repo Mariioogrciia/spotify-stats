@@ -1,5 +1,5 @@
 // Entrar: la portada de la app sin sesión. Un cartel con lo que vas a ver y el botón para entrar con Spotify.
-import { redirectUri } from '../auth';
+import { clavePropia, redirectUri } from '../auth';
 import { pieAutor } from '../autor';
 import { logoCredito } from '../paleta';
 import { esc, icon } from '../ui';
@@ -12,6 +12,7 @@ const punto = '<span class="dot" aria-hidden="true"></span>';
  * así que en vez de volver a entrar se ofrece probar otra vez.
  */
 export function pintarEntrar(app: HTMLElement, { conClientId, error, reintentar = false }: { conClientId: boolean; error?: unknown; reintentar?: boolean }) {
+  const propia = !!clavePropia();
   app.innerHTML = `
     <header class="top"><a class="brand" href="${esc(redirectUri())}">Escuchas</a></header>
     <main class="entrar">
@@ -23,14 +24,12 @@ export function pintarEntrar(app: HTMLElement, { conClientId, error, reintentar 
           ${reintentar ? '' : conClientId ? `
           <div class="actions"><button class="btn btn-ink" type="button" data-action="login">CONTINUAR CON SPOTIFY ${icon('out')}</button></div>
           <p class="entrar-nota">Entras en la web de Spotify. Aquí no hay contraseñas ni servidor: lo que ves se queda en este navegador.</p>` : `
-          <div class="config">
-            <b>Falta conectar la app con Spotify</b>
-            <ol>
-              <li>Crea una app en developer.spotify.com/dashboard y marca «Web API».</li>
-              <li>En «Redirect URIs» añade <code>${esc(redirectUri())}</code></li>
-              <li>Copia <code>.env.example</code> a <code>.env.local</code>, pon el Client ID en <code>VITE_SPOTIFY_CLIENT_ID</code> y vuelve a arrancar.</li>
-            </ol>
-          </div>`}
+          <div class="actions"><a class="btn btn-ink" href="#tu-clave">CONECTAR CON MI CLAVE ${icon('out')}</a></div>
+          <p class="entrar-nota">Para entrar, crea en un minuto tu app en developer.spotify.com y pega aquí su Client ID. Te guiamos paso a paso.</p>`}
+          ${reintentar ? '' : `<ul class="entrar-otras">
+            ${conClientId ? `<li>¿No te deja entrar? <a href="#tu-clave">${propia ? 'Cambia tu propia clave' : 'Usa tu propia clave'}</a></li>` : ''}
+            <li>¿Sin cuenta? <a href="#historial">Sube el zip de tus datos de Spotify</a> y mira tu historial.</li>
+          </ul>`}
         </div>
         <ul class="entrar-cartel" aria-label="Lo que vas a ver">
           <li class="tier t1">Tu nº 1</li>

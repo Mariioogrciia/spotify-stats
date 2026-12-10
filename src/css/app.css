@@ -331,3 +331,29 @@ footer.autor .redes a:focus-visible { outline: 2px solid var(--ink); outline-off
 .logro .llevas .ico { width: 14px; height: 14px; }
 .logro .barra { height: 6px; border-radius: 3px; background: var(--line); margin-top: 6px; overflow: hidden; }
 .logro .barra i { display: block; height: 100%; border-radius: 3px; background: var(--mark); }
+
+/* Otras formas de entrar (tu propia clave, solo con el zip) y la pantalla «Tu propia clave». */
+.entrar-otras { list-style: none; margin-top: 18px; display: grid; gap: 6px; font-size: 15px; color: var(--on-paper-2); }
+.entrar-otras a, .clave a:not(.btn) { color: var(--on-paper); font-weight: 700; }
+.clave h1 { font-size: 88px; }
+.clave .hero { grid-template-columns: minmax(0, 1fr); }
+.clave-pasos { margin-top: 22px; padding-left: 22px; display: grid; gap: 16px; color: var(--on-paper-2); font-size: 16px; max-width: 70ch; }
+.clave-pasos b { color: var(--on-paper); }
+.clave-pasos li::marker { font: 900 20px var(--display); color: var(--on-paper); }
+.clave-copia { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 8px; }
+.clave-copia code { font: 600 14px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--on-paper); background: color-mix(in oklab, var(--on-paper) 10%, transparent); padding: 8px 10px; border-radius: 6px; overflow-wrap: anywhere; }
+.clave-copia .btn, .clave-tuya .btn { padding: 8px 14px; }
+.clave-form { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+.clave-form input { flex: 1 1 280px; min-width: 0; font: 600 15px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 11px 14px; border-radius: 999px; border: 2px solid var(--on-paper); background: transparent; color: var(--on-paper); }
+.clave-form input[aria-invalid="true"] { border-color: var(--mark); }
+.clave-amigo { margin-top: 14px; font-weight: 700; color: var(--on-paper) !important; }
+.clave-amigo .ico { width: 16px; height: 16px; vertical-align: -2px; }
+.clave-tuya { margin-top: 18px; display: grid; gap: 8px; justify-items: start; color: var(--on-paper-2); }
+.clave-tuya b { color: var(--on-paper); }
+.clave .actions { margin-top: 20px; }
+.solo-zip-entrar { padding: 10px 16px; }
+@media (max-width: 760px) {
+  .clave h1 { font-size: 56px; }
+  .clave-pasos { font-size: 15px; padding-left: 18px; }
+}
+.layout.solo-zip { grid-template-columns: minmax(0, 1fr); }

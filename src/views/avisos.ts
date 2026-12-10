@@ -11,7 +11,7 @@ export function explicar(e: unknown, donde: 'cuenta' | 'seccion' = 'seccion'): {
     if (e.status === 403 && donde === 'cuenta') {
       return {
         titulo: 'Tu cuenta aún no tiene acceso',
-        texto: 'Escuchas está en el modo de pruebas de Spotify y solo entran las cuentas dadas de alta. Pide a quien la gestiona que te añada en «User Management», en developer.spotify.com.',
+        texto: 'Escuchas está en el modo de pruebas de Spotify y solo entran las cuentas dadas de alta. Pide a quien la gestiona que te añada en «User Management», en developer.spotify.com, o entra con tu propia clave: abajo te explicamos cómo.',
       };
     }
     if (e.status === 403) return { titulo: 'Spotify no deja ver esto', texto: 'Con las reglas del modo de pruebas, Spotify no da estos datos a la app.' };

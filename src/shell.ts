@@ -1,4 +1,5 @@
 // Armazón de la app con sesión: cabecera con pestañas y cuenta, la columna de la vista, «Sonando ahora»
+import { clavePropia } from './auth';
 // (tarjeta en escritorio, barra en el móvil) y las pestañas de abajo del móvil.
 import type { User } from './api';
 import { pieAutor } from './autor';
@@ -30,7 +31,7 @@ export function pintarShell(app: HTMLElement, user: User, { salir }: { salir: ()
       <div class="cuenta-wrap">
         <button class="avatar" type="button" aria-label="Tu cuenta y la paleta" aria-haspopup="dialog" aria-expanded="false" aria-controls="cuenta">${inicial}${foto(36)}</button>
         <div class="cuenta" id="cuenta" role="dialog" aria-label="Tu cuenta" hidden>
-          <div class="cuenta-quien"><span class="avatar" aria-hidden="true">${inicial}${foto(44)}</span><div><b>${esc(nombre)}</b><span>Con tu cuenta de Spotify</span></div></div>
+          <div class="cuenta-quien"><span class="avatar" aria-hidden="true">${inicial}${foto(44)}</span><div><b>${esc(nombre)}</b><span>${clavePropia() ? 'Con tu propia clave de Spotify' : 'Con tu cuenta de Spotify'}</span></div></div>
           <fieldset class="paletas"><legend>Paleta</legend>
             <div class="pal-grid">${PALETAS.map(([k, l]) => `<label class="pal"><input type="radio" name="paleta" value="${k}"${k === paletaActual() ? ' checked' : ''}><span class="pal-mini" data-paleta="${k}" aria-hidden="true"><i></i><i></i><i></i></span><span class="pal-nm">${l}${icon('check')}</span></label>`).join('')}</div>
             <p class="pal-nota">Cada uno elige la suya. Se guarda en este dispositivo.</p>

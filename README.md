@@ -99,3 +99,5 @@ La misma web, como app nativa con Capacitor. GitHub Actions saca el APK, el AAB 
 ## Publicarla
 
 `npm run build` genera `dist/`, que sirve en cualquier hosting estático (Vercel, Netlify, GitHub Pages). Si va en una subcarpeta: `BASE_PATH=/spotify-stats/ npm run build`. Pon `VITE_SPOTIFY_CLIENT_ID` en las variables de entorno del hosting y añade la URL final a las Redirect URIs.
+
+Sin `VITE_SPOTIFY_CLIENT_ID` (o si tu cuenta no está dada de alta), cada uno puede entrar con **su propia clave**: `#tu-clave` explica cómo crear la app en developer.spotify.com y guarda el Client ID en el navegador; `#tu-clave/<Client ID>` es el enlace para pasársela a un amigo. Y `#historial` sin sesión deja subir el zip de los datos de Spotify sin entrar. Pon `VITE_URL_PUBLICA` con la URL pública para que los enlaces que se comparten (compatibilidad, tu clave) apunten a ella.

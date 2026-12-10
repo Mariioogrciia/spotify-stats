@@ -18,8 +18,10 @@ import { pintarArtistas } from './views/artistas';
 import { pintarBiblioteca } from './views/biblioteca';
 import { pintarCanciones } from './views/canciones';
 import { pintarCompat } from './views/compat';
+import { pintarClave } from './views/clave';
 import { pintarEntrar } from './views/entrar';
 import { pintarHistorial } from './views/historial';
+import { pieAutor } from './autor';
 import { pintarInicio } from './views/inicio';
 import { pintarRecientes } from './views/recientes';
 
@@ -37,16 +39,50 @@ function leerHash(): { tab: Tab; sub: string } {
   return { tab: h as Tab, sub };
 }
 
-/** Sin sesión: la portada para entrar, con el aviso de lo que haya pasado. */
+/** Mientras se arranca (vuelta de Spotify, /me): los cambios de dirección no repintan la portada. */
+let arrancando = false;
+
+/**
+ * Sin sesión: la portada para entrar, con el aviso de lo que haya pasado. Con #tu-clave, cómo traer tu propio
+ * Client ID; con #historial, el historial con solo tu zip, sin entrar.
+ */
 function entrar(error?: unknown) {
   pararSonando();
   quitarShell();
   vista = null;
   state.user = null;
   document.title = 'Escuchas';
+  const [h, ...resto] = location.hash.slice(1).split('/');
+  if (!error && h === 'tu-clave') {
+    document.title = 'Tu propia clave · Escuchas';
+    pintarClave(app, resto.join('/'), {
+      alGuardar: () => {
+        // Se vuelve a la portada de la app, no a esta pantalla.
+        history.replaceState(null, '', location.pathname + location.search);
+        login().catch((err) => entrar(err));
+      },
+    });
+    ajustarTextos(app);
+    return;
+  }
+  if (!error && h === 'historial') { soloZip(); return; }
   // Si la sesión sigue guardada, el fallo fue pasajero: se ofrece volver a probar en vez de entrar otra vez.
   pintarEntrar(app, { conClientId: hasClientId(), error, reintentar: !!error && haySesion() });
   ajustarTextos(app);
+}
+
+/** El Historial sin cuenta: subes tu zip y ves lo que sale, sin entrar con Spotify (y sin fotos). */
+function soloZip() {
+  app.innerHTML = `
+    <header class="top"><a class="brand" href="#">Escuchas</a><span class="spacer"></span>
+      <a class="btn btn-ink solo-zip-entrar" href="#">ENTRAR CON SPOTIFY</a></header>
+    <main><div class="layout solo-zip"><div class="content" id="vista" tabindex="-1"></div>${pieAutor()}</div></main>`;
+  state.tab = 'historial';
+  state.sub = '';
+  document.title = 'Historial · Escuchas';
+  const v = app.querySelector<HTMLElement>('#vista')!;
+  pintarHistorial(v);
+  ajustarTextos(v);
 }
 
 function salir() {
@@ -83,6 +119,7 @@ function pintarVista(enfocar: boolean) {
 
 /** `vuelta`: en la app, la dirección con la que Spotify devolvió la entrada. */
 async function arrancar(vuelta?: string) {
+  arrancando = true;
   try {
     await handleRedirect(vuelta ?? (await urlDeArranque()));
     // Tras volver de Spotify, la dirección ya dice a qué pestaña se vuelve.
@@ -95,6 +132,8 @@ async function arrancar(vuelta?: string) {
     if (e instanceof ApiError && (e.status === 401 || e.status === 403)) logout();
     entrar(e instanceof SinConexion ? new ApiError(0, 'Sin conexión') : e);
     return;
+  } finally {
+    arrancando = false;
   }
   const { vista: v, tarjeta, barra } = pintarShell(app, state.user!, { salir });
   vista = v;
@@ -105,6 +144,8 @@ async function arrancar(vuelta?: string) {
 }
 
 addEventListener('hashchange', () => {
+  // Sin sesión, la dirección elige entre la portada, «Tu propia clave» y el Historial solo con el zip.
+  if (!vista) { if (!arrancando && !state.user) entrar(); return; }
   const { tab, sub } = leerHash();
   if (tab === state.tab && sub === state.sub && location.hash) return;
   state.tab = tab;

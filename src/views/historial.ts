@@ -114,7 +114,7 @@ function pintarSubida(vista: HTMLElement, cuenta: string, mensaje: string) {
         </ol>
         ${QUE_SUBIR}
         <p class="privado">${icon('candado')}<span>Se lee y se guarda solo en este navegador: tu historial no sale de aquí. Del zip solo se abren los ficheros de tus escuchas.</span></p>
-        <p class="privado">${icon('clock')}<span>Mientras tanto, la app apunta lo que escuchas cada vez que la abres (Spotify solo da tus 50 últimas canciones): en cuanto haya algo, sale aquí. Ese diario se guarda solo en este navegador.</span></p>
+        ${state.user ? `<p class="privado">${icon('clock')}<span>Mientras tanto, la app apunta lo que escuchas cada vez que la abres (Spotify solo da tus 50 últimas canciones): en cuanto haya algo, sale aquí. Ese diario se guarda solo en este navegador.</span></p>` : ''}
       </div>
       <div class="subir-zona">
         <label class="soltar" id="soltar">

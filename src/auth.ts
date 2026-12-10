@@ -3,7 +3,31 @@
 // En las apps (Android/iOS) la entrada se abre fuera y Spotify vuelve por un esquema propio: ver nativo.ts.
 import { abrirFuera, esNativa, URI_NATIVA } from './nativo';
 
-const CLIENT_ID = import.meta.env.VITE_SPOTIFY_CLIENT_ID as string | undefined;
+// El Client ID de Escuchas (el del build). Cada uno puede traer el suyo («Tu propia clave»): Spotify deja entrar
+// solo a 5 cuentas por app en modo de pruebas, así que con una app propia no se depende de que te den de alta.
+const CLIENT_ID_APP = import.meta.env.VITE_SPOTIFY_CLIENT_ID as string | undefined;
+const PROPIA_KEY = 'ss.clientId';
+/** Un Client ID de Spotify: 32 caracteres hexadecimales. */
+export const esClientId = (s: string) => /^[0-9a-f]{32}$/i.test(s.trim());
+/** El Client ID propio guardado en este dispositivo, si hay. */
+export function clavePropia(): string | null {
+  const v = localStorage.getItem(PROPIA_KEY);
+  return v && esClientId(v) ? v : null;
+}
+/** Si la app trae su propio Client ID (sin él, hace falta el tuyo para entrar). */
+export const hayClaveApp = () => !!CLIENT_ID_APP;
+const clientId = () => clavePropia() ?? CLIENT_ID_APP;
+/**
+ * Guarda (o quita, con null) tu Client ID. La sesión va atada al Client ID con el que se entró (se renueva con
+ * él), así que al cambiarlo se cierra.
+ */
+export function guardarClavePropia(id: string | null): void {
+  if (id && !esClientId(id)) throw new Error('Client ID no válido');
+  if ((id?.trim().toLowerCase() ?? null) === clavePropia()?.toLowerCase()) return;
+  logout();
+  if (id) localStorage.setItem(PROPIA_KEY, id.trim().toLowerCase());
+  else localStorage.removeItem(PROPIA_KEY);
+}
 // Solo lo que se usa: tops, lo último que sonó, lo que suena, la cola («Después») y, para la Biblioteca,
 // tus playlists (también las privadas y las colaborativas), tus me gusta y álbumes guardados y a quién sigues.
 // Todo es de lectura: Escuchas no cambia nada de tu cuenta.
@@ -52,7 +76,7 @@ export function redirectUri(): string {
 }
 
 export function hasClientId(): boolean {
-  return !!CLIENT_ID;
+  return !!clientId();
 }
 
 /** Si hay una sesión guardada en este navegador (aunque haya caducado). */
@@ -74,7 +98,8 @@ async function challengeFrom(verifier: string): Promise<string> {
 }
 
 export async function login(): Promise<void> {
-  if (!CLIENT_ID) throw new Error('Falta VITE_SPOTIFY_CLIENT_ID');
+  const CLIENT_ID = clientId();
+  if (!CLIENT_ID) throw new Error('Falta el Client ID de Spotify');
   const verifier = randomString(64);
   const state = randomString(16);
   temporal().setItem(VERIFIER_KEY, verifier);
@@ -108,7 +133,7 @@ async function requestToken(body: Record<string, string>): Promise<StoredToken> 
     res = await fetch('https://accounts.spotify.com/api/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ client_id: CLIENT_ID ?? '', ...body }),
+      body: new URLSearchParams({ client_id: clientId() ?? '', ...body }),
     });
   } catch {
     throw new SinConexion('Sin conexión con Spotify');
