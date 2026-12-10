@@ -2,22 +2,29 @@
 // a qué hora escuchas y quién más suena.
 import type { PlayHistory, Track } from '../api';
 import { apuntar, recientes } from '../diario';
+import { msAhora, sinApuntar, sonandoAhora } from '../envivo';
 import { ajustarTextos } from '../fit';
 import { artistasQueMas } from '../biblioteca';
 import { barras, columnas, tabla } from '../graficos';
 import { state } from '../store';
 import { cuantos, durText, esc, fmtClock, icon } from '../ui';
-import { conAviso, credito, enlace, EXPLICITA, esqueletoHero, foto, fotosDeArtistas, FUERA, nombres, siFalla } from './piezas';
+import { conAviso, credito, enlace, EXPLICITA, esqueletoHero, explicacion, foto, fotosDeArtistas, FUERA, nombres, siFalla } from './piezas';
 
 /** Una sesión termina cuando pasan más de 30 minutos sin música. */
 const PAUSA = 30 * 60_000;
 /** Filas a la vista en cada sesión (dos filas de tres en escritorio); el resto, con «Ver más». */
 const VISIBLES = 6;
-interface Escucha { t: Track; ini: number; fin: number; ms: number }
+/** `vivo`: la que suena ahora, que aún no está en Spotify. */
+interface Escucha { t: Track; ini: number; fin: number; ms: number; vivo?: boolean }
 interface Sesion { ini: number; fin: number; escuchas: Escucha[]; ms: number }
 
-// Lo reciente cambia mientras escuchas: se vuelve a pedir si lo guardado tiene más de un minuto.
-
+// Lo reciente cambia mientras escuchas: se vuelve a pedir si lo guardado tiene más de un minuto. Y con la pestaña
+// abierta, lo que suena se suma en directo y la lista se pone al día cada vez que acaba una canción.
+/** Las últimas que dio Spotify, para volver a pintar cuando cambia lo que suena. */
+let ultimos: PlayHistory[] | null = null;
+let turno = 0;
+let reloj = 0;
+let soltar: AbortController | null = null;
 
 /**
  * Spotify apunta cada escucha con una hora (played_at) y no dice cuánto se escuchó. Se toma como la hora en que
@@ -32,6 +39,12 @@ function aEscuchas(items: PlayHistory[]): Escucha[] {
     const ms = Math.max(0, Math.min(x.t.duration_ms, i ? x.fin - xs[i - 1].fin : Infinity));
     return { t: x.t, fin: x.fin, ini: x.fin - ms, ms };
   });
+}
+
+/** Lo que ha sonado con la app abierta y Spotify aún no da: lo que acaba de acabar y la de ahora, hasta donde va. */
+function enVivo(items: PlayHistory[]): Escucha[] {
+  const apuntadas = items.flatMap((h) => (h.track ? [{ id: h.track.id ?? `${h.track.name}·${h.track.duration_ms}`, fin: Date.parse(h.played_at) }] : []));
+  return sinApuntar(apuntadas).map((o) => ({ t: o.t, ini: o.ini, fin: o.ini + o.ms, ms: o.ms, vivo: o.vivo }));
 }
 
 function aSesiones(xs: Escucha[]): Sesion[] {
@@ -74,11 +87,19 @@ function nombreDia(dia: number): { titulo: string; en: string } {
   return { titulo: f[0].toUpperCase() + f.slice(1), en: `el ${f}` };
 }
 
+const EXPLICA = explicacion('De dónde sale esto', [
+  'Spotify solo deja ver tus <strong>50 últimas canciones</strong>, y apunta cada una cuando acaba, a veces con unos minutos de retraso.',
+  'Lo que suena ahora <strong>se suma en directo</strong>: los minutos suben solos mientras escuchas, sin recargar la página.',
+  'Para ir más atrás está el <a href="#historial">Historial</a>: cada vez que abres la app, estas 50 se guardan en tu diario de escuchas.',
+]);
+
 export function pintarRecientes(vista: HTMLElement, { alCaducar }: { alCaducar: () => void }) {
+  ultimos = null;
   vista.innerHTML = `
     <div class="title-row">
       <div><h1>Recientes</h1><p class="sub" id="sub">Tus últimas escuchas, agrupadas en sesiones.</p></div>
     </div>
+    ${EXPLICA}
     <section class="card hero" id="hero" aria-label="Tu último día con música"></section>
     <div class="two" id="ritmo" hidden>
       <section class="card">
@@ -95,14 +116,32 @@ export function pintarRecientes(vista: HTMLElement, { alCaducar }: { alCaducar: 
   const dias = vista.querySelector<HTMLElement>('#dias')!;
   dias.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('.ses .more');
-    if (!b) return;
-    const ol = b.previousElementSibling as HTMLElement;
-    const abrir = b.getAttribute('aria-expanded') !== 'true';
-    ol.querySelectorAll('li').forEach((li, k) => { if (k >= VISIBLES) li.hidden = !abrir; });
-    b.setAttribute('aria-expanded', String(abrir));
-    b.innerHTML = abrir ? `Ver menos ${icon('less')}` : `Ver ${ol.children.length - VISIBLES} más ${icon('down')}`;
+    if (b) abrirSesion(b, b.getAttribute('aria-expanded') !== 'true');
   });
+  escucharEnVivo(vista);
   cargar(vista, alCaducar);
+}
+
+function abrirSesion(b: HTMLButtonElement, abrir: boolean) {
+  const ol = b.previousElementSibling as HTMLElement;
+  ol.querySelectorAll('li').forEach((li, k) => { if (k >= VISIBLES) li.hidden = !abrir; });
+  b.setAttribute('aria-expanded', String(abrir));
+  b.innerHTML = abrir ? `Ver menos ${icon('less')}` : `Ver ${ol.children.length - VISIBLES} más ${icon('down')}`;
+}
+
+const enRecientes = (vista: HTMLElement) => vista.isConnected && state.tab === 'recientes' && !!vista.querySelector('#dias');
+
+/** Cuando empieza o acaba una canción, o llegan recientes nuevas, se vuelve a pintar con lo último. */
+function escucharEnVivo(vista: HTMLElement) {
+  soltar?.abort();
+  const ac = (soltar = new AbortController());
+  const repintar = (items?: PlayHistory[]) => {
+    if (!enRecientes(vista)) { ac.abort(); clearInterval(reloj); return; }
+    if (items) ultimos = items;
+    if (ultimos) void pintar(vista, ultimos);
+  };
+  addEventListener('envivo', () => repintar(), { signal: ac.signal });
+  addEventListener('recientes', (e) => repintar((e as CustomEvent<PlayHistory[]>).detail), { signal: ac.signal });
 }
 
 function cargar(vista: HTMLElement, alCaducar: () => void) {
@@ -127,8 +166,12 @@ function cargar(vista: HTMLElement, alCaducar: () => void) {
 }
 
 async function pintar(vista: HTMLElement, items: PlayHistory[]) {
+  const yo = ++turno;
+  ultimos = items;
+  clearInterval(reloj);
   const hero = vista.querySelector<HTMLElement>('#hero')!, dias = vista.querySelector<HTMLElement>('#dias')!;
-  const xs = aEscuchas(items);
+  const apuntadas = aEscuchas(items);
+  const xs = [...apuntadas, ...enVivo(items)];
   if (!xs.length) {
     hero.removeAttribute('aria-busy');
     hero.classList.add('hero-vacio');
@@ -137,8 +180,10 @@ async function pintar(vista: HTMLElement, items: PlayHistory[]) {
     dias.innerHTML = '';
     return;
   }
-  pintarRitmo(vista, xs);
-  vista.querySelector('#sub')!.textContent = `Tus ${xs.length} últimas escuchas, agrupadas en sesiones. Spotify a veces tarda un rato en apuntar las últimas.`;
+  // A qué hora escuchas y quién suena: de lo que da Spotify (sus 50), sin lo de ahora.
+  if (apuntadas.length) pintarRitmo(vista, apuntadas);
+  else vista.querySelector<HTMLElement>('#ritmo')!.hidden = true;
+  vista.querySelector('#sub')!.textContent = `Tus ${apuntadas.length} últimas escuchas, agrupadas en sesiones.`;
 
   // Sesiones por el día en que empezaron, del día más reciente al más antiguo.
   const porDia = new Map<number, Sesion[]>();
@@ -148,12 +193,44 @@ async function pintar(vista: HTMLElement, items: PlayHistory[]) {
   }
   const orden = [...porDia].sort((a, b) => b[0] - a[0]);
 
+  // Las sesiones abiertas con «Ver más» siguen abiertas al volver a pintar.
+  const abiertas = new Set([...dias.querySelectorAll<HTMLElement>('.ses')].filter((x) => x.querySelector('.more[aria-expanded="true"]')).map((x) => x.dataset.ini));
   const cta = '<div class="ses-cta"><b>¿Y antes?</b><p>Spotify solo da tus 50 últimas escuchas. Para verlo todo, sube tu descarga de datos de Spotify en Historial.</p><a class="btn btn-ink" href="#historial">IR A HISTORIAL</a></div>';
   dias.innerHTML = orden.map(([d, lista], i) => tarjetaDia(d, lista, i === orden.length - 1 ? cta : '')).join('');
+  dias.querySelectorAll<HTMLElement>('.ses').forEach((x) => {
+    const b = x.querySelector<HTMLButtonElement>('.more');
+    if (b && abiertas.has(x.dataset.ini)) abrirSesion(b, true);
+  });
 
   const [dia, lista] = orden[0];
-  await pintarHero(hero, dia, lista);
+  await pintarHero(hero, dia, lista, () => yo === turno);
+  if (yo !== turno) return;
   ajustarTextos(vista);
+  contarEnDirecto(vista, lista);
+}
+
+/**
+ * Mientras suena, los minutos de la canción de ahora se van sumando cada segundo al resumen del día, a su tarjeta y
+ * a su sesión (es la última de todas: va en la primera tarjeta y la primera sesión). Solo se toca el texto que cambia.
+ */
+function contarEnDirecto(vista: HTMLElement, lista: Sesion[]) {
+  const s = lista[lista.length - 1], e = s?.escuchas[s.escuchas.length - 1];
+  if (!e?.vivo) return;
+  const base = msAhora();
+  const tarjeta = vista.querySelector<HTMLElement>('#dias .day')!;
+  const pDia = tarjeta.querySelector<HTMLElement>('.sec-head p')!, pSes = tarjeta.querySelector<HTMLElement>('.ses .ses-h span')!;
+  const n = lista.reduce((k, x) => k + x.escuchas.length, 0), msDia = lista.reduce((k, x) => k + x.ms, 0);
+  const poner = (el: Element | null, t: string) => { if (el && el.textContent !== t) { el.textContent = t; return true; } return false; };
+  const tic = () => {
+    if (!enRecientes(vista) || !tarjeta.isConnected) { clearInterval(reloj); return; }
+    const mas = Math.max(0, msAhora() - base);
+    poner(pDia, `${cuantos(n, 'canción', 'canciones')} · ${durText(msDia + mas)} en ${cuantos(lista.length, 'sesión', 'sesiones')}`);
+    poner(pSes, `${cuantos(s.escuchas.length, 'canción', 'canciones')} · ${durText(s.ms + mas)}`);
+    const fig = vista.querySelector<HTMLElement>('#hero .fig');
+    if (poner(fig, durText(msDia + mas))) ajustarTextos(vista.querySelector('#hero')!);
+  };
+  clearInterval(reloj);
+  if (sonandoAhora()) reloj = window.setInterval(tic, 1000);
 }
 
 function tarjetaDia(dia: number, lista: Sesion[], extra: string) {
@@ -177,17 +254,18 @@ function tira(dia: number, ses: Sesion[]) {
 /** Una sesión: de qué hora a qué hora, cuánto duró y sus canciones, de la última a la primera. */
 function bloque(s: Sesion) {
   const filas = [...s.escuchas].reverse(), mas = filas.length - VISIBLES;
-  return `<div class="ses"><div class="ses-h"><b>${hora(s.ini)} – ${hora(s.fin)}</b><span>${cuantos(s.escuchas.length, 'canción', 'canciones')} · ${durText(s.ms)}</span></div>
+  return `<div class="ses" data-ini="${s.ini}"><div class="ses-h"><b>${hora(s.ini)} – ${hora(s.fin)}</b><span>${cuantos(s.escuchas.length, 'canción', 'canciones')} · ${durText(s.ms)}</span></div>
     <ol class="setlist rec">${filas.map((e, k) => fila(e, k >= VISIBLES)).join('')}</ol>
     ${mas > 0 ? `<button class="more" type="button" aria-expanded="false">Ver ${mas} más ${icon('down')}</button>` : ''}</div>`;
 }
 
 const fila = (e: Escucha, oculta: boolean) =>
-  `<li${oculta ? ' hidden' : ''}>${foto(e.t.album?.images, 44)}<div><b><a href="${esc(enlace(e.t.external_urls))}" ${FUERA} title="${esc(e.t.name)}">${esc(e.t.name)}</a></b><span class="meta"><span class="t">${hora(e.ini)} ·</span>${
+  `<li${oculta ? ' hidden' : ''}>${foto(e.t.album?.images, 44)}<div><b><a href="${esc(enlace(e.t.external_urls))}" ${FUERA} title="${esc(e.t.name)}">${esc(e.t.name)}</a></b><span class="meta">${
+    e.vivo ? '<span class="t vivo">Sonando ahora ·</span>' : `<span class="t">${hora(e.ini)} ·</span>`}${
     e.t.explicit ? EXPLICITA : ''}<span title="${esc(nombres(e.t))}">${esc(nombres(e.t))}</span></span></div><span class="d">${fmtClock(e.t.duration_ms)}</span></li>`;
 
 /** El último día con música: cuánta, quién más ha sonado y cómo se reparte por horas. */
-async function pintarHero(hero: HTMLElement, dia: number, lista: Sesion[]) {
+async function pintarHero(hero: HTMLElement, dia: number, lista: Sesion[], vigente: () => boolean) {
   const xs = lista.flatMap((s) => s.escuchas);
   const { en } = nombreDia(dia);
   const ms = xs.reduce((s, e) => s + e.ms, 0);
@@ -212,7 +290,7 @@ async function pintarHero(hero: HTMLElement, dia: number, lista: Sesion[]) {
   const hMax = porHora.indexOf(Math.max(...porHora));
 
   const fotos = top?.a.id ? await fotosDeArtistas([top.a.id], 400) : new Map<string, string>();
-  if (!hero.isConnected) return;
+  if (!hero.isConnected || !vigente()) return;
   const src = top?.a.id ? fotos.get(top.a.id) : undefined;
   const img = src
     ? `<img class="hero-art" src="${esc(src)}" alt="Foto de ${esc(top!.a.name)}" width="400" height="400">`

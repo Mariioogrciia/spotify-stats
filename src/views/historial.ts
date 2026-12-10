@@ -3,6 +3,7 @@
 // piden fotos, portadas y enlaces (y si no responde, la pestaña funciona igual, sin fotos).
 import { enlaceBusqueda, enlaceCancion, fichaArtista, fichaCancion, type Ficha } from '../fichas';
 import { cargarDiario, borrarDiario, conDiario, versionDiario } from '../diario';
+import { msAhora, sinApuntar, sonandoAhora } from '../envivo';
 import { ajustarTextos } from '../fit';
 import { abrirWrapped } from '../wrapped';
 import { barras, calendario, carrera, COLORES_SERIE, columnas, DIAS, leyendaCalor, mapaDeCalor, minutos, num, tabla } from '../graficos';
@@ -12,7 +13,7 @@ import {
 } from '../history';
 import { state } from '../store';
 import { cuantos, esc, icon } from '../ui';
-import { credito, foto, FUERA, rk, tile, verTodo } from './piezas';
+import { credito, explicacion, foto, FUERA, rk, tile, verTodo } from './piezas';
 
 const PRIVACIDAD = 'https://www.spotify.com/es/account/privacy/';
 const ACEPTA = '.zip,.json,application/zip,application/json';
@@ -34,6 +35,23 @@ let anioElegido: number | null = null;
 let turno = 0;
 let ocupado = false;
 let soltarAqui: AbortController | null = null;
+/** El reloj que suma en directo a la cifra de minutos lo que suena ahora. */
+let reloj = 0;
+
+/** Qué hay que subir y cada cuánto (en la pantalla de subir). */
+const QUE_SUBIR = explicacion('Qué tienes que subir', [
+  'El zip del <strong>«Historial de reproducción ampliado»</strong> (my_spotify_data.zip, con ficheros Streaming_History_Audio_…). Es el bueno: trae todo desde el primer día y cómo escuchas (aleatorio, saltadas, sin conexión).',
+  'Basta con <strong>subirlo una vez</strong>: desde ahí, tu diario de escuchas va sumando lo que escuchas después.',
+  'Vuelve a pedirlo y subirlo de vez en cuando si quieres recuperar lo que el diario no pilló (más de 50 canciones sin abrir la app) o poner al día «Cómo escuchas», que solo sale de la descarga.',
+]);
+
+/** Qué es el historial: lo descargado, el diario de la app y lo que no llega a apuntarse. */
+const EXPLICA = explicacion('De dónde sale tu historial', [
+  'Junta dos cosas: <strong>tu descarga de datos de Spotify</strong>, que lo trae todo hasta el día en que la pediste, y <strong>tu diario de escuchas</strong>: Spotify solo da las 50 últimas, así que la app las va guardando cada vez que la abres y mientras la tienes abierta.',
+  'Si entre una vez y otra escuchas <strong>más de 50 canciones</strong>, las de en medio no llegan al diario. Para recuperarlas (y poner al día «Cómo escuchas», que solo sale de la descarga), vuelve a pedir tu descarga de datos y súbela con «Actualizar datos».',
+  'El diario vive <strong>solo en este navegador</strong>: no pasa a tus otros dispositivos y se pierde si borras los datos del navegador o le das a «Borrar mi historial».',
+  'Lo que suena ahora <strong>se suma en directo</strong> a tus minutos, sin recargar la página.',
+]);
 
 // ---- Fechas en cristiano ----
 const fecha = (ms: number, conAnio = true) =>
@@ -92,8 +110,9 @@ function pintarSubida(vista: HTMLElement, cuenta: string, mensaje: string) {
           <li>Si no quieres esperar tanto, pide también los «Datos de la cuenta»: llegan antes y traen tu último año.</li>
           <li>Cuando te llegue el correo, descarga el zip y súbelo aquí tal cual. Si después llega el otro, súbelo también: se juntan.</li>
         </ol>
+        ${QUE_SUBIR}
         <p class="privado">${icon('candado')}<span>Se lee y se guarda solo en este navegador: tu historial no sale de aquí. Del zip solo se abren los ficheros de tus escuchas.</span></p>
-        <p class="privado">${icon('clock')}<span>Mientras tanto, la app apunta lo que escuchas cada vez que la abres: en cuanto haya algo, sale aquí.</span></p>
+        <p class="privado">${icon('clock')}<span>Mientras tanto, la app apunta lo que escuchas cada vez que la abres (Spotify solo da tus 50 últimas canciones): en cuanto haya algo, sale aquí. Ese diario se guarda solo en este navegador.</span></p>
       </div>
       <div class="subir-zona">
         <label class="soltar" id="soltar">
@@ -128,7 +147,14 @@ function escucharSoltar(vista: HTMLElement, cuenta: string) {
   // Si el diario apunta algo nuevo mientras miras la pestaña (y no estás subiendo nada), se vuelve a pintar.
   addEventListener('diario', (e) => {
     if (!enHistorial(vista)) { ac.abort(); return; }
-    if ((e as CustomEvent<string>).detail === cuenta && !ocupado) pintarHistorial(vista);
+    if ((e as CustomEvent<string>).detail !== cuenta || ocupado) return;
+    // Con tus datos a la vista, solo se pone al día la cifra de minutos (sin mover la página); el resto, al volver.
+    if (cargado?.cuenta === cuenta && cargado.h && vista.querySelector('#hero')) void ponerAlDia(vista, cuenta);
+    else pintarHistorial(vista);
+  }, { signal });
+  addEventListener('envivo', () => {
+    if (!enHistorial(vista)) { ac.abort(); return; }
+    contarEnDirecto(vista);
   }, { signal });
   addEventListener('dragleave', (e) => { if (!e.relatedTarget) zona()?.classList.remove('encima'); }, { signal });
   addEventListener('drop', (e) => {
@@ -225,6 +251,7 @@ function pintarDatos(vista: HTMLElement, cuenta: string, h: Historial, mensaje: 
       <button class="btn btn-line" type="button" id="upd">${icon('subir')} ${h.soloDiario ? 'SUBIR TU DESCARGA' : 'ACTUALIZAR DATOS'}</button>
       <input type="file" id="fichero" accept="${ACEPTA}" multiple hidden>
     </div>
+    ${EXPLICA}
     ${h.anios.length > 1 ? `<div class="chips anios" role="group" aria-label="Año" id="anios">${[null, ...h.anios].map((y) =>
       `<button type="button" data-anio="${y ?? 'todo'}" aria-pressed="${y === anioElegido}">${y ?? 'Todo'}</button>`).join('')}</div>` : ''}
     <section class="card hero hero-num" id="hero" aria-label="Tus minutos"></section>
@@ -303,7 +330,7 @@ function pintarDatos(vista: HTMLElement, cuenta: string, h: Historial, mensaje: 
     if (y === anioElegido) return;
     anioElegido = y;
     q('anios').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-    pintarAnio(vista, h, ver);
+    pintarAnio(vista, cargado?.cuenta === cuenta && cargado.h ? cargado.h : h, ver);
   });
 
   pintarBorrar(vista, cuenta);
@@ -318,6 +345,7 @@ function pintarAnio(vista: HTMLElement, h: Historial, ver: Ver) {
   const vigente = () => yo === turno && enHistorial(vista);
   const q = (id: string) => vista.querySelector<HTMLElement>(`#${id}`)!;
   pintarHero(q('hero'), r, h);
+  contarEnDirecto(vista);
   q('wr-h').textContent = r.anio === null ? 'Tu Wrapped de toda tu vida' : `Tu Wrapped de ${r.anio}`;
   q('wr-abrir').onclick = () => abrirWrapped(r, h, q('wr-abrir'));
   q('stats').innerHTML = ([
@@ -337,7 +365,11 @@ function pintarAnio(vista: HTMLElement, h: Historial, ver: Ver) {
   ajustarTextos(vista);
 }
 
+/** Lo que suma la cifra grande sin lo de en directo (para el año o para todo). */
+let heroMs = 0;
+
 function pintarHero(el: HTMLElement, r: Resumen, h: Historial) {
+  heroMs = r.ms;
   const min = r.ms / 60000, dias = min / 1440, ini = new Date(r.desde);
   const cuando = r.anio === null ? `desde ${MESES[ini.getMonth()]} de ${ini.getFullYear()}` : `en ${r.anio}`;
   // Seguidos: en días desde dos y en horas desde hora y media; con menos, ya lo dicen los minutos.
@@ -352,7 +384,7 @@ function pintarHero(el: HTMLElement, r: Resumen, h: Historial) {
     if (r.unidad === 'anio') return n <= 10 || k % (n <= 20 ? 2 : 5) === 0 ? String(k) : '';
     return n <= 13 || (k % 12) % 3 === 0 ? MESES[k % 12].slice(0, 3) : '';
   };
-  el.innerHTML = `<div class="hero-text"><span class="fig" data-fit="120">${num(min)}</span>
+  el.innerHTML = `<div class="hero-text"><span class="fig" data-fit="120" id="hero-min">${num(min)}</span>
       <p><strong>Minutos de música</strong> ${cuando}.${seguidos}${podcast}</p>${
       h.ampliado ? '' : h.soloDiario
         ? `<p class="hero-nota">Es tu diario: lo que la app ha apuntado desde el ${esc(fecha(h.g.t[0] * 1000 - h.g.ms[0]))}, cada vez que la abres. Sube tu descarga de datos para verlo desde el primer día.</p>`
@@ -364,6 +396,40 @@ function pintarHero(el: HTMLElement, r: Resumen, h: Historial) {
     alto: 190, titulo, etiqueta, cifras: new Set([max, n - 1]), formato: num,
     marca: 'var(--on-paper)', eje: 'var(--on-paper-2)', valor: 'var(--on-paper)', linea: 'color-mix(in srgb, var(--on-paper) 35%, transparent)',
   });
+}
+
+/** El diario ha apuntado algo con la pestaña abierta: se vuelve a leer y se repinta solo la cifra de minutos. */
+async function ponerAlDia(vista: HTMLElement, cuenta: string) {
+  const v = versionDiario();
+  const apuntes = await cargarDiario(cuenta).catch(() => null);
+  if (!apuntes || !cargado || cargado.cuenta !== cuenta || !enHistorial(vista)) return;
+  cargado = montar(cuenta, cargado.base, apuntes, v);
+  const h = cargado.h, hero = vista.querySelector<HTMLElement>('#hero');
+  if (!h || !hero || (anioElegido !== null && !h.anios.includes(anioElegido))) { pintar(vista, cuenta); return; }
+  pintarHero(hero, resumir(h, anioElegido), h);
+  ajustarTextos(hero);
+  contarEnDirecto(vista);
+}
+
+/**
+ * Suma a la cifra de minutos lo que ha sonado y aún no está en el diario: lo que acaba de terminar y la canción de
+ * ahora, que va subiendo cada segundo. Solo en «Todo» o en el año en curso.
+ */
+function contarEnDirecto(vista: HTMLElement) {
+  clearInterval(reloj);
+  const fig = vista.querySelector<HTMLElement>('#hero-min');
+  if (!fig || !cargado?.h || (anioElegido !== null && anioElegido !== new Date().getFullYear())) return;
+  const g = cargado.base, ap = cargado.apuntes;
+  const finBase = g && g.t.length ? g.t[g.t.length - 1] * 1000 : -Infinity;
+  const apuntadas = [{ id: '', fin: finBase }, ...ap.slice(-60).map((x) => ({ id: x.id || `${x.n}·${x.d}`, fin: x.f }))];
+  const extra = sinApuntar(apuntadas).reduce((k, o) => k + o.ms, 0), base = msAhora(), total = heroMs;
+  const tic = () => {
+    if (!fig.isConnected) { clearInterval(reloj); return; }
+    const t = num((total + extra + Math.max(0, msAhora() - base)) / 60000);
+    if (fig.textContent !== t) { fig.textContent = t; ajustarTextos(fig.parentElement!); }
+  };
+  tic();
+  if (sonandoAhora()) reloj = window.setInterval(tic, 1000);
 }
 
 /**

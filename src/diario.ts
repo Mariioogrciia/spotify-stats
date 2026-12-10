@@ -40,17 +40,37 @@ export function apuntar(cuenta: string, items: PlayHistory[]): Promise<number> {
 }
 
 let ultima = -Infinity;
-/** Pide las recientes y las apunta. Como mucho una vez cada 5 minutos; si falla, en silencio (no es lo que miras). */
-export function apuntarRecientes() {
+/**
+ * Pide las recientes y las apunta. Como mucho una vez cada 5 minutos o, con `forzar` (acaba de terminar una canción),
+ * cada 15 segundos y sin tirar de lo guardado. Avisa con el evento `recientes` para que la pestaña se ponga al día.
+ * Si falla, en silencio (no es lo que miras).
+ */
+export function apuntarRecientes(forzar = false) {
   const cuenta = cuentaActual();
-  if (!cuenta || performance.now() - ultima < 5 * 60_000) return;
+  if (!cuenta || performance.now() - ultima < (forzar ? 15_000 : 5 * 60_000)) return;
   ultima = performance.now();
-  recientes().then((r) => apuntar(cuenta, r?.items ?? [])).catch(() => {});
+  (forzar ? fresco('rec-50', 0, () => getRecent(50)) : recientes())
+    .then((r) => {
+      dispatchEvent(new CustomEvent('recientes', { detail: r?.items ?? [] }));
+      return apuntar(cuenta, r?.items ?? []);
+    })
+    .catch(() => {});
 }
 
-/** Al volver a la app (otra pestaña, el móvil desbloqueado…), se apuntan las que hayan sonado mientras tanto. */
+/**
+ * Al volver a la app (otra pestaña, el móvil desbloqueado…), se apuntan las que hayan sonado mientras tanto. Y con la
+ * app abierta, cada vez que acaba una canción: Spotify tarda un poco en apuntarla, así que se mira a los 20 segundos
+ * y otra vez al minuto y medio.
+ */
 export function seguirApuntando() {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') apuntarRecientes(); });
+  let t1 = 0, t2 = 0;
+  addEventListener('envivo', (e) => {
+    if (!(e as CustomEvent<{ acabo: boolean }>).detail.acabo) return;
+    clearTimeout(t1); clearTimeout(t2);
+    t1 = window.setTimeout(() => apuntarRecientes(true), 20_000);
+    t2 = window.setTimeout(() => apuntarRecientes(true), 90_000);
+  });
 }
 
 /** Lo que cuenta el diario sobre lo descargado: el historial con lo nuevo del diario y cuántas escuchas pone. */

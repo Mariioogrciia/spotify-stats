@@ -126,6 +126,7 @@
 .pasos a .ico { width: 15px; height: 15px; vertical-align: -2px; }
 .privado { display: flex; gap: 10px; align-items: flex-start; margin-top: 20px; font-size: 14px; color: var(--text-2); max-width: 58ch; }
 .privado .ico { width: 20px; height: 20px; flex: none; color: var(--ink); }
+.subir .explica { background: var(--surface); margin-top: 20px; }
 .subir-zona { display: flex; flex-direction: column; min-width: 0; }
 .soltar { position: relative; flex: 1; display: grid; justify-items: center; align-content: center; gap: 8px; text-align: center; padding: 28px 20px; min-height: 240px; border-radius: 12px; border: 2px dashed color-mix(in oklab, var(--ink) 40%, transparent); background: var(--surface); cursor: pointer; }
 .soltar:hover, .soltar.encima { border-style: solid; border-color: var(--ink); }

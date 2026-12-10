@@ -7,6 +7,7 @@ import { ApiError, getNowPlaying, getPlayer, getQueue, getRecent, type Episode, 
 import logoBlanco from './assets/spotify-logo-blanco.svg';
 import { tienePermiso } from './auth';
 import { coloresDe, FONDO_SPOTIFY, type Colores } from './color';
+import { alSonar, olvidarEnVivo } from './envivo';
 import { esc, fmtClock, haceCuanto, icon, pickImage } from './ui';
 
 interface Pieza { id: string; nombre: string; artistas: string; url: string; ms: number; imgs: Image[] }
@@ -76,6 +77,7 @@ const texto = (sel: string, t: string) => todos(sel).forEach((n) => { n.textCont
 
 export function montarSonando(card: HTMLElement, bar: HTMLElement, opts: { alCaducar: () => void }) {
   pararSonando();
+  olvidarEnVivo();
   quitar = new AbortController();
   const { signal } = quitar;
   alCaducar = opts.alCaducar;
@@ -187,6 +189,9 @@ async function consultar() {
         }
       }
     }
+    // Para los minutos en directo de Recientes e Historial: solo canciones de verdad, no lo recordado.
+    const it = np && vale(np) ? np.item! : null;
+    alSonar(it && it.type !== 'episode' && fuente && !fuente.deMemoria ? it : null, fuente?.pos ?? 0, !!fuente?.sonando);
     if (fuente) {
       const p = fuente.p;
       const cambio = modo !== 'ahora' || p.id !== actual?.id;

@@ -1734,7 +1734,8 @@ const ESCENARIOS = {
 
   // Quien colabora en más canciones cuenta aunque no vaya el primero (como en «los que más se repiten» de Canciones).
   async recientesColabos(b) {
-    const S = escenario({ recientes: 'colabos' });
+    // Sin nada sonando: lo que suena se suma en directo (eso se prueba en «enDirecto»), y aquí se cuentan las cifras exactas.
+    const S = escenario({ ahora: 'nada', recientes: 'colabos' });
     const { ctx, p, errs } = await abrir(b, S, { hash: '#recientes', reloj: AHORA_FIJO });
     await esperarInicio(p);
     await p.waitForSelector('#hero .fig');
@@ -1746,7 +1747,7 @@ const ESCENARIOS = {
   },
 
   async recientes(b) {
-    const S = escenario({ recientes: 'sesiones' });
+    const S = escenario({ ahora: 'nada', recientes: 'sesiones' });
     const { ctx, p, errs } = await abrir(b, S, { hash: '#recientes', dsf: 2, reloj: AHORA_FIJO });
     await esperarInicio(p);
     ok((await txt(p, 'h1')) === 'Recientes' && (await p.title()) === 'Recientes · Escuchas', 'título y pestaña del navegador');
@@ -1832,6 +1833,51 @@ const ESCENARIOS = {
     await captura(p, 'recientes-movil', { completa: true });
     ok(errs.length === 0, 'sin errores de consola', errs);
     await ctx.close();
+  },
+
+  // Lo que suena se suma en directo: con la canción sonando, los minutos de Recientes e Historial suben solos, sin
+  // recargar ni volver a pedir nada a Spotify. Se elige por dónde va la canción para que el minuto cambie en unos segundos.
+  async enDirecto(b) {
+    const todas = sesiones50().reverse(), fins = todas.map((x) => Date.parse(x.played_at));
+    const ms = todas.map((x, i) => Math.max(0, Math.min(x.track.duration_ms, i ? fins[i] - fins[i - 1] : Infinity)));
+    const durTexto = (v) => { const m = Math.round(v / 60000); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
+    // Hasta donde va la canción para que el total quede 3 s por debajo de cambiar de minuto (redondeando, a los 30 s).
+    const progreso = (base) => (((27000 - base) % 60000) + 60000) % 60000;
+    {
+      const msHoy = ms.slice(-28).reduce((a, x) => a + x, 0), P = progreso(msHoy);
+      const S = escenario({ recientes: 'sesiones', progreso: P });
+      const { ctx, p, errs } = await abrir(b, S, { hash: '#recientes', reloj: AHORA_FIJO });
+      await esperarInicio(p);
+      await p.waitForSelector('#dias .t.vivo');
+      ok((await p.$$eval('.explica li', (n) => n.length)) === 3 && (await txt(p, '.explica')).includes('50 últimas canciones'), 'Recientes explica de dónde salen sus datos');
+      ok((await txt(p, '#dias .day:first-child .ses:first-child li:first-child .t')) === 'Sonando ahora ·', 'la canción de ahora, la primera, «Sonando ahora»');
+      const sub = await txt(p, '#dias .day:first-child .sec-head p');
+      ok(sub.startsWith('29 canciones ·'), 'la de ahora cuenta con las de hoy', sub);
+      const antes = await txt(p, '#hero .fig');
+      ok(antes === durTexto(msHoy + P), 'los minutos de hoy llevan lo que va de la canción', [antes, durTexto(msHoy + P)]);
+      await p.waitForFunction((t) => document.querySelector('#hero .fig')?.textContent !== t, antes, { timeout: 15000 }).catch(() => {});
+      const despues = await txt(p, '#hero .fig');
+      ok(despues === durTexto(msHoy + P + 30000), 'y suben solos mientras suena, sin recargar', [antes, despues]);
+      ok((await txt(p, '#dias .day:first-child .sec-head p')).includes(despues), 'la tarjeta del día también', await txt(p, '#dias .day:first-child .sec-head p'));
+      ok(cuenta(S, '/me/player/recently-played?limit=50') === 1, 'sin volver a pedir las recientes', cuenta(S, '/me/player/recently-played?limit=50'));
+      ok(errs.length === 0, 'sin errores de consola', errs);
+      await ctx.close();
+    }
+    {
+      const msDiario = ms.reduce((a, x) => a + x, 0), P = progreso(msDiario);
+      const S = escenario({ recientes: 'sesiones', progreso: P });
+      const { ctx, p, errs } = await abrir(b, S, { hash: '#historial', reloj: AHORA_FIJO });
+      await esperarHistorial(p);
+      ok((await p.$$eval('.explica li', (n) => n.length)) === 4 && /más de 50 canciones/.test(await txt(p, '.explica')) && /solo en este navegador/.test(await txt(p, '.explica')),
+        'Historial explica el diario: las 50, lo que se pierde y que es de este navegador');
+      await p.waitForFunction(() => document.querySelector('#hero-min'));
+      const antes = await txt(p, '#hero-min');
+      ok(antes === n$((msDiario + P) / 60000), 'los minutos del diario más lo que va de la canción', [antes, n$((msDiario + P) / 60000)]);
+      await p.waitForFunction((t) => document.querySelector('#hero-min')?.textContent !== t, antes, { timeout: 15000 }).catch(() => {});
+      ok((await txt(p, '#hero-min')) === n$((msDiario + P + 30000) / 60000), 'y suben solos mientras suena', [antes, await txt(p, '#hero-min')]);
+      ok(errs.length === 0, 'sin errores de consola', errs);
+      await ctx.close();
+    }
   },
 
   async recientesVacio(b) {
@@ -1949,7 +1995,7 @@ const ESCENARIOS = {
 
   async historialZip(b) {
     const h = hist();
-    const S = escenario({ recientes: 'vacio' });
+    const S = escenario({ ahora: 'nada', recientes: 'vacio' });
     const { ctx, p, errs } = await abrir(b, S, { hash: '#historial', dsf: 2 });
     await p.waitForSelector('.subir');
     const t0 = Date.now();
@@ -2035,7 +2081,7 @@ const ESCENARIOS = {
 
   async historialCuenta(b) {
     const h = hist();
-    const S = escenario({ recientes: 'vacio' });
+    const S = escenario({ ahora: 'nada', recientes: 'vacio' });
     const { ctx, p, errs } = await abrir(b, S, { hash: '#historial', w: 1280, h: 800, dsf: 2 });
     await p.waitForSelector('.subir');
     await subir(p, [h.jsonCuenta, h.jsonPodcast]);
@@ -2075,7 +2121,7 @@ const ESCENARIOS = {
 
   async historialMal(b) {
     const h = hist();
-    const S = escenario({ recientes: 'vacio' });
+    const S = escenario({ ahora: 'nada', recientes: 'vacio' });
     const { ctx, p, errs } = await abrir(b, S, { hash: '#historial', dsf: 2 });
     await p.waitForSelector('.subir');
     const aviso = async (rutas) => { await subir(p, rutas); return p.$eval('#estado', (n) => [n.querySelector('.aviso b')?.textContent ?? '', n.querySelector('.aviso p')?.textContent ?? n.textContent.trim()]); };
@@ -2143,7 +2189,7 @@ const ESCENARIOS = {
   // al subir la descarga se juntan (del diario, solo lo posterior), y borrar quita las dos cosas.
   async diario(b) {
     const h = hist();
-    const S = escenario({ recientes: 'sesiones' });
+    const S = escenario({ ahora: 'nada', recientes: 'sesiones' });
     const { ctx, p, errs } = await abrir(b, S, { hash: '#historial', dsf: 2 });
     // Lo que tiene que contar el diario: cada una, lo que dura o hasta la siguiente (como en Recientes).
     const rec = sesiones50().map((x) => ({ fin: Date.parse(x.played_at), d: x.track.duration_ms })).sort((x, y) => x.fin - y.fin);
@@ -2330,7 +2376,7 @@ const ESCENARIOS = {
 
   async historialSinApi(b) {
     const h = hist();
-    const S = escenario({ fichas: 'cuota', recientes: 'vacio' });
+    const S = escenario({ ahora: 'nada', fichas: 'cuota', recientes: 'vacio' });
     const { ctx, p, errs } = await abrir(b, S, { hash: '#historial', dsf: 2, paleta: 'noche' });
     await p.waitForSelector('.subir');
     await subir(p, h.zipAmpliado);

@@ -56,6 +56,10 @@ export function siFalla(e: unknown, alCaducar: () => void, pintarAviso: () => vo
 export const credito = () =>
   `<footer class="credit">Datos de <img class="logo-credito" src="${logoCredito()}" alt="Spotify" width="96" height="26"></footer>`;
 
+/** «De dónde salen estos datos»: una nota corta, a la vista, con lo que cuenta y lo que no (`puntos` lleva HTML). */
+export const explicacion = (titulo: string, puntos: string[]) =>
+  `<aside class="explica" aria-label="${esc(titulo)}">${icon('clock')}<div><b>${esc(titulo)}</b><ul>${puntos.map((x) => `<li>${x}</li>`).join('')}</ul></div></aside>`;
+
 // ---- Periodo ----
 export const segHtml = () => `<div class="seg" role="group" aria-label="Periodo">${RANGES.map(([r, l]) =>
   `<button type="button" data-range="${r}" aria-pressed="${r === state.range}">${l}</button>`).join('')}</div>`;
