@@ -1237,7 +1237,7 @@ const ESCENARIOS = {
       const { ctx, p, errs } = await abrir(b, S, { dsf: 2 });
       await esperarInicio(p);
       await p.waitForTimeout(300);
-      const av = await p.evaluate(() => [...document.querySelectorAll('.avatar')].map((a) => {
+      const av = await p.evaluate(() => [...document.querySelectorAll('.avatar:not(.ficha .avatar)')].map((a) => {
         const im = a.querySelector('img');
         return { texto: a.textContent.trim(), img: !!im, src: im?.getAttribute('src') ?? '', alt: im?.getAttribute('alt'), cargada: !!im && im.complete && im.naturalWidth > 0,
           tapa: !!im && Math.abs(im.getBoundingClientRect().width - a.getBoundingClientRect().width) < 1 };
@@ -2903,10 +2903,10 @@ const ESCENARIOS = {
 
   // Pantalla ancha (1920×1080): cada pestaña, entera, para ver que el contenido llena el ancho sin huecos.
   async ancho(b) {
-    for (const v of (process.env.ANCHO ?? ',a,b').split(',')) for (const tab of ['inicio', 'artistas', 'canciones', 'recientes', 'biblioteca', 'historial']) {
+    for (const v of (process.env.ANCHO ?? ',a,b,c,d').split(',')) for (const tab of ['inicio', 'artistas', 'canciones', 'recientes', 'biblioteca', 'historial']) {
       const S = escenario({ recientes: tab === 'historial' ? 'vacio' : 'sesiones' });
       const { ctx, p, errs } = await abrir(b, S, { w: 1920, h: 1080, hash: tab === 'inicio' ? '' : `#${tab}`, reloj: AHORA_FIJO });
-      if (v) { await p.evaluate((x) => localStorage.setItem('ss.ancho', x), v); await p.reload(); }
+      if (v) { await p.evaluate(([x, c]) => { localStorage.setItem('ss.ancho', x); if (c) localStorage.setItem('ss.cab', c); }, [v, process.env.CAB ?? { c: '1', d: '2' }[v] ?? '']); await p.reload(); }
       if (tab === 'historial') { await p.waitForSelector('.subir'); await subir(p, hist().zipAmpliado); await esperarHistorial(p); }
       else if (tab === 'biblioteca') await esperarBiblioteca(p);
       else if (tab === 'inicio') await esperarInicio(p);

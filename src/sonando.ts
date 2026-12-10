@@ -277,6 +277,8 @@ function pintarColores(c: Colores) {
     r.style.setProperty('--np-tint', c.tint);
     r.style.setProperty('--np-line', c.line);
   }
+  // El fondo de ambiente de las pantallas anchas (opción d) usa el mismo color.
+  document.documentElement.style.setProperty('--amb', c.bg);
 }
 
 function pintarEstado() {

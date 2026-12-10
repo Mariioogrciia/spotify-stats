@@ -1,18 +1,24 @@
 // Pantallas anchas (≥ 1600 px). Prototipo con dos formas de aprovechar el ancho, para elegir:
 //   ?ancho=a → más ancho: la columna y «Sonando ahora» crecen hasta 1760 px.
 //   ?ancho=b → índice: a la izquierda, un índice fijo de la página («En esta página») que marca dónde estás.
-// Se guarda en este dispositivo; ?ancho=no lo quita.
-const CLAVE = 'ss.ancho';
+//   ?ancho=c → ficha + índice: como b, con tu foto grande y tu nombre encima del índice.
+//   ?ancho=d → ambiente: el mismo ancho, con los márgenes teñidos del color de la portada que suena.
+// Y la cabecera: ?cab=1 tu nombre junto a la foto, en una pastilla; ?cab=2 además un acceso a Compatibilidad.
+// Se guarda en este dispositivo; ?ancho=no y ?cab=no lo quitan.
+const OPCIONES = { ancho: ['a', 'b', 'c', 'd'], cab: ['1', '2'] } as const;
 
 export function aplicarAncho() {
-  const u = new URL(location.href), q = u.searchParams.get('ancho');
-  if (q !== null) {
-    if (q === 'a' || q === 'b') localStorage.setItem(CLAVE, q); else localStorage.removeItem(CLAVE);
-    u.searchParams.delete('ancho');
-    history.replaceState(history.state, '', u);
+  const u = new URL(location.href);
+  for (const [k, vals] of Object.entries(OPCIONES)) {
+    const q = u.searchParams.get(k);
+    if (q !== null) {
+      if ((vals as readonly string[]).includes(q)) localStorage.setItem(`ss.${k}`, q); else localStorage.removeItem(`ss.${k}`);
+      u.searchParams.delete(k);
+      history.replaceState(history.state, '', u);
+    }
+    const v = localStorage.getItem(`ss.${k}`);
+    if (v) document.documentElement.dataset[k] = v; else delete document.documentElement.dataset[k];
   }
-  const v = localStorage.getItem(CLAVE);
-  if (v) document.documentElement.dataset.ancho = v; else delete document.documentElement.dataset.ancho;
 }
 
 /** El índice de la página: un enlace por cada sección (cada h2 de la vista), y el de la sección que estás viendo, marcado. */

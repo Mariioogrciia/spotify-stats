@@ -6,7 +6,7 @@ import { montarIndice } from './ancho';
 import { pieAutor } from './autor';
 import { aplicarPaleta, paletaActual, PALETAS, type Paleta } from './paleta';
 import { TABS, type Tab } from './store';
-import { esc, icon, pickImage } from './ui';
+import { esc, icon, pickImage, primerNombre } from './ui';
 
 let quitar: AbortController | null = null;
 
@@ -29,7 +29,9 @@ export function pintarShell(app: HTMLElement, user: User, { salir }: { salir: ()
       <a class="brand" href="#inicio">Escuchas</a>
       <nav class="tabs" aria-label="Secciones">${TABS.map(([id, l]) => `<a href="#${id}" data-tab="${id}">${l}</a>`).join('')}</nav>
       <span class="spacer"></span>
+      <a class="cab-compat" href="#compatibilidad">${icon('corazon')}<span>Compatibilidad</span></a>
       <div class="cuenta-wrap">
+        <span class="cab-nm" aria-hidden="true">${esc(primerNombre(user) || nombre)}${icon('down')}</span>
         <button class="avatar" type="button" aria-label="Tu cuenta y la paleta" aria-haspopup="dialog" aria-expanded="false" aria-controls="cuenta">${inicial}${foto(36)}</button>
         <div class="cuenta" id="cuenta" role="dialog" aria-label="Tu cuenta" hidden>
           <div class="cuenta-quien"><span class="avatar" aria-hidden="true">${inicial}${foto(44)}</span><div><b>${esc(nombre)}</b><span>${clavePropia() ? 'Con tu propia clave de Spotify' : 'Con tu cuenta de Spotify'}</span></div></div>
@@ -43,7 +45,7 @@ export function pintarShell(app: HTMLElement, user: User, { salir }: { salir: ()
     </header>
     <main>
       <div class="layout">
-        <nav class="indice" aria-labelledby="indice-h" hidden><h2 id="indice-h">En esta página</h2><ol></ol><button class="arriba" type="button">${icon('up')} Volver arriba</button></nav>
+        <nav class="indice" aria-labelledby="indice-h" hidden><div class="ficha"><span class="avatar" aria-hidden="true">${inicial}${foto(96)}</span><b>${esc(nombre)}</b><span>${clavePropia() ? 'Con tu propia clave de Spotify' : 'Con tu cuenta de Spotify'}</span></div><h2 id="indice-h">En esta página</h2><ol></ol><button class="arriba" type="button">${icon('up')} Volver arriba</button></nav>
         <div class="content" id="vista" tabindex="-1"></div>
         <aside data-np="card"></aside>
         ${pieAutor()}
@@ -69,6 +71,7 @@ export function pintarShell(app: HTMLElement, user: User, { salir }: { salir: ()
     if (on) menu.querySelector<HTMLInputElement>('input:checked')?.focus();
   };
   btn.addEventListener('click', () => abrir(menu.hidden), { signal });
+  wrap.querySelector('.cab-nm')!.addEventListener('click', () => btn.click(), { signal });
   document.addEventListener('click', (e) => { if (!menu.hidden && !wrap.contains(e.target as Node)) abrir(false); }, { signal });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !menu.hidden) { abrir(false); btn.focus(); } }, { signal });
   menu.addEventListener('change', (e) => {
