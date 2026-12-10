@@ -78,7 +78,8 @@ export interface OpcionesColumnas {
   marca: string; eje: string; valor: string; linea: string;
 }
 
-/** Pinta las columnas en `el` y las vuelve a pintar si cambia su ancho. */
+/** Pinta las columnas en `el` y las vuelve a pintar si cambia su ancho. El SVG va al 100 % (no con el ancho medido):
+ *  si se midió con la tarjeta más ancha, no se sale de ella ni le impide encoger mientras se vuelve a pintar. */
 export function columnas(el: HTMLElement, items: Columna[], o: OpcionesColumnas) {
   instalarTip();
   let ancho = 0;
@@ -89,7 +90,7 @@ export function columnas(el: HTMLElement, items: Columna[], o: OpcionesColumnas)
     ancho = W;
     const banda = W / items.length, bw = Math.min(24, Math.max(4, banda * 0.62));
     const max = Math.max(...items.map((d) => d.valor)) || 1;
-    let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.titulo)}">`;
+    let s = `<svg width="100%" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.titulo)}">`;
     s += `<line x1="0" x2="${W}" y1="${base + 0.5}" y2="${base + 0.5}" stroke="${o.linea}" stroke-width="1"/>`;
     items.forEach((d, i) => {
       const cx = banda * i + banda / 2, x = cx - bw / 2, hh = ((base - arriba) * d.valor) / max, y = base - hh;
@@ -153,7 +154,7 @@ export function mapaDeCalor(el: HTMLElement, min: number[][], titulo: string) {
     ancho = W;
     const girado = W < 560, filas = girado ? 24 : 7, cols = girado ? 7 : 24, izq = girado ? 34 : 22, arriba = 22;
     const cw = Math.floor((W - izq) / cols), ch = girado ? 17 : 30, H = arriba + filas * ch;
-    let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(titulo)}">`;
+    let s = `<svg width="100%" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(titulo)}">`;
     for (const h of [0, 6, 12, 18]) {
       s += girado
         ? `<text class="yl" x="0" y="${arriba + h * ch + ch / 2 + 4}" fill="var(--text-2)">${h} h</text>`

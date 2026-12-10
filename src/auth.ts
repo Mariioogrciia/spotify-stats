@@ -97,6 +97,7 @@ export async function login(): Promise<void> {
 
 export function logout(): void {
   localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem('escuchas-pausada'); // la canción en pausa de «Sonando ahora» es de esta cuenta
   temporal().removeItem(VERIFIER_KEY);
   temporal().removeItem(STATE_KEY);
 }
