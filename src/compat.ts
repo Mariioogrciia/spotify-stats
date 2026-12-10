@@ -26,6 +26,20 @@ export function hacerTarjeta(nombre: string, artistas: Artist[], canciones: Trac
   return { v: 1, n: nombre, a, t, g };
 }
 
+/**
+ * La tarjeta para el QR: tus 25 primeros artistas (con dos géneros) y tus 10 primeras canciones, sin ids. Cabe en un
+ * QR que la cámara del móvil lee sin esfuerzo; se compara igual (por nombre) y los enlaces van a la búsqueda.
+ */
+export function tarjetaCorta(t: Tarjeta): Tarjeta {
+  const g: string[] = [], pos = new Map<number, number>();
+  const a = t.a.slice(0, 25).map(([, nombre, gs]): [string, string, number[]] => ['', nombre, gs.slice(0, 2).map((i) => {
+    let j = pos.get(i);
+    if (j === undefined) { j = g.push(t.g[i]) - 1; pos.set(i, j); }
+    return j;
+  })]);
+  return { v: 1, n: t.n, a, t: t.t.slice(0, 10).map(([, nombre, artista]): [string, string, string] => ['', nombre, artista]), g };
+}
+
 // ---- El código del enlace: JSON comprimido en base64 para URL ----
 const aB64 = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const deB64 = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));

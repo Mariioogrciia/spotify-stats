@@ -357,3 +357,9 @@ footer.autor .redes a:focus-visible { outline: 2px solid var(--ink); outline-off
   .clave-pasos { font-size: 15px; padding-left: 18px; }
 }
 .layout.solo-zip { grid-template-columns: minmax(0, 1fr); }
+/* Compatibilidad: el QR de tu tarjeta. */
+.qr-dlg { margin: auto; border: 0; border-radius: 16px; padding: 24px; background: var(--bg); color: var(--text); width: min(420px, calc(100vw - 32px)); text-align: center; }
+.qr-dlg::backdrop { background: rgb(0 0 0 / .55); }
+.qr-dlg h2 { font: 800 28px/1 var(--display); color: var(--ink); }
+.qr-dlg .qr { display: block; width: 100%; height: auto; margin: 16px 0 12px; border-radius: 8px; }
+.qr-dlg p { color: var(--text-2); font-size: 14px; margin-bottom: 16px; }

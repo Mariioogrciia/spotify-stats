@@ -1,6 +1,6 @@
 // Compatibilidad: comparte tu tarjeta de gustos en un enlace y, al abrir la de un amigo, cuánto os parecéis.
 // #compatibilidad sin más: tu tarjeta y dónde pegar la suya. #compatibilidad/<código>: la comparación.
-import { codificar, comparar, decodificar, frase, hacerTarjeta, type Tarjeta } from '../compat';
+import { codificar, comparar, decodificar, frase, hacerTarjeta, tarjetaCorta, type Tarjeta } from '../compat';
 import { esNativa } from '../nativo';
 import { state } from '../store';
 import { esc, icon, primerNombre } from '../ui';
@@ -32,7 +32,8 @@ export function pintarCompat(vista: HTMLElement, { alCaducar }: { alCaducar: () 
       <section class="card compat-tarjeta" aria-labelledby="mia-h">
         <div class="sec-head"><div><h2 id="mia-h">Tu tarjeta</h2><p>Mándasela a quien quieras. Al abrirla con su cuenta verá cuánto os parecéis; no se guarda en ningún servidor.</p></div></div>
         <div><div class="actions"><button class="btn btn-ink" type="button" id="compartir" disabled>COMPARTIR MI TARJETA</button>
-          <button class="btn btn-line" type="button" id="copiar" disabled>COPIAR</button></div>
+          <button class="btn btn-line" type="button" id="copiar" disabled>COPIAR</button>
+          <button class="btn btn-line" type="button" id="ver-qr" hidden>VER QR</button></div>
         <p class="estado" id="mia-estado" role="status">Preparando tu tarjeta…</p></div>
       </section>
       <section class="card" aria-labelledby="otra-h">
@@ -71,6 +72,12 @@ export function pintarCompat(vista: HTMLElement, { alCaducar }: { alCaducar: () 
     compartir.addEventListener('click', () => {
       navigator.share({ title: 'Mi tarjeta de Escuchas', text: mensaje }).catch(() => {});
     });
+    // El QR, solo si hay una dirección que abrir: con la tarjeta corta, para que se lea bien.
+    const qr = q('ver-qr') as HTMLButtonElement;
+    if (url) {
+      qr.hidden = false;
+      qr.addEventListener('click', async () => abrirQr(enlaceDe(await codificar(tarjetaCorta(t)))!, qr));
+    }
     copiar.addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(texto); estado.textContent = url ? 'Enlace copiado.' : 'Código copiado: tu amigo lo pega en «La de tu amigo».'; }
       catch { estado.textContent = texto; }
@@ -78,6 +85,32 @@ export function pintarCompat(vista: HTMLElement, { alCaducar }: { alCaducar: () 
   }).catch((e) => { if (vigente()) siFalla(e, alCaducar, () => conAviso(q('mia-estado'), e, () => pintarCompat(vista, { alCaducar }, codigo))); });
 
   if (codigo) void resultado(q('resultado'), codigo, mia, vigente, alCaducar, () => pintarCompat(vista, { alCaducar }, codigo));
+}
+
+/** El QR de tu tarjeta en un diálogo: negro sobre blanco en cualquier paleta, con su margen, para la cámara. */
+async function abrirQr(url: string, volver: HTMLElement) {
+  const { encode } = await import('uqr');
+  let svg: string;
+  try {
+    const { data, size, version } = encode(url, { ecc: 'L', border: 4 });
+    let d = '';
+    data.forEach((fila, y) => fila.forEach((negro, x) => { if (negro) d += `M${x} ${y}h1v1h-1z`; }));
+    svg = `<svg class="qr" viewBox="0 0 ${size} ${size}" role="img" aria-label="Código QR de tu tarjeta" data-version="${version}" shape-rendering="crispEdges"><rect width="${size}" height="${size}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+  } catch {
+    svg = '<p class="vacio">Tu tarjeta no cabe en un QR. Compártela con el enlace.</p>';
+  }
+  const dlg = document.createElement('dialog');
+  dlg.className = 'qr-dlg';
+  dlg.setAttribute('aria-labelledby', 'qr-h');
+  dlg.innerHTML = `<h2 id="qr-h">Tu tarjeta en QR</h2>${svg}
+    <p>Que tu amigo lo escanee con la cámara del móvil y lo abra con su cuenta.</p>
+    <button class="btn btn-ink" type="button" id="qr-cerrar">CERRAR</button>`;
+  document.body.append(dlg);
+  const cerrar = () => dlg.close();
+  dlg.querySelector('#qr-cerrar')!.addEventListener('click', cerrar);
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) cerrar(); });
+  dlg.addEventListener('close', () => { dlg.remove(); volver.focus(); });
+  dlg.showModal();
 }
 
 async function resultado(el: HTMLElement, codigo: string, mia: Promise<Tarjeta>, vigente: () => boolean, alCaducar: () => void, otraVez: () => void) {

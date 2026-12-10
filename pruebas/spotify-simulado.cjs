@@ -2357,6 +2357,35 @@ const ESCENARIOS = {
     await p.click('#pegar button');
     await p.waitForFunction(() => document.querySelector('.compat-hero .fig')?.textContent === '100 %');
     ok((await txt(p, '.compat-hero .hero-text p')).includes('es tu propia tarjeta'), 'con tu propia tarjeta, un 100 % y lo dice');
+    // El QR: se lee con un lector de QR (jsQR, si está instalado) y lleva a tu tarjeta corta, que también da un 100 %.
+    await p.click('#ver-qr');
+    await p.waitForSelector('dialog.qr-dlg[open] svg.qr');
+    const version = Number(await p.getAttribute('dialog.qr-dlg svg.qr', 'data-version'));
+    ok(version > 0 && version <= 25, 'el QR es de los que la cámara lee bien (versión 25 como mucho)', version);
+    let jsqr = null;
+    try { jsqr = require.resolve('jsqr/dist/jsQR.js'); } catch { /* sin jsQR, no se lee */ }
+    if (jsqr) {
+      await p.addScriptTag({ path: jsqr });
+      const leido = await p.evaluate(async () => {
+        const svg = document.querySelector('dialog.qr-dlg svg.qr'), n = 600;
+        const img = new Image();
+        img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(svg))}`;
+        await img.decode();
+        const c = Object.assign(document.createElement('canvas'), { width: n, height: n }), x = c.getContext('2d');
+        x.drawImage(img, 0, 0, n, n);
+        return window.jsQR(x.getImageData(0, 0, n, n).data, n, n)?.data ?? null;
+      });
+      ok(leido?.startsWith(`${ORIGIN}/#compatibilidad/z`), 'el QR se lee y lleva a tu tarjeta', leido?.slice(0, 60));
+      await captura(p, 'compatibilidad-qr-escritorio');
+      await p.click('#qr-cerrar');
+      await p.waitForFunction(() => !document.querySelector('dialog.qr-dlg'), null, { timeout: 3000 }).catch(() => {});
+      ok(!(await p.$('dialog.qr-dlg')) && (await p.evaluate(() => document.activeElement?.id)) === 'ver-qr', 'CERRAR quita el QR y el foco vuelve a su botón');
+      await p.goto(leido);
+      await p.waitForFunction(() => document.querySelector('.compat-hero .fig')?.textContent === '100 %');
+      ok(true, 'la tarjeta del QR, abierta, te compara contigo mismo: 100 %');
+    } else {
+      await p.click('#qr-cerrar');
+    }
     await p.fill('#codigo', 'esto no es nada');
     await p.click('#pegar button');
     ok((await txt(p, '#pegar-estado')).startsWith('Eso no parece una tarjeta'), 'un código que no vale, lo dice');
