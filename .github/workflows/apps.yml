@@ -85,7 +85,7 @@ jobs:
     name: iOS (IPA)
     # En push a main no se compila iOS (los minutos de macOS son caros): sí al lanzarlo a mano o con una etiqueta v*.
     if: (github.event_name == 'workflow_dispatch' && inputs.ios) || startsWith(github.ref, 'refs/tags/v')
-    runs-on: macos-latest
+    runs-on: macos-15-intel  # Intel: los Mac arm64 de GitHub se quedaban sin hueco
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
