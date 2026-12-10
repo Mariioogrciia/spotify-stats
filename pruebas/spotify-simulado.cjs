@@ -2679,6 +2679,78 @@ const ESCENARIOS = {
     await ctx.close();
   },
 
+  async bibliotecaCruce(b) {
+    // Sin historial: la invitación a subirlo. Con él: lo que añades frente a lo que escuchas.
+    const h = hist();
+    const S = escenario({ recientes: 'vacio' });
+    const { ctx, p, errs } = await abrir(b, S, { hash: '#biblioteca', reloj: AHORA_FIJO, dsf: 2 });
+    await esperarBiblioteca(p);
+    await p.waitForFunction(() => !document.querySelector('#an-stats[aria-busy]') && !document.querySelector('#cr-sin[hidden]'), null, { timeout: 15000 });
+    ok(await p.$eval('#cr-par', (n) => n.hidden) && (await p.getAttribute('#cr-sin a', 'href')) === '#historial', 'sin historial: en vez del cruce, cómo tenerlo');
+    await p.click('#cr-sin a');
+    await p.waitForSelector('.subir');
+    await subir(p, h.zipAmpliado);
+    await esperarHistorial(p);
+    await p.click('header nav a[data-tab="biblioteca"]');
+    await esperarBiblioteca(p);
+    await p.waitForFunction(() => !document.querySelector('#cr-pon[aria-busy], #cr-faltan[aria-busy], #cr-par[hidden]') && !document.querySelector('#cr-faltan .sk'), null, { timeout: 15000 });
+
+    // Lo esperado, con las mismas reglas: cada canción por su id (o artista y título), las escuchas de 30 s o más.
+    const seg = (t) => Math.floor(t / 1000) * 1000, clave = (nombre, artista) => `${artista.toLowerCase()}|${nombre.toLowerCase()}`;
+    const amp = [...h.amp].sort((x, y) => x.t - y.t);
+    const desde = seg(amp[0].t) - amp[0].ms, hasta = seg(amp[amp.length - 1].t);
+    const kH = (e) => e.c.id || clave(e.c.nombre, e.c.artista);
+    const cuando = new Map();
+    for (const e of amp) if (e.ms >= 30000) { const k = kH(e); if (!cuando.has(k)) cuando.set(k, []); cuando.get(k).push(seg(e.t)); }
+    const porClave = new Map(amp.map((e) => [clave(e.c.nombre, e.c.artista), kH(e)]));
+    const ids = new Set(amp.map((e) => e.c.id).filter(Boolean));
+    const deT = (t) => (t.id && ids.has(t.id) ? t.id : porClave.get(clave(t.name, t.artists[0]?.name ?? '')));
+    const mias = PLAYLISTS.filter((x) => x.owner === YO || x.colaborativa);
+    const anad = mias.flatMap((x) => dentroDe(x).map((it) => ({ x, it, c: it.item ?? it.track }))
+      .filter(({ it, c }) => c && c.type !== 'episode' && it.added_by.id === YO.id));
+    const primera = new Map();
+    for (const { x, it, c } of anad) {
+      const ms0 = Date.parse(it.added_at), ms = ms0 >= Date.UTC(2008, 0, 1) ? ms0 : null;
+      const k = c.id ?? clave(c.name, c.artists[0]?.name ?? ''), y = primera.get(k);
+      if (!y || (ms !== null && (y.ms === null || ms < y.ms))) primera.set(k, { t: c, ms, pl: x.name });
+    }
+    let consideradas = 0, puestas = 0;
+    const conVeces = [], enPls = new Set();
+    for (const a of primera.values()) {
+      const k = deT(a.t);
+      if (k !== undefined) enPls.add(k);
+      const l = k === undefined ? [] : cuando.get(k) ?? [];
+      const v = a.ms === null ? l.length : l.filter((t) => t > a.ms).length;
+      if (a.ms !== null && a.ms >= desde && a.ms <= hasta - 30 * 864e5) { consideradas++; if (v > 0) puestas++; }
+      if (v > 0) conVeces.push({ nombre: a.t.name, v, pl: a.pl });
+    }
+    const top = conVeces.sort((x, y) => y.v - x.v).slice(0, 5);
+    const sub = await txt(p, '#cr-pon-sub');
+    const subE = consideradas >= 5 ? `De lo que añadiste desde el ${fechaM(desde)}, vuelves a poner el ${Math.round((puestas / consideradas) * 100)} %. Las que más:` : 'Las que más has puesto después de añadirlas.';
+    ok(sub === subE, 'cuánto de lo que añades vuelves a poner', [sub, subE, consideradas, puestas]);
+    const pon = await p.$$eval('#cr-pon li', (n) => n.map((li) => [li.querySelector('b a')?.textContent, li.querySelector('.d')?.textContent]));
+    ok(JSON.stringify(pon.map((x) => x[1])) === JSON.stringify(top.map((x) => veces(x.v))) && pon.every(([nm, d]) => top.some((x) => x.nombre === nm && veces(x.v) === d)),
+      'las que más pones después de añadirlas', [pon, top]);
+    const vecesAnio = new Map(), nombreDe = new Map();
+    for (const e of amp) {
+      if (seg(e.t) <= hasta - 365 * 864e5 || e.ms < 30000 || enPls.has(kH(e))) continue;
+      vecesAnio.set(kH(e), (vecesAnio.get(kH(e)) ?? 0) + 1);
+      nombreDe.set(kH(e), e.c.nombre);
+    }
+    const faltanE = [...vecesAnio].filter(([, v]) => v >= 3).sort((x, y) => y[1] - x[1]).slice(0, 5);
+    const faltan = await p.$$eval('#cr-faltan li', (n) => n.map((li) => [li.querySelector('b a')?.textContent, li.querySelector('.d')?.textContent, !!li.querySelector('img, .sin-foto')]));
+    const nombresEnPls = new Set(anad.map(({ c }) => c.name));
+    ok(faltan.length === faltanE.length && JSON.stringify(faltan.map((x) => x[1])) === JSON.stringify(faltanE.map(([, v]) => veces(v)))
+      && faltan.every(([nm, , f]) => f && !nombresEnPls.has(nm) && [...vecesAnio].some(([k, v]) => nombreDe.get(k) === nm && veces(v) === faltan.find((x) => x[0] === nm)[1])),
+    'te faltan en tus playlists: las que más pones sin tenerlas, con su portada', [faltan, faltanE.map(([k, v]) => [nombreDe.get(k), v])]);
+    const d = await desborde(p);
+    ok(d.scroll <= 0 && !d.fuera.length, 'sin desborde', d);
+    await p.$eval('#cr-par', (n) => n.scrollIntoView());
+    await captura(p, 'biblioteca-cruce-escritorio');
+    ok(errs.length === 0, 'sin errores en la consola', errs);
+    await ctx.close();
+  },
+
   async bibliotecaEnorme(b) {
     const S = escenario({ biblioteca: 'enorme' });
     const { ctx, p, errs } = await abrir(b, S, { hash: '#biblioteca', reloj: AHORA_FIJO });

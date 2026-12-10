@@ -5,7 +5,10 @@ import {
 } from '../anadidas';
 import { artistasQueMas, epocas, porAnioGuardado } from '../biblioteca';
 import { ajustarTextos } from '../fit';
+import { cruzar, miHistorial } from '../cruce';
+import { enlaceCancion, fichaCancion } from '../fichas';
 import { barras, columnas, num, tabla } from '../graficos';
+import type { Historial } from '../history';
 import { state } from '../store';
 import { cuantos, esc } from '../ui';
 import { COLORES, cuandoFue, pintarEpocas, pintarQuienes, siFallaAqui, type Ctx } from './biblioteca';
@@ -39,9 +42,16 @@ export const htmlAnadidas = () => `
   <div class="two an-par">
     ${tarjeta('an-rep', 'Las que repites', 'Canciones que has metido en más de una playlist.', `<ol class="setlist fill" id="an-rep" aria-busy="true">${esqueletoFilas(5)}</ol>`)}
     ${tarjeta('an-dec', 'De qué época es', '', `<figure class="chart" id="an-dec" aria-busy="true">${sk}</figure>`)}
-  </div>`;
+  </div>
+  <div class="two an-par" id="cr-par">
+    ${tarjeta('cr-pon', 'Lo que añades y escuchas', 'Las que más has puesto después de añadirlas.', `<ol class="setlist fill" id="cr-pon" aria-busy="true">${esqueletoFilas(5)}</ol>`)}
+    ${tarjeta('cr-faltan', 'Te faltan en tus playlists', 'Las que más pones en tu último año y no están en ninguna playlist tuya.', `<ol class="setlist fill" id="cr-faltan" aria-busy="true">${esqueletoFilas(5)}</ol>`)}
+  </div>
+  <section class="card cr-sin" id="cr-sin" hidden><div><h2>Lo que añades y lo que escuchas</h2>
+    <p>Sube tu historial y aquí verás cuánto de lo que añades vuelves a poner, y lo que más pones sin tenerlo en tus playlists.</p></div>
+    <a class="btn btn-ink" href="#historial">IR A TU HISTORIAL</a></section>`;
 
-const IDS = ['an-meses', 'an-anios', 'an-art', 'an-ult', 'an-gen', 'an-pls', 'an-rep', 'an-dec'];
+const IDS = ['an-meses', 'an-anios', 'an-art', 'an-ult', 'an-gen', 'an-pls', 'an-rep', 'an-dec', 'cr-pon', 'cr-faltan'];
 
 export async function cargarAnadidas(ctx: Ctx) {
   const q = (id: string) => ctx.vista.querySelector<HTMLElement>(`#${id}`)!;
@@ -109,7 +119,49 @@ function pintar(ctx: Ctx, a: Anadidas) {
   q('an-pls').querySelectorAll('a').forEach((x) => { x.removeAttribute('target'); x.removeAttribute('rel'); });
   pintarRepetidas(q('an-rep'), xs);
   pintarEpocas(q('an-dec'), q('an-dec-sub'), epocas(xs.map((x) => x.t), hoy), 'lo que añades');
+  void pintarCruce(ctx, xs);
   ajustarTextos(ctx.vista);
+}
+
+const fecha = (ms: number) => new Date(ms).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
+const veces = (n: number) => cuantos(n, 'vez', 'veces');
+
+/** Lo que añades frente a lo que escuchas: solo con tu historial (lo descargado o tu diario) en este navegador. */
+async function pintarCruce(ctx: Ctx, xs: Anadida[]) {
+  const q = (id: string) => ctx.vista.querySelector<HTMLElement>(`#${id}`)!;
+  const h = await miHistorial(state.user?.account_id || state.user?.id || 'sin-cuenta').catch(() => null);
+  if (!ctx.vigente()) return;
+  const pon = q('cr-pon'), faltan = q('cr-faltan');
+  pon.removeAttribute('aria-busy');
+  faltan.removeAttribute('aria-busy');
+  q('cr-par').hidden = !h;
+  q('cr-sin').hidden = !!h;
+  if (!h) { pon.innerHTML = faltan.innerHTML = ''; return; }
+  const r = cruzar(xs, h);
+  if (r.consideradas >= 5) {
+    const pct = Math.round((r.puestas / r.consideradas) * 100);
+    q('cr-pon-sub').textContent = `De lo que añadiste desde el ${fecha(r.desde)}, vuelves a poner el ${pct} %. Las que más:`;
+  }
+  if (r.masPuestas.length) pon.innerHTML = r.masPuestas.map((x, i) => fila(x.t, i, `${nombres(x.t)} · En ${x.pl}`, veces(x.veces))).join('');
+  else vacio(pon, 'Aún no has puesto ninguna de las que has añadido.');
+  pintarFaltan(ctx, faltan, r.teFaltan, h);
+}
+
+/** Las que más pones sin tenerlas en tus playlists: el hueco de la portada y la portada cuando llega de Spotify. */
+function pintarFaltan(ctx: Ctx, ol: HTMLElement, xs: { c: number; veces: number }[], h: Historial) {
+  const g = h.g;
+  if (!xs.length) { vacio(ol, 'Lo que más pones ya está en tus playlists.'); return; }
+  const html = (x: (typeof xs)[number], i: number, url: string, imgs?: Parameters<typeof foto>[0]) => {
+    const nombre = g.canciones[x.c], artista = g.artistas[g.artistaDe[x.c]];
+    return `<li><span class="n">${i + 1}</span>${imgs === undefined ? '<span class="sk sk-cover" aria-hidden="true"></span>' : foto(imgs, 48)}<div><b><a href="${esc(url)}" ${FUERA} title="${esc(nombre)}">${esc(nombre)}</a></b><span class="meta"><span title="${esc(artista)}">${esc(artista)}</span></span></div><span class="d"><span>${esc(veces(x.veces))}</span></span></li>`;
+  };
+  ol.innerHTML = xs.map((x, i) => html(x, i, enlaceCancion(g.canciones[x.c], g.artistas[g.artistaDe[x.c]], g.ids[x.c] || undefined))).join('');
+  xs.forEach((x, i) => {
+    void fichaCancion(g.canciones[x.c], g.artistas[g.artistaDe[x.c]], g.ids[x.c] || undefined).then((f) => {
+      const li = ol.children[i];
+      if (ctx.vigente() && li) li.outerHTML = html(x, i, f.url, f.imgs ?? []);
+    });
+  });
 }
 
 function pintarMeses(fig: HTMLElement, sub: HTMLElement, xs: Anadida[], hoy: Date) {

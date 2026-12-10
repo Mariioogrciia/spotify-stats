@@ -314,3 +314,7 @@ footer.autor .redes a:focus-visible { outline: 2px solid var(--ink); outline-off
 #carrera svg:has(.serie:hover) .serie:not(:hover) { opacity: .2; }
 #desc .como-t { margin-top: 22px; }
 .two.solo { grid-template-columns: minmax(0, 1fr); }
+/* Biblioteca: sin historial, la invitación a subirlo para cruzarlo con lo que añades. */
+.cr-sin { display: flex; align-items: center; justify-content: space-between; gap: 16px 24px; flex-wrap: wrap; }
+.cr-sin > div { flex: 1 1 320px; }
+.cr-sin p { color: var(--text-2); font-size: 14px; margin-top: 4px; }
