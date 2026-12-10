@@ -1,0 +1,34 @@
+/* ---- Pantallas anchas ---- */
+/* La cabecera alinea el logo y el avatar con el borde del contenido, no con el de la ventana. */
+:root { --ancho-max: 1340px; }
+header.top { padding-inline: max(48px, calc((100% - var(--ancho-max)) / 2 + 40px)); }
+main { max-width: var(--ancho-max); }
+.indice { display: none; }
+
+@media (min-width: 1600px) {
+  /* A · Más ancho: todo crece hasta 1760 px. */
+  [data-ancho="a"] { --ancho-max: 1760px; }
+  [data-ancho="a"] .layout { grid-template-columns: minmax(0, 1fr) 400px; gap: 28px; }
+  [data-ancho="a"] .content, [data-ancho="a"] .two { gap: 28px; }
+  [data-ancho="a"] .hero { grid-template-columns: minmax(0, 460px) minmax(0, 1fr); padding: 28px; }
+
+  /* B · Índice: una columna a la izquierda con las secciones de la página. */
+  [data-ancho="b"] { --ancho-max: 1760px; }
+  [data-ancho="b"] .layout { grid-template-columns: 210px minmax(0, 1fr) 380px; gap: 28px; }
+  [data-ancho="b"] .layout > .indice { display: block; grid-column: 1; grid-row: 1 / span 2; }
+  [data-ancho="b"] .layout > .indice[hidden] { display: block; visibility: hidden; }
+  [data-ancho="b"] .layout > .content { grid-column: 2; grid-row: 1; }
+  [data-ancho="b"] .layout > footer.autor { grid-column: 2; }
+  [data-ancho="b"] .layout > [data-np="card"] { grid-column: 3; }
+}
+.indice { position: sticky; top: calc(var(--head-h) + 18px); max-height: calc(100dvh - var(--head-h) - 36px); overflow-y: auto; padding: 72px 0 12px; scrollbar-width: thin; }
+.indice h2 { font: 700 12px/1 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--text-2); margin: 0 0 12px 12px; }
+.indice ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; border-left: 2px solid var(--line); }
+.indice a { position: relative; display: block; padding: 7px 12px; margin-left: -2px; border-left: 2px solid transparent; font-size: 14px; line-height: 1.3; color: var(--text-2); text-decoration: none; text-wrap: pretty; transition: color .15s, border-color .15s; }
+.indice .grupo { margin-top: 10px; }
+.indice .grupo a { font: 800 17px/1.1 var(--display); color: var(--ink); }
+.indice a:hover { color: var(--text); }
+.indice a[aria-current] { color: var(--ink); font-weight: 700; border-left-color: var(--red); }
+.indice a:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
+.indice .arriba { margin: 16px 0 0 12px; display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; padding: 4px 0; font: 600 13px var(--sans); color: var(--text-2); cursor: pointer; }
+.indice .arriba:hover { color: var(--ink); }
