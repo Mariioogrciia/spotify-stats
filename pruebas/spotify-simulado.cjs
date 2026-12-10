@@ -194,6 +194,8 @@ const PLAYLISTS = [
   { id: 'pl-indie', name: 'Indie de domingo', owner: LUCIA, n: 22, tapa: 9, fuera: 'total' },
 ];
 const MAS_PLAYLISTS = Array.from({ length: 59 }, (_, i) => ({ id: `pl-prueba-${i + 1}`, name: `Playlist de prueba ${i + 1}`, owner: i % 3 ? YO : LUCIA, n: 10 + i, tapa: null, ...(i % 3 ? {} : { fuera: 'total' }) }));
+// Una playlist enorme (1.230 canciones) con lo más nuevo al final: lo último que añadiste tiene que salir.
+const ENORME = { id: 'pl-enorme', name: 'Enorme', owner: YO, n: 1230, tapa: 2, desde: '2019-05-01T10:00:00Z', hasta: '2026-12-09T12:00:00Z' };
 const conItems = (x) => (x.antigua ? 'tracks' : 'items');
 const plLite = (x) => ({
   id: x.id, name: x.name, type: 'playlist', uri: `spotify:playlist:${x.id}`, collaborative: !!x.colaborativa, public: !x.colaborativa,
@@ -206,7 +208,7 @@ const plLite = (x) => ({
 const dentroCache = new Map();
 function dentroDe(x) {
   if (dentroCache.has(x.id)) return dentroCache.get(x.id);
-  const j = [...PLAYLISTS, ...MAS_PLAYLISTS].indexOf(x);
+  const j = [...PLAYLISTS, ...MAS_PLAYLISTS, ENORME].indexOf(x);
   let cosas;
   if (x.id === 'pl-verano') {
     cosas = [...CANC, ...Array.from({ length: 33 }, (_, k) => guardadaN(400 + k))];
@@ -251,7 +253,7 @@ const MAS_SIGO = [...SIGO, ...RELLENO_ART.slice(12), ...Array.from({ length: 70 
   id: `seguido-${i + 1}`, name: `Seguido de prueba ${i + 1}`, type: 'artist', genres: [], images: [], external_urls: { spotify: `https://open.spotify.com/artist/seguido-${i + 1}` },
 }))];
 const bib = (S) => ({
-  playlists: S.biblioteca === 'vacia' ? [] : S.biblioteca === 'muchas' ? [...PLAYLISTS, ...MAS_PLAYLISTS] : PLAYLISTS,
+  playlists: S.biblioteca === 'vacia' ? [] : S.biblioteca === 'muchas' ? [...PLAYLISTS, ...MAS_PLAYLISTS] : S.biblioteca === 'enorme' ? [...PLAYLISTS, ENORME] : PLAYLISTS,
   meGusta: meGustaSim(S.biblioteca === 'vacia' ? 0 : S.biblioteca === 'muchas' ? 5130 : 230),
   albumes: albumesSim(S.biblioteca === 'vacia' ? 0 : S.biblioteca === 'muchas' ? 75 : 20),
   sigo: S.biblioteca === 'vacia' ? [] : S.biblioteca === 'muchas' ? MAS_SIGO : SIGO,
@@ -446,7 +448,7 @@ async function api(route, req, u, S) {
       } });
     }
     const [, , id, resto] = p.split('/');
-    const x = [...PLAYLISTS, ...MAS_PLAYLISTS].find((y) => y.id === decodeURIComponent(id || ''));
+    const x = [...PLAYLISTS, ...MAS_PLAYLISTS, ENORME].find((y) => y.id === decodeURIComponent(id || ''));
     if (!x) return r(404, { error: { status: 404, message: 'Resource not found' } });
     if (resto === 'items' || resto === 'tracks') {
       if (x.fuera) return r(403, { error: { status: 403, message: 'Forbidden' } });
@@ -2174,7 +2176,7 @@ const ESCENARIOS = {
     ok((await txt(p, '#ver-can')) === 'Ver las 43' && (await txt(p, '#pl-can-sub')) === 'En el orden de la playlist, sin el episodio.', '«Ver las 43»', await txt(p, '#pl-can-sub'));
     await p.click('#ver-can');
     ok(await p.isVisible('#pl-can-2') && (await p.$$('#pl-can-2 li')).length === 23 && (await txt(p, '#pl-can-2 li .n')) === '21', 'al pulsar, las 23 que faltan, siguiendo la cuenta');
-    ok(cuenta(S, '/playlists/pl-verano') === 1, 'la playlist se pide una vez');
+    ok(S.api.filter((e) => e.p === '/playlists/pl-verano').length === 1, 'la playlist se pide una vez');
     const alt = await p.$$eval('#pl-dos > .card', (n) => n.map((c) => Math.round(c.getBoundingClientRect().height)));
     ok(alt.length === 2 && alt[0] === alt[1], 'quién más suena y de qué época, a la misma altura', alt);
     const d = await desborde(p);
@@ -2342,13 +2344,27 @@ const ESCENARIOS = {
     const rep = await p.$$eval('#an-rep li .d', (n) => n.map((x) => x.textContent));
     ok(rep.length >= 1 && rep.every((x) => /^\d+ playlists$/.test(x)), 'las que repites, con en cuántas playlists', rep);
     ok((await p.$$('#an-gen .hb li')).length > 0, 'tus géneros, de los artistas a los que más añades');
-    // Cada playlist tuya se pide una vez, y al abrir una no se vuelve a pedir.
-    ok(cuenta(S, '/playlists/pl-gym?') + cuenta(S, '/playlists/pl-gym') <= 3 && cuenta(S, '/playlists/pl-exitos') === 0, 'se leen solo tus playlists (las de otros, no)');
-    const antes = cuenta(S, '/playlists/pl-gym');
-    await p.click('#an-pls a[href="#biblioteca/pl-gym"]');
-    await p.waitForURL(/#biblioteca\/pl-gym$/);
-    await p.waitForFunction(() => !document.querySelector('#hero[aria-busy]'));
-    ok(cuenta(S, '/playlists/pl-gym') === antes, 'al abrir Gym no se pide otra vez', [antes, cuenta(S, '/playlists/pl-gym')]);
+    // Cada playlist tuya se pide una vez, y las de otros, no.
+    ok(cuenta(S, '/playlists/pl-gym/items') === 3 && cuenta(S, '/playlists/pl-exitos') === 0 && cuenta(S, '/playlists/pl-vacia') === 0, 'se leen tus playlists, página a página (las de otros y las vacías, no)', [cuenta(S, '/playlists/pl-gym/items'), cuenta(S, '/playlists/pl-exitos')]);
+    // Al volver otro día, lo que no ha cambiado no se vuelve a pedir.
+    const antes = cuenta(S, '/playlists/');
+    await p.reload();
+    await esperarBiblioteca(p);
+    await p.waitForFunction(() => !document.querySelector('#an-stats[aria-busy], #an-gen[aria-busy], #an-art[aria-busy]'), null, { timeout: 15000 });
+    ok(cuenta(S, '/playlists/') === antes && (await txt(p, '#an-st-total .v')) === st[0][1], 'al recargar, las playlists que no han cambiado salen sin pedirlas', [antes, cuenta(S, '/playlists/')]);
+    ok(errs.length === 0, 'sin errores en la consola', errs);
+    await ctx.close();
+  },
+
+  async bibliotecaEnorme(b) {
+    const S = escenario({ biblioteca: 'enorme' });
+    const { ctx, p, errs } = await abrir(b, S, { hash: '#biblioteca', reloj: AHORA_FIJO });
+    await esperarBiblioteca(p);
+    await p.waitForFunction(() => !document.querySelector('#an-stats[aria-busy], #an-ult[aria-busy]'), null, { timeout: 20000 });
+    const ult = await p.$$eval('#an-ult li .meta > span:last-child', (n) => n.map((x) => x.textContent));
+    ok(ult[0].startsWith('En Enorme'), 'de una playlist de 1.230, sale lo último que añadiste (al final de todo)', ult);
+    const pags = S.api.filter((e) => e.p === '/playlists/pl-enorme/items').length;
+    ok(pags === 25, 'la enorme, en 25 páginas de 50', pags);
     ok(errs.length === 0, 'sin errores en la consola', errs);
     await ctx.close();
   },

@@ -1,9 +1,9 @@
 // Lo que añades a tus playlists: cada canción que metiste tú en una playlist tuya (o en una colaborativa), con cuándo.
 // Para quien no usa el corazón y guarda la música en playlists. Spotify da `added_at` y `added_by` de cada canción
-// solo en las playlists propias y colaborativas: de esas se lee todo (como mucho 1000 canciones por playlist).
-import { ApiError, getArtist, type PlaylistItem, type PlaylistLite, type Track } from './api';
+// solo en las playlists propias y colaborativas: de esas se lee todo (hasta 10.000 canciones por playlist).
+import { ApiError, getArtist, getItemsDePlaylist, type PlaylistItem, type PlaylistLite, type Track } from './api';
 import {
-  aLaVez, DESDE_SPOTIFY, esCancion, esPlaylistMia, misPlaylists, playlistEntera, type ArtistaCuenta,
+  aLaVez, cuantasTiene, DESDE_SPOTIFY, esCancion, esPlaylistMia, misPlaylists, type ArtistaCuenta,
 } from './biblioteca';
 import { fresco, once } from './store';
 
@@ -24,7 +24,6 @@ export interface Anadidas {
   aMedias: boolean;
 }
 
-const cortar = (e: unknown) => e instanceof ApiError && (e.status === 401 || e.status === 403);
 
 /** Si la añadiste tú: lo dice `added_by`; si no viene, se da por tuya cuando la playlist es tuya. */
 export function soloLasMias(p: Pick<PlaylistLite, 'owner'>, items: PlaylistItem[], yo: string, pl: Anadida['pl']): Anadida[] {
@@ -40,23 +39,84 @@ export function soloLasMias(p: Pick<PlaylistLite, 'owner'>, items: PlaylistItem[
   return out;
 }
 
-export const misAnadidas = (yo: string) => fresco(`an-${yo}`, REFRESCO, async (): Promise<Anadidas> => {
+const PAGINA = 50, MAX_POR_PLAYLIST = 10_000, A_LA_VEZ = 6;
+
+// Lo leído se guarda en el navegador por playlist, con su `snapshot_id`: si la playlist no ha cambiado, no se
+// vuelve a pedir. Se guarda solo lo que se usa de cada canción, para que quepa.
+const CLAVE = (yo: string) => `ss.anadidas.${yo}`;
+type Guardadas = Record<string, { s: string; xs: Anadida[] }>;
+const recortar = (t: Track): Track => ({
+  id: t.id, name: t.name, duration_ms: t.duration_ms, explicit: t.explicit, external_urls: t.external_urls,
+  artists: (t.artists ?? []).map((a) => ({ id: a.id, name: a.name, external_urls: a.external_urls })),
+  album: { name: t.album?.name ?? '', images: (t.album?.images ?? []).slice(-2), release_date: t.album?.release_date },
+});
+function leerGuardadas(yo: string): Guardadas {
+  try { return JSON.parse(localStorage.getItem(CLAVE(yo)) ?? '{}') as Guardadas; } catch { return {}; }
+}
+function guardar(yo: string, g: Guardadas) {
+  try { localStorage.setItem(CLAVE(yo), JSON.stringify(g)); } catch { /* sin sitio: la próxima vez se vuelve a pedir */ }
+}
+
+/** `alAvanzar(leidas, total)`: cuántas playlists van leídas, para decirlo mientras carga. */
+export const misAnadidas = (yo: string, alAvanzar?: (hechas: number, de: number) => void) => fresco(`an-${yo}`, REFRESCO, async (): Promise<Anadidas> => {
   const l = await misPlaylists();
   const pls = l.items.filter((p) => esPlaylistMia(p, yo) || p.collaborative);
+  const viejas = leerGuardadas(yo), nuevas: Guardadas = {};
   const porPl = new Map<string, Anadida[]>();
-  let fallidas = 0, aMedias = l.fallo;
-  await aLaVez(pls, 3, async (p) => {
-    try {
-      const d = await playlistEntera(p.id);
-      if (d.fallo || d.items.length < d.total) aMedias = true;
-      porPl.set(p.id, soloLasMias(d.p, d.items, yo, { id: p.id, nombre: p.name }));
-    } catch (e) {
-      if (cortar(e)) throw e;
-      fallidas++;
+  const pendientes: PlaylistLite[] = [];
+  for (const p of pls) {
+    const v = viejas[p.id];
+    if (v && p.snapshot_id && v.s === p.snapshot_id) { porPl.set(p.id, v.xs); nuevas[p.id] = v; } else pendientes.push(p);
+  }
+  let fallidas = 0, aMedias = l.fallo, hechas = pls.length - pendientes.length;
+  alAvanzar?.(hechas, pls.length);
+  // Todas las páginas de todas las playlists que faltan, seis a la vez (no una playlist detrás de otra).
+  // Se pide por posición, no siguiendo `next`: así una página que falla no deja fuera las de después (las más nuevas).
+  const paginas = new Map<string, { p: PlaylistLite; faltan: number; items: PlaylistItem[][]; fallo: boolean }>();
+  const trabajos: { id: string; off: number }[] = [];
+  for (const p of pendientes) {
+    if (cuantasTiene(p) === 0) {
+      porPl.set(p.id, []);
+      if (p.snapshot_id) nuevas[p.id] = { s: p.snapshot_id, xs: [] };
+      hechas++;
+      continue;
     }
+    const total = Math.min(cuantasTiene(p) ?? PAGINA, MAX_POR_PLAYLIST);
+    if (total < (cuantasTiene(p) ?? 0)) aMedias = true;
+    const offs = [];
+    for (let o = 0; o < Math.max(total, 1); o += PAGINA) offs.push(o);
+    paginas.set(p.id, { p, faltan: offs.length, items: [], fallo: false });
+    trabajos.push(...offs.map((off) => ({ id: p.id, off })));
+  }
+  const acabar = (id: string) => {
+    const x = paginas.get(id)!;
+    const xs = soloLasMias(x.p, x.items.flat(), yo, { id: x.p.id, nombre: x.p.name }).map((a) => ({ ...a, t: recortar(a.t) }));
+    porPl.set(id, xs);
+    if (x.fallo) fallidas++;
+    else if (x.p.snapshot_id) nuevas[id] = { s: x.p.snapshot_id, xs };
+    alAvanzar?.(++hechas, pls.length);
+  };
+  await aLaVez(trabajos, A_LA_VEZ, async ({ id, off }) => {
+    const x = paginas.get(id)!;
+    try {
+      const pag = await getItemsDePlaylist(id, off);
+      x.items[off / PAGINA] = pag?.items ?? [];
+      // Si `total` venía corto (o no venía) y hay más, se piden también.
+      const total = Math.min(pag?.total ?? 0, MAX_POR_PLAYLIST);
+      if (off === 0 && total > PAGINA && x.faltan === 1) {
+        const mas = [];
+        for (let o = PAGINA; o < total; o += PAGINA) mas.push({ id, off: o });
+        x.faltan += mas.length;
+        trabajos.push(...mas);
+      }
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) throw e;
+      x.fallo = true;
+    }
+    if (--x.faltan === 0) acabar(id);
   });
-  // Si no se pudo leer ninguna, es un fallo de verdad (red, cuota): se dice.
-  if (pls.length && fallidas === pls.length) throw new ApiError(0, 'Sin conexión');
+  if (pendientes.length && fallidas === pendientes.length && !porPl.size) throw new ApiError(0, 'Sin conexión');
+  guardar(yo, nuevas);
   return { items: pls.flatMap((p) => porPl.get(p.id) ?? []), playlists: pls.length, fallidas, aMedias };
 });
 

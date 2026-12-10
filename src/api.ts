@@ -27,7 +27,7 @@ interface Cuantos { total?: number; href?: string }
 export interface PlaylistLite {
   id: string; name: string; description?: string | null; images?: Image[] | null; collaborative?: boolean; public?: boolean | null;
   owner: { id: string; display_name?: string | null; external_urls?: Partial<Enlaces> };
-  items?: Cuantos | null; tracks?: Cuantos | null; external_urls: Enlaces;
+  items?: Cuantos | null; tracks?: Cuantos | null; external_urls: Enlaces; snapshot_id?: string;
 }
 export interface PlaylistItem {
   added_at?: string | null; added_by?: { id?: string | null } | null; is_local?: boolean; item?: Track | Episode | null; track?: Track | Episode | null;
@@ -109,6 +109,9 @@ export const getQueue = () => api<Queue>('/me/player/queue');
 
 // Biblioteca. `next` es la dirección entera de la página siguiente, tal como la da Spotify.
 export const getMisPlaylists = (next?: string) => api<Paging<PlaylistLite>>(next ?? '/me/playlists?limit=50');
+/** Una página de lo que hay dentro de una playlist (como mucho 50). */
+export const getItemsDePlaylist = (id: string, offset: number) =>
+  api<Paging<PlaylistItem>>(`/playlists/${encodeURIComponent(id)}/items?limit=50&offset=${offset}`);
 export const getPlaylist = (id: string) => api<Playlist>(`/playlists/${encodeURIComponent(id)}`);
 export const getMeGusta = (offset = 0) => api<Paging<SavedTrack>>(`/me/tracks?limit=50&offset=${offset}`);
 export const getAlbumesGuardados = () => api<Paging<SavedAlbum>>('/me/albums?limit=50');

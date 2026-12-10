@@ -46,7 +46,11 @@ const IDS = ['an-meses', 'an-anios', 'an-art', 'an-ult', 'an-gen', 'an-pls', 'an
 export async function cargarAnadidas(ctx: Ctx) {
   const q = (id: string) => ctx.vista.querySelector<HTMLElement>(`#${id}`)!;
   try {
-    const a = await misAnadidas(state.user?.id ?? '');
+    const sub = q('an-sub'), antes = sub.textContent;
+    const a = await misAnadidas(state.user?.id ?? '', (hechas, de) => {
+      if (ctx.vigente() && hechas < de) sub.textContent = `Leyendo tus playlists: ${num(hechas)} de ${num(de)}…`;
+    });
+    sub.textContent = antes;
     if (!ctx.vigente()) return;
     pintar(ctx, a);
   } catch (e) {
@@ -80,7 +84,7 @@ function pintar(ctx: Ctx, a: Anadidas) {
   ponerStat('anio', num(esteAnio), String(hoy.getFullYear()));
   const avisos = [
     a.fallidas ? `No se ha podido leer ${cuantos(a.fallidas, 'playlist', 'playlists')}.` : '',
-    a.aMedias ? 'De las playlists muy largas cuentan sus 1000 primeras canciones.' : '',
+    a.aMedias ? 'De las playlists enormes cuentan sus 10.000 primeras canciones.' : '',
   ].filter(Boolean).join(' ');
   if (avisos) q('an-sub').textContent = `Las canciones que has metido tú en tus playlists. ${avisos}`;
 
