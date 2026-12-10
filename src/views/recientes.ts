@@ -1,10 +1,11 @@
 // Recientes: tus 50 últimas escuchas en sesiones, día a día, la música del último día hora a hora y, de las 50,
 // a qué hora escuchas y quién más suena.
-import { getRecent, type PlayHistory, type Track } from '../api';
+import type { PlayHistory, Track } from '../api';
+import { apuntar, recientes } from '../diario';
 import { ajustarTextos } from '../fit';
 import { artistasQueMas } from '../biblioteca';
 import { barras, columnas, tabla } from '../graficos';
-import { fresco } from '../store';
+import { state } from '../store';
 import { cuantos, durText, esc, fmtClock, icon } from '../ui';
 import { conAviso, credito, enlace, EXPLICITA, esqueletoHero, foto, fotosDeArtistas, FUERA, nombres, siFalla } from './piezas';
 
@@ -16,7 +17,7 @@ interface Escucha { t: Track; ini: number; fin: number; ms: number }
 interface Sesion { ini: number; fin: number; escuchas: Escucha[]; ms: number }
 
 // Lo reciente cambia mientras escuchas: se vuelve a pedir si lo guardado tiene más de un minuto.
-const recientes = () => fresco('rec-50', 60_000, () => getRecent(50));
+
 
 /**
  * Spotify apunta cada escucha con una hora (played_at) y no dice cuánto se escuchó. Se toma como la hora en que
@@ -112,7 +113,11 @@ function cargar(vista: HTMLElement, alCaducar: () => void) {
   vista.querySelector<HTMLElement>('#ritmo')!.hidden = true;
   dias.innerHTML = `<section class="card dia-sk" aria-hidden="true"><span class="sk sk-l corta"></span>${'<span class="sk sk-fila"></span>'.repeat(5)}</section>`;
   recientes()
-    .then((d) => { if (hero.isConnected) void pintar(vista, d?.items ?? []); })
+    .then((d) => {
+      // Lo que se ve aquí también se apunta en el diario de escuchas (para el Historial).
+      void apuntar(state.user?.account_id || state.user?.id || '', d?.items ?? []).catch(() => {});
+      if (hero.isConnected) void pintar(vista, d?.items ?? []);
+    })
     .catch((e) => { if (hero.isConnected) siFalla(e, alCaducar, () => {
       hero.removeAttribute('aria-busy');
       hero.classList.add('hero-vacio');

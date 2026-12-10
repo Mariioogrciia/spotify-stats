@@ -12,6 +12,8 @@ export const UMBRAL = 30_000;
 
 /** De dónde sale cada escucha: del historial ampliado (desde el primer día) o de los datos de la cuenta (el último año). */
 const AMPLIADO = 1, DE_CUENTA = 0;
+/** Lo que ha ido apuntando la app de tus recientes (src/diario.ts): solo se junta en memoria, nunca se guarda aquí. */
+export const DIARIO = 2;
 
 /** Una escucha mientras se junta lo subido con lo guardado. `t`: cuándo acabó, en segundos desde 1970 (UTC). */
 interface Escucha { t: number; ms: number; cancion: string; artista: string; id: string; fuente: number }
@@ -225,6 +227,16 @@ export async function cargarHistorial(cuenta: string): Promise<Guardado | null> 
 export const guardarHistorial = (cuenta: string, g: Guardado) => operar<IDBValidKey>('readwrite', (s) => s.put(g, cuenta));
 export const borrarHistorial = (cuenta: string) => operar<undefined>('readwrite', (s) => s.delete(cuenta));
 
+/** Una escucha del diario: cuándo acabó (ms), cuánto dura la canción, título, artista e id. */
+export interface Apunte { f: number; d: number; n: string; a: string; id: string }
+const claveDiario = (cuenta: string) => `diario:${cuenta}`;
+export async function cargarDiario(cuenta: string): Promise<Apunte[]> {
+  const x = await operar<{ v: 1; e: Apunte[] } | undefined>('readonly', (s) => s.get(claveDiario(cuenta)));
+  return x?.v === 1 && Array.isArray(x.e) ? x.e : [];
+}
+export const guardarDiario = (cuenta: string, e: Apunte[]) => operar<IDBValidKey>('readwrite', (s) => s.put({ v: 1, e }, claveDiario(cuenta)));
+export const borrarDiario = (cuenta: string) => operar<undefined>('readwrite', (s) => s.delete(claveDiario(cuenta)));
+
 // ---------- Cifras ----------
 
 /** Lo guardado más la fecha local de cada escucha (año, mes, día, hora y día de la semana), para sacar cifras. */
@@ -239,6 +251,8 @@ export interface Historial {
   anios: number[];
   /** Si hay algo del historial ampliado. Sin él, es solo el último año (los datos de la cuenta). */
   ampliado: boolean;
+  /** Si todo sale del diario de la app (aún no se ha subido ninguna descarga). */
+  soloDiario: boolean;
 }
 
 export function preparar(g: Guardado): Historial {
@@ -246,6 +260,7 @@ export function preparar(g: Guardado): Historial {
   const h: Historial = {
     g, anio: new Uint16Array(n), mes: new Uint8Array(n), hora: new Uint8Array(n), semana: new Uint8Array(n),
     dia: new Int32Array(n), panio: new Uint16Array(g.pt.length), anios: [], ampliado: g.f.includes(AMPLIADO),
+    soloDiario: !g.f.some((f) => f !== DIARIO),
   };
   // Los husos horarios van de cuarto en cuarto de hora: dentro de un mismo cuarto, la fecha local no cambia.
   let cuarto = -1, y = 0, mo = 0, ho = 0, se = 0, d = 0;

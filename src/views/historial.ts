@@ -2,11 +2,12 @@
 // y dónde subirlo. Las cifras salen de tus ficheros, leídos y guardados solo en este navegador; a Spotify solo se le
 // piden fotos, portadas y enlaces (y si no responde, la pestaña funciona igual, sin fotos).
 import { enlaceBusqueda, enlaceCancion, fichaArtista, fichaCancion, type Ficha } from '../fichas';
+import { cargarDiario, borrarDiario, conDiario, versionDiario } from '../diario';
 import { ajustarTextos } from '../fit';
 import { columnas, DIAS, leyendaCalor, mapaDeCalor, minutos, num, tabla } from '../graficos';
 import {
   borrarHistorial, cargarHistorial, guardarHistorial, juntar, leerSubida, preparar, resumir, talDiaComoHoy, type Guardado, type Historial,
-  type Lectura, type Resumen,
+  type Apunte, type Lectura, type Resumen,
 } from '../history';
 import { state } from '../store';
 import { cuantos, esc, icon } from '../ui';
@@ -16,8 +17,17 @@ const PRIVACIDAD = 'https://www.spotify.com/es/account/privacy/';
 const ACEPTA = '.zip,.json,application/zip,application/json';
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
-/** Lo leído de este navegador para la cuenta con la que se ha entrado (`h` null: no hay historial guardado). */
-let cargado: { cuenta: string; h: Historial | null } | null = null;
+/**
+ * Lo leído de este navegador para la cuenta con la que se ha entrado: lo descargado (`base`), el diario de la app
+ * (`apuntes`, en la versión `version`) y los dos juntos (`h`, null si no hay nada).
+ */
+interface Cargado { cuenta: string; base: Guardado | null; apuntes: Apunte[]; version: number; h: Historial | null; delDiario: number; desdeDiario: number }
+let cargado: Cargado | null = null;
+
+function montar(cuenta: string, base: Guardado | null, apuntes: Apunte[], version: number): Cargado {
+  const { g, delDiario, desdeDiario } = conDiario(base, apuntes);
+  return { cuenta, base, apuntes, version, h: g && g.t.length ? preparar(g) : null, delDiario, desdeDiario };
+}
 /** El año elegido (null: todo). Se mantiene al ir a otra pestaña y volver. */
 let anioElegido: number | null = null;
 let turno = 0;
@@ -44,15 +54,16 @@ const enHistorial = (vista: HTMLElement) => vista.isConnected && state.tab === '
 export function pintarHistorial(vista: HTMLElement) {
   const cuenta = cuentaActual();
   escucharSoltar(vista, cuenta);
-  if (cargado?.cuenta === cuenta) { pintar(vista, cuenta); return; }
+  const v = versionDiario();
+  if (cargado?.cuenta === cuenta && cargado.version === v) { pintar(vista, cuenta); return; }
   const yo = ++turno;
   vista.innerHTML = `${cabeceraVacia()}<section class="card hero hero-num" aria-busy="true"><div class="hero-text" aria-hidden="true"><span class="sk sk-nm"></span><span class="sk sk-l"></span><span class="sk sk-l corta"></span></div></section>`;
-  cargarHistorial(cuenta)
-    .then((g) => ({ cuenta, h: g ? preparar(g) : null }))
-    // Sin IndexedDB (algunos modos privados) se puede subir igual; solo que no se queda guardado.
-    .catch(() => ({ cuenta, h: null }))
-    .then((c) => {
-      cargado = c;
+  // Si ya se había leído lo descargado, solo cambia el diario: lo subido sin poder guardarse no se pierde.
+  const base = cargado?.cuenta === cuenta ? Promise.resolve(cargado.base) : cargarHistorial(cuenta);
+  // Sin IndexedDB (algunos modos privados) se puede subir igual; solo que no se queda guardado.
+  Promise.all([base.catch(() => null), cargarDiario(cuenta).catch(() => [] as Apunte[])])
+    .then(([g, apuntes]) => {
+      cargado = montar(cuenta, g, apuntes, v);
       if (yo === turno && enHistorial(vista)) pintar(vista, cuenta);
     });
 }
@@ -81,6 +92,7 @@ function pintarSubida(vista: HTMLElement, cuenta: string, mensaje: string) {
           <li>Cuando te llegue el correo, descarga el zip y súbelo aquí tal cual. Si después llega el otro, súbelo también: se juntan.</li>
         </ol>
         <p class="privado">${icon('candado')}<span>Se lee y se guarda solo en este navegador: tu historial no sale de aquí. Del zip solo se abren los ficheros de tus escuchas.</span></p>
+        <p class="privado">${icon('clock')}<span>Mientras tanto, la app apunta lo que escuchas cada vez que la abres: en cuanto haya algo, sale aquí.</span></p>
       </div>
       <div class="subir-zona">
         <label class="soltar" id="soltar">
@@ -111,6 +123,11 @@ function escucharSoltar(vista: HTMLElement, cuenta: string) {
     e.dataTransfer!.dropEffect = 'copy';
     const z = zona();
     z?.classList.toggle('encima', e.target instanceof Node && z.contains(e.target));
+  }, { signal });
+  // Si el diario apunta algo nuevo mientras miras la pestaña (y no estás subiendo nada), se vuelve a pintar.
+  addEventListener('diario', (e) => {
+    if (!enHistorial(vista)) { ac.abort(); return; }
+    if ((e as CustomEvent<string>).detail === cuenta && !ocupado) pintarHistorial(vista);
   }, { signal });
   addEventListener('dragleave', (e) => { if (!e.relatedTarget) zona()?.classList.remove('encima'); }, { signal });
   addEventListener('drop', (e) => {
@@ -174,11 +191,11 @@ async function procesar(vista: HTMLElement, cuenta: string, ficheros: File[]) {
     }
     poner('<span>Juntándolo todo…</span><progress></progress>');
     await new Promise((r) => setTimeout(r));
-    const antes = cargado?.cuenta === cuenta ? (cargado.h?.g ?? null) : null;
+    const antes = cargado?.cuenta === cuenta ? cargado.base : null;
     const g = juntar(antes, l);
     let seGuardo = true;
     try { await guardarHistorial(cuenta, g); } catch { seGuardo = false; }
-    cargado = { cuenta, h: preparar(g) };
+    cargado = montar(cuenta, g, cargado?.cuenta === cuenta ? cargado.apuntes : [], cargado?.cuenta === cuenta ? cargado.version : versionDiario());
     if (enHistorial(vista)) {
       pintar(vista, cuenta, listo(antes, g, l, seGuardo));
       window.scrollTo({ top: 0 });
@@ -196,12 +213,15 @@ async function procesar(vista: HTMLElement, cuenta: string, ficheros: File[]) {
 
 function pintarDatos(vista: HTMLElement, cuenta: string, h: Historial, mensaje: string) {
   if (anioElegido !== null && !h.anios.includes(anioElegido)) anioElegido = null;
-  const g = h.g;
+  const g = h.g, c = cargado!;
+  const desde = `Desde el ${fecha(g.t[0] * 1000 - g.ms[0])}`;
+  const sub = h.soloDiario ? `${desde} · Tu diario de escuchas`
+    : `${desde} · Subido el ${fecha(g.subido)}${c.delDiario ? ` · Y ${cuantos(c.delDiario, 'escucha', 'escuchas')} de tu diario` : ''}`;
   vista.innerHTML = `
     <div class="title-row">
-      <div class="title-txt"><h1>Tu historial</h1><p class="sub">Desde el ${esc(fecha(g.t[0] * 1000 - g.ms[0]))} · Subido el ${esc(fecha(g.subido))}</p>
+      <div class="title-txt"><h1>Tu historial</h1><p class="sub">${esc(sub)}</p>
         <div class="estado" id="estado" role="status">${mensaje}</div></div>
-      <button class="btn btn-line" type="button" id="upd">${icon('subir')} ACTUALIZAR DATOS</button>
+      <button class="btn btn-line" type="button" id="upd">${icon('subir')} ${h.soloDiario ? 'SUBIR TU DESCARGA' : 'ACTUALIZAR DATOS'}</button>
       <input type="file" id="fichero" accept="${ACEPTA}" multiple hidden>
     </div>
     ${h.anios.length > 1 ? `<div class="chips anios" role="group" aria-label="Año" id="anios">${[null, ...h.anios].map((y) =>
@@ -296,7 +316,9 @@ function pintarHero(el: HTMLElement, r: Resumen, h: Historial) {
   };
   el.innerHTML = `<div class="hero-text"><span class="fig" data-fit="120">${num(min)}</span>
       <p><strong>Minutos de música</strong> ${cuando}.${seguidos}${podcast}</p>${
-      h.ampliado ? '' : '<p class="hero-nota">Es tu último año, el de los datos de la cuenta. Con el historial ampliado lo verías desde el primer día.</p>'}</div>
+      h.ampliado ? '' : h.soloDiario
+        ? `<p class="hero-nota">Es tu diario: lo que la app ha apuntado desde el ${esc(fecha(h.g.t[0] * 1000 - h.g.ms[0]))}, cada vez que la abres. Sube tu descarga de datos para verlo desde el primer día.</p>`
+        : '<p class="hero-nota">Es tu último año, el de los datos de la cuenta. Con el historial ampliado lo verías desde el primer día.</p>'}</div>
     <figure class="chart"><div class="columnas"></div><figcaption>${esc(`${titulo}, del ${fecha(r.desde)} al ${fecha(r.hasta)}.`)}</figcaption>
       ${tabla(titulo, [r.unidad === 'anio' ? 'Año' : 'Mes', 'Minutos'], r.periodos.map((p) => [nombrePeriodo(r, p.clave), num(p.ms / 60000)]))}</figure>`;
   const max = r.periodos.reduce((m, p, i, a) => (p.ms > a[m].ms ? i : m), 0);
@@ -461,7 +483,7 @@ function pintarBorrar(vista: HTMLElement, cuenta: string) {
   zona.innerHTML = `<p>${icon('candado')}<span>Tu historial está guardado solo en este navegador.</span></p>
     <button type="button" class="enlace" id="borrar">Borrar mi historial de este navegador</button>
     <div class="confirmar" id="confirmar" hidden>
-      <p>¿Lo borro? Se quita de este navegador; tus ficheros siguen en tu ordenador por si quieres volver a subirlos.</p>
+      <p>¿Lo borro? Se quita de este navegador, también tu diario de escuchas; tus ficheros siguen en tu ordenador por si quieres volver a subirlos.</p>
       <div class="actions"><button class="btn btn-ink" type="button" id="si">SÍ, BORRAR</button><button class="btn btn-line" type="button" id="no">CANCELAR</button></div>
     </div>`;
   const q = (id: string) => zona.querySelector<HTMLButtonElement>(`#${id}`)!;
@@ -472,6 +494,7 @@ function pintarBorrar(vista: HTMLElement, cuenta: string) {
     q('si').disabled = true;
     try {
       await borrarHistorial(cuenta);
+      await borrarDiario(cuenta);
     } catch {
       // Si ni siquiera se pudo guardar, no hay nada que borrar; si no, se avisa.
       if (await cargarHistorial(cuenta).catch(() => null)) {
@@ -480,7 +503,7 @@ function pintarBorrar(vista: HTMLElement, cuenta: string) {
         return;
       }
     }
-    cargado = { cuenta, h: null };
+    cargado = montar(cuenta, null, [], versionDiario());
     anioElegido = null;
     if (!enHistorial(vista)) return;
     pintar(vista, cuenta, hecho('Borrado: tu historial ya no está en este navegador.'));

@@ -1740,7 +1740,7 @@ const ESCENARIOS = {
 
   async historialVacio(b) {
     for (const [w, h, movil, nom] of [[1440, 900, false, 'escritorio'], [390, 844, true, 'movil']]) {
-      const S = escenario();
+      const S = escenario({ recientes: 'vacio' });
       const { ctx, p, errs } = await abrir(b, S, { w, h, movil, dsf: 2 });
       await esperarInicio(p);
       const tab = `${movil ? '.bottom-tabs' : 'header nav'} a[data-tab="historial"]`;
@@ -1769,7 +1769,7 @@ const ESCENARIOS = {
       ok(errs.length === 0, `sin errores de consola (${nom})`, errs);
       await ctx.close();
     }
-    const S2 = escenario();
+    const S2 = escenario({ recientes: 'vacio' });
     const r2 = await abrir(b, S2, { hash: '#historial' });
     await r2.p.waitForSelector('.subir');
     ok((await txt(r2.p, 'h1')) === 'Tu historial' && cuenta(S2, '/me/top') === 0, 'abrir directamente #historial: su pestaña y sin pedir tops');
@@ -1778,7 +1778,7 @@ const ESCENARIOS = {
 
   async historialZip(b) {
     const h = hist();
-    const S = escenario();
+    const S = escenario({ recientes: 'vacio' });
     const { ctx, p, errs } = await abrir(b, S, { hash: '#historial', dsf: 2 });
     await p.waitForSelector('.subir');
     const t0 = Date.now();
@@ -1862,7 +1862,7 @@ const ESCENARIOS = {
 
   async historialCuenta(b) {
     const h = hist();
-    const S = escenario();
+    const S = escenario({ recientes: 'vacio' });
     const { ctx, p, errs } = await abrir(b, S, { hash: '#historial', w: 1280, h: 800, dsf: 2 });
     await p.waitForSelector('.subir');
     await subir(p, [h.jsonCuenta, h.jsonPodcast]);
@@ -1900,7 +1900,7 @@ const ESCENARIOS = {
 
   async historialMal(b) {
     const h = hist();
-    const S = escenario();
+    const S = escenario({ recientes: 'vacio' });
     const { ctx, p, errs } = await abrir(b, S, { hash: '#historial', dsf: 2 });
     await p.waitForSelector('.subir');
     const aviso = async (rutas) => { await subir(p, rutas); return p.$eval('#estado', (n) => [n.querySelector('.aviso b')?.textContent ?? '', n.querySelector('.aviso p')?.textContent ?? n.textContent.trim()]); };
@@ -1940,7 +1940,7 @@ const ESCENARIOS = {
 
   async historialBorrar(b) {
     const h = hist();
-    const S = escenario();
+    const S = escenario({ recientes: 'vacio' });
     const { ctx, p, errs } = await abrir(b, S, { hash: '#historial', dsf: 2 });
     await p.waitForSelector('.subir');
     await subir(p, h.jsonCuenta);
@@ -1964,9 +1964,51 @@ const ESCENARIOS = {
     await ctx.close();
   },
 
+  // El diario: al abrir la app se apuntan las 50 recientes y el Historial sale con ellas aunque no haya descarga;
+  // al subir la descarga se juntan (del diario, solo lo posterior), y borrar quita las dos cosas.
+  async diario(b) {
+    const h = hist();
+    const S = escenario({ recientes: 'sesiones' });
+    const { ctx, p, errs } = await abrir(b, S, { hash: '#historial', dsf: 2 });
+    // Lo que tiene que contar el diario: cada una, lo que dura o hasta la siguiente (como en Recientes).
+    const rec = sesiones50().map((x) => ({ fin: Date.parse(x.played_at), d: x.track.duration_ms })).sort((x, y) => x.fin - y.fin);
+    const msDiario = rec.reduce((sum, x, i) => sum + Math.max(0, Math.min(x.d, i ? x.fin - rec[i - 1].fin : Infinity)), 0);
+    await esperarHistorial(p);
+    ok((await txt(p, '.title-txt .sub')).endsWith('· Tu diario de escuchas'), 'sin descarga, el historial sale del diario y lo dice', await txt(p, '.title-txt .sub'));
+    ok((await txt(p, '#hero .fig')) === n$(msDiario / 60000), 'los minutos del diario, contando cada una hasta la siguiente', [await txt(p, '#hero .fig'), n$(msDiario / 60000)]);
+    ok((await txt(p, '#hero .hero-nota')).startsWith('Es tu diario: lo que la app ha apuntado desde el '), 'avisa de que es el diario y de que falta la descarga');
+    ok((await txt(p, '#upd')).includes('SUBIR TU DESCARGA'), 'el botón invita a subir la descarga');
+    ok(cuenta(S, '/me/player/recently-played?limit=50') === 1, 'una sola petición de recientes al abrir', cuenta(S, '/me/player/recently-played?limit=50'));
+    await captura(p, 'historial-diario-escritorio', { completa: true });
+    // Al volver a abrir la app no se apunta nada dos veces.
+    await p.reload();
+    await esperarHistorial(p);
+    ok((await txt(p, '#hero .fig')) === n$(msDiario / 60000), 'al volver a abrir, las mismas escuchas: no se repiten');
+    await subir(p, h.zipAmpliado);
+    await esperarHistorial(p);
+    const msAmp = h.amp.reduce((sum, x) => sum + x.ms, 0);
+    const sub = await txt(p, '.title-txt .sub');
+    ok(sub.includes('· Subido el ') && sub.endsWith(`· Y ${rec.length} escuchas de tu diario`), 'con la descarga, dice cuántas pone el diario', sub);
+    ok((await txt(p, '#hero .fig')) === n$((msAmp + msDiario) / 60000), 'los minutos: la descarga más el diario', [await txt(p, '#hero .fig'), n$((msAmp + msDiario) / 60000)]);
+    ok(!(await p.$('#hero .hero-nota')), 'con el ampliado ya no hay nota');
+    const g = await leerGuardado(p);
+    ok(g?.n === h.amp.length, 'lo guardado es solo la descarga: el diario va aparte', [g?.n, h.amp.length]);
+    await p.click('#borrar');
+    await p.click('#si');
+    await p.waitForSelector('.subir');
+    const queda = await p.evaluate(() => new Promise((ok) => {
+      const r = indexedDB.open('escuchas');
+      r.onsuccess = () => { const q = r.result.transaction('historial').objectStore('historial').getAllKeys(); q.onsuccess = () => { r.result.close(); ok(q.result); }; };
+    }));
+    ok(queda.length === 0, 'borrar quita la descarga y el diario', queda);
+    ok((await txt(p, '.subir')).includes('la app apunta lo que escuchas cada vez que la abres'), 'sin nada, cuenta que la app va apuntando');
+    ok(errs.length === 0, 'sin errores de consola', errs);
+    await ctx.close();
+  },
+
   async historialSoltar(b) {
     const h = hist();
-    const S = escenario();
+    const S = escenario({ recientes: 'vacio' });
     const { ctx, p, errs } = await abrir(b, S, { hash: '#historial' });
     await p.waitForSelector('.subir');
     const dt = await p.evaluateHandle(([nombre, texto]) => {
@@ -1994,7 +2036,7 @@ const ESCENARIOS = {
 
   async historialMovil(b) {
     const h = hist();
-    const S = escenario();
+    const S = escenario({ recientes: 'vacio' });
     const { ctx, p, errs } = await abrir(b, S, { hash: '#historial', w: 390, h: 844, movil: true, dsf: 2, paleta: 'noche' });
     await p.waitForSelector('.subir');
     await subir(p, h.zipAmpliado);
@@ -2018,7 +2060,7 @@ const ESCENARIOS = {
 
   async historialSinApi(b) {
     const h = hist();
-    const S = escenario({ fichas: 'cuota' });
+    const S = escenario({ fichas: 'cuota', recientes: 'vacio' });
     const { ctx, p, errs } = await abrir(b, S, { hash: '#historial', dsf: 2, paleta: 'noche' });
     await p.waitForSelector('.subir');
     await subir(p, h.zipAmpliado);

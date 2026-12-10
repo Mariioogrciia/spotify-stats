@@ -31,6 +31,7 @@ Junta los datos en vivo de la API (tops por periodo, recientes, lo que suena) co
 - El historial se pide en spotify.com → Cuenta → Privacidad → «Descargar tus datos». El ampliado (`Streaming_History_Audio_*.json`, antes `endsong_*.json`) va desde el primer día y tarda hasta 30 días; los «Datos de la cuenta» (`StreamingHistory_music_*.json` y `_podcast_`) llegan antes y traen el último año.
 - Se sube el zip tal cual o sus .json, de una descarga o de las dos: se juntan. Del ampliado se queda todo; de los datos de la cuenta, solo lo posterior al ampliado. La misma escucha subida dos veces cuenta una. Una escucha es reproducción desde 30 s; si no, saltada.
 - Se lee y se guarda solo en el navegador (IndexedDB), aparte para cada cuenta (`account_id`), y se puede borrar desde la pestaña. Del zip solo se abren los ficheros de escuchas; de cada una se guarda cuándo acabó, cuánto sonó, canción, artista e id de la canción. Nunca la IP, el país ni el dispositivo.
+- Diario de escuchas: cada vez que se abre la app (y al volver a ella, como mucho cada 5 min) se apuntan las 50 recientes en IndexedDB, aparte por cuenta. En Historial se juntan en memoria con la descarga (solo lo posterior a ella) o salen solas si aún no hay descarga. «Borrar» quita las dos cosas.
 - Se usa en ratos sueltos: por curiosidad, para comparar periodos y para enseñársela a los amigos.
 
 ## Capabilities and Constraints

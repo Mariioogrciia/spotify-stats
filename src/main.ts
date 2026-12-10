@@ -5,6 +5,7 @@ import './css/panel.css';
 import './css/app.css';
 import { ApiError, getMe } from './api';
 import { getAccessToken, handleRedirect, hasClientId, haySesion, login, logout, SinConexion } from './auth';
+import { apuntarRecientes, seguirApuntando } from './diario';
 import { ajustarTextos } from './fit';
 import { alVolverDeSpotify, urlDeArranque } from './nativo';
 import { colorDeBarra, seguirAlSistema } from './paleta';
@@ -94,6 +95,8 @@ async function arrancar(vuelta?: string) {
   vista = v;
   montarSonando(tarjeta, barra, { alCaducar: caducada });
   pintarVista(false);
+  // Después de pintar: si la pestaña es Recientes, comparten la misma petición.
+  apuntarRecientes();
 }
 
 addEventListener('hashchange', () => {
@@ -121,6 +124,7 @@ addEventListener('resize', () => {
 document.fonts.addEventListener('loadingdone', () => ajustarTextos());
 
 seguirAlSistema();
+seguirApuntando();
 colorDeBarra();
 alVolverDeSpotify((url) => void arrancar(url));
 void arrancar();
