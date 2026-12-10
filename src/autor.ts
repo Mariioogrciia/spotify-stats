@@ -10,9 +10,9 @@ type Red = 'github' | 'linkedin' | 'instagram' | 'tiktok';
 /** [red, nombre, dirección] */
 export const REDES: [Red, string, string][] = [
   ['github', 'GitHub', 'https://github.com/Mariioogrciia'],
-  ['linkedin', 'LinkedIn', ''],
-  ['instagram', 'Instagram', ''],
-  ['tiktok', 'TikTok', ''],
+  ['linkedin', 'LinkedIn', 'https://www.linkedin.com/in/mario-garc%C3%ADa-romero-453348304'],
+  ['instagram', 'Instagram', 'https://www.instagram.com/mariioogrciia/'],
+  ['tiktok', 'TikTok', 'https://www.tiktok.com/@mariioogrciia'],
 ];
 
 const ICONOS: Record<Red, string> = {
