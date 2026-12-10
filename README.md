@@ -90,6 +90,10 @@ Desde febrero de 2026, de las playlists de otros solo se ve lo de fuera, la bús
 
 Para abrirla a cualquiera hace falta el nivel Business: empresa registrada, verificación y aprobación de Spotify. Algunos campos o endpoints pueden llegar recortados; si una sección da 403, es por eso, y la app lo dice en esa sección.
 
+## Apps de Android e iOS
+
+La misma web, como app nativa con Capacitor. GitHub Actions saca el APK, el AAB para Google Play y el IPA. Cómo se compilan, la Redirect URI de la app, los secretos y qué hace falta para las tiendas: [`docs/apps.md`](docs/apps.md).
+
 ## Publicarla
 
 `npm run build` genera `dist/`, que sirve en cualquier hosting estático (Vercel, Netlify, GitHub Pages). Si va en una subcarpeta: `BASE_PATH=/spotify-stats/ npm run build`. Pon `VITE_SPOTIFY_CLIENT_ID` en las variables de entorno del hosting y añade la URL final a las Redirect URIs.

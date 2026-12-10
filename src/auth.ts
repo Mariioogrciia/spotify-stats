@@ -1,5 +1,7 @@
 // Inicio de sesión con Spotify usando Authorization Code + PKCE.
 // No hace falta servidor ni client secret: todo vive en el navegador.
+// En las apps (Android/iOS) la entrada se abre fuera y Spotify vuelve por un esquema propio: ver nativo.ts.
+import { abrirFuera, esNativa, URI_NATIVA } from './nativo';
 
 const CLIENT_ID = import.meta.env.VITE_SPOTIFY_CLIENT_ID as string | undefined;
 // Solo lo que se usa: tops, lo último que sonó, lo que suena, la cola («Después») y, para la Biblioteca,
@@ -39,7 +41,13 @@ export class EntradaFallida extends Error {
   }
 }
 
+// En la app, el navegador de la entrada es otro: el verifier tiene que sobrevivir a que el sistema cierre la app.
+const temporal = (): Storage => (esNativa ? localStorage : sessionStorage);
+// Cada vuelta de Spotify se canjea una sola vez (en la app puede llegar por dos caminos a la vez).
+const canjeadas = new Set<string>();
+
 export function redirectUri(): string {
+  if (esNativa) return URI_NATIVA;
   return new URL(import.meta.env.BASE_URL, window.location.origin).toString();
 }
 
@@ -69,10 +77,10 @@ export async function login(): Promise<void> {
   if (!CLIENT_ID) throw new Error('Falta VITE_SPOTIFY_CLIENT_ID');
   const verifier = randomString(64);
   const state = randomString(16);
-  sessionStorage.setItem(VERIFIER_KEY, verifier);
-  sessionStorage.setItem(STATE_KEY, state);
-  if (window.location.hash) sessionStorage.setItem(VOLVER_KEY, window.location.hash);
-  else sessionStorage.removeItem(VOLVER_KEY);
+  temporal().setItem(VERIFIER_KEY, verifier);
+  temporal().setItem(STATE_KEY, state);
+  if (window.location.hash) temporal().setItem(VOLVER_KEY, window.location.hash);
+  else temporal().removeItem(VOLVER_KEY);
   const params = new URLSearchParams({
     client_id: CLIENT_ID,
     response_type: 'code',
@@ -82,13 +90,15 @@ export async function login(): Promise<void> {
     scope: SCOPES,
     state,
   });
-  window.location.assign(`https://accounts.spotify.com/authorize?${params}`);
+  const url = `https://accounts.spotify.com/authorize?${params}`;
+  if (esNativa) await abrirFuera(url);
+  else window.location.assign(url);
 }
 
 export function logout(): void {
   localStorage.removeItem(TOKEN_KEY);
-  sessionStorage.removeItem(VERIFIER_KEY);
-  sessionStorage.removeItem(STATE_KEY);
+  temporal().removeItem(VERIFIER_KEY);
+  temporal().removeItem(STATE_KEY);
 }
 
 async function requestToken(body: Record<string, string>): Promise<StoredToken> {
@@ -128,20 +138,28 @@ function readToken(): StoredToken | null {
   try { return JSON.parse(raw) as StoredToken; } catch { return null; }
 }
 
-/** Si volvemos de Spotify con ?code=..., lo canjea por un token. */
-export async function handleRedirect(): Promise<void> {
-  const url = new URL(window.location.href);
+/**
+ * Si volvemos de Spotify con ?code=..., lo canjea por un token. En la web la vuelta es la propia página;
+ * en la app llega aparte (`com.mariioogrciia.escuchas://callback?code=...`) y se pasa aquí.
+ */
+export async function handleRedirect(href: string = window.location.href): Promise<void> {
+  if (canjeadas.has(href)) return;
+  const url = new URL(href);
   const code = url.searchParams.get('code');
   const error = url.searchParams.get('error');
   if (!code && !error) return;
+  canjeadas.add(href);
   const state = url.searchParams.get('state');
-  const verifier = sessionStorage.getItem(VERIFIER_KEY);
-  const expected = sessionStorage.getItem(STATE_KEY);
-  const volver = sessionStorage.getItem(VOLVER_KEY) ?? '';
-  sessionStorage.removeItem(VERIFIER_KEY);
-  sessionStorage.removeItem(STATE_KEY);
-  sessionStorage.removeItem(VOLVER_KEY);
-  window.history.replaceState({}, '', redirectUri() + (/^#[\w/-]*$/.test(volver) ? volver : ''));
+  const verifier = temporal().getItem(VERIFIER_KEY);
+  const expected = temporal().getItem(STATE_KEY);
+  const volver = temporal().getItem(VOLVER_KEY) ?? '';
+  temporal().removeItem(VERIFIER_KEY);
+  temporal().removeItem(STATE_KEY);
+  temporal().removeItem(VOLVER_KEY);
+  const pestana = /^#[\w/-]*$/.test(volver) ? volver : '';
+  // En la app la página no se ha ido a ningún sitio: solo se vuelve a la pestaña de antes.
+  if (esNativa) { if (pestana) window.history.replaceState({}, '', pestana); }
+  else window.history.replaceState({}, '', redirectUri() + pestana);
   if (error === 'access_denied') throw new EntradaFallida('Has cancelado la entrada', 'No pasa nada: cuando quieras, vuelve a probar.');
   if (error) throw new EntradaFallida('Spotify no ha dejado entrar', `Spotify respondió «${error}». Vuelve a probar en un momento.`);
   if (!verifier || state !== expected) {

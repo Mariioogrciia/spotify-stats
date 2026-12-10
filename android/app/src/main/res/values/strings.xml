@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Escuchas</string>
+    <string name="title_activity_main">Escuchas</string>
+    <string name="package_name">com.mariioogrciia.escuchas</string>
+    <string name="custom_url_scheme">com.mariioogrciia.escuchas</string>
+</resources>

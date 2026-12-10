@@ -6,6 +6,7 @@ import './css/app.css';
 import { ApiError, getMe } from './api';
 import { getAccessToken, handleRedirect, hasClientId, haySesion, login, logout, SinConexion } from './auth';
 import { ajustarTextos } from './fit';
+import { alVolverDeSpotify, urlDeArranque } from './nativo';
 import { colorDeBarra, seguirAlSistema } from './paleta';
 import { marcarPestana, pintarShell, quitarShell } from './shell';
 import { montarSonando, pararSonando } from './sonando';
@@ -74,9 +75,10 @@ function pintarVista(enfocar: boolean) {
   ajustarTextos(vista);
 }
 
-async function arrancar() {
+/** `vuelta`: en la app, la dirección con la que Spotify devolvió la entrada. */
+async function arrancar(vuelta?: string) {
   try {
-    await handleRedirect();
+    await handleRedirect(vuelta ?? (await urlDeArranque()));
     // Tras volver de Spotify, la dirección ya dice a qué pestaña se vuelve.
     ({ tab: state.tab, sub: state.sub } = leerHash());
     const habia = haySesion();
@@ -120,4 +122,5 @@ document.fonts.addEventListener('loadingdone', () => ajustarTextos());
 
 seguirAlSistema();
 colorDeBarra();
+alVolverDeSpotify((url) => void arrancar(url));
 void arrancar();
