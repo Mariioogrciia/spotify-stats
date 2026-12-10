@@ -10,8 +10,6 @@ import { conAviso, credito, enlace, EXPLICITA, esqueletoHero, foto, fotosDeArtis
 const PAUSA = 30 * 60_000;
 /** Filas a la vista en cada sesión; el resto, con «Ver más». */
 const VISIBLES = 5;
-const HISTORIAL = 'https://www.spotify.com/es/account/privacy/';
-
 interface Escucha { t: Track; ini: number; fin: number; ms: number }
 interface Sesion { ini: number; fin: number; escuchas: Escucha[]; ms: number }
 
@@ -115,7 +113,7 @@ async function pintar(vista: HTMLElement, items: PlayHistory[]) {
   }
   const orden = [...porDia].sort((a, b) => b[0] - a[0]);
 
-  const cta = `<div class="ses-cta"><b>¿Y antes?</b><p>Spotify solo da tus 50 últimas escuchas. Para verlo todo, pide tu historial ampliado: tarda hasta 30 días en llegar y pronto podrás subirlo aquí.</p><a class="btn btn-ink" href="${HISTORIAL}" ${FUERA}>PEDIR MI HISTORIAL ${icon('out')}</a></div>`;
+  const cta = '<div class="ses-cta"><b>¿Y antes?</b><p>Spotify solo da tus 50 últimas escuchas. Para verlo todo, sube tu descarga de datos de Spotify en Historial.</p><a class="btn btn-ink" href="#historial">IR A HISTORIAL</a></div>';
   dias.innerHTML = orden.map(([d, lista], i) => tarjetaDia(d, lista, i === orden.length - 1 ? cta : '')).join('');
 
   const [dia, lista] = orden[0];

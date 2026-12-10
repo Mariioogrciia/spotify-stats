@@ -27,7 +27,9 @@ Junta los datos en vivo de la API (tops por periodo, recientes, lo que suena) co
 ## Operating Context
 
 - Se inicia sesión directamente con Spotify (OAuth con PKCE), sin contraseña propia ni servidor.
-- El historial ampliado se pide en spotify.com → Cuenta → Privacidad → «Descargar tus datos» y tarda hasta 30 días. Se suben los `Streaming_History_Audio_*.json`, que se quedan guardados en IndexedDB.
+- El historial se pide en spotify.com → Cuenta → Privacidad → «Descargar tus datos». El ampliado (`Streaming_History_Audio_*.json`, antes `endsong_*.json`) va desde el primer día y tarda hasta 30 días; los «Datos de la cuenta» (`StreamingHistory_music_*.json` y `_podcast_`) llegan antes y traen el último año.
+- Se sube el zip tal cual o sus .json, de una descarga o de las dos: se juntan. Del ampliado se queda todo; de los datos de la cuenta, solo lo posterior al ampliado. La misma escucha subida dos veces cuenta una. Una escucha es reproducción desde 30 s; si no, saltada.
+- Se lee y se guarda solo en el navegador (IndexedDB), aparte para cada cuenta (`account_id`), y se puede borrar desde la pestaña. Del zip solo se abren los ficheros de escuchas; de cada una se guarda cuándo acabó, cuánto sonó, canción, artista e id de la canción. Nunca la IP, el país ni el dispositivo.
 - Se usa en ratos sueltos: por curiosidad, para comparar periodos y para enseñársela a los amigos.
 
 ## Capabilities and Constraints
@@ -37,14 +39,14 @@ Junta los datos en vivo de la API (tops por periodo, recientes, lo que suena) co
 - API de Spotify en modo desarrollo (cambios de febrero de 2026):
   - Se ha quitado `popularity` y `followers` de los artistas, `popularity` de canciones y álbumes, y `country`, `product` y `email` del usuario.
   - La búsqueda devuelve como mucho 10 resultados, ya no existe «Get Several Artists/Tracks» y en las playlists `tracks` se llama ahora `items`.
-  - Siguen disponibles: `/me/top`, recently-played, currently-playing, `/me/tracks`, `/me/following`, `/me/playlists`, `/search` y `/artists/{id}`. Los artistas siguen trayendo `images` (fotos) y `genres`.
+  - Siguen disponibles: `/me/top`, recently-played, currently-playing, `/me/tracks`, `/me/following`, `/me/playlists`, `/search`, `/artists/{id}` y `/tracks/{id}`. Los artistas siguen trayendo `images` (fotos) y `genres`.
   - La cola (`/me/player/queue`) se usa si responde. Si da error o la sesión no tiene `user-read-playback-state`, «Sonando ahora» enseña lo que sonó antes.
 - La API no da minutos ni número de reproducciones: eso solo sale del historial descargado.
 - Recientes: la API da solo las 50 últimas escuchas, sin podcasts, y a veces tarda un rato en apuntar las últimas. Cada escucha cuenta lo que sonó: su duración o, si se pasó antes, hasta la siguiente (`played_at` se toma como la hora en que acabó). Una sesión se corta tras más de 30 min sin música.
 - Niveles de acceso de Spotify (2026):
   - Ahora está en el nivel Personal: proyecto propio y sin ánimo de lucro, la cuenta dueña con Premium y hasta 5 usuarios más, dados de alta a mano en el panel (User Management).
   - Para abrirla a cualquiera hace falta el nivel Business: empresa registrada, verificación y aprobación de Spotify, que se pide desde el panel.
-  - El historial descargado no usa la API, así que esa parte funciona para cualquiera.
+  - Las cifras del historial descargado no usan la API: a Spotify solo se le piden fotos, portadas y enlaces (uno a uno, de cuatro en cuatro, recordados 30 días), y sin ellos la pestaña sale igual.
   - Desde julio de 2026 cada desarrollador puede tener hasta 25 apps y, en el nivel Personal, las cuotas se cuentan por cuenta de desarrollador. Si se agotan, la API responde 429 con `"reason": "QUOTA_EXCEEDED"`: no se reintenta y se avisa con algo como «Esta función no está disponible ahora mismo». Un 429 sin `reason` es límite de ritmo y se reintenta de 3 a 5 veces respetando `Retry-After`.
   - Desde mayo de 2026 `/me` trae `account_id`, que es estable: es el que identifica cada cuenta.
 - Normas de diseño de Spotify, obligatorias al mostrar su contenido:

@@ -8,8 +8,6 @@ export const TABS: [Tab, string, string][] = [
   ['inicio', 'Inicio', 'home'], ['artistas', 'Artistas', 'mic'], ['canciones', 'Canciones', 'note'],
   ['recientes', 'Recientes', 'clock'], ['historial', 'Historial', 'chart'],
 ];
-/** Pestañas ya montadas con el diseño nuevo. Las demás enseñan lo que traerán. */
-export const LISTAS = new Set<Tab>(['inicio', 'artistas', 'canciones', 'recientes']);
 
 export const state = {
   tab: 'inicio' as Tab,

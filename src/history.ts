@@ -1,173 +1,407 @@
-// Historial completo: los JSON que Spotify te manda al pedir "Descargar tus datos".
-// Acepta el "historial de reproducción ampliado" (Streaming_History_Audio_*.json)
-// y el básico de "datos de la cuenta" (StreamingHistory_music_*.json / podcast).
+// Tu historial descargado de Spotify (en tu cuenta, Privacidad, «Descargar tus datos»). Se lee en el navegador, del zip
+// tal cual o de sus .json, y se guarda solo en este navegador (IndexedDB), aparte para cada cuenta de Spotify.
+// Del zip solo se abren los ficheros del historial de escuchas: los demás (tus datos personales) ni se leen.
+// De cada escucha se guarda lo justo: cuándo acabó, cuánto sonó, qué canción y de quién (y el id de la canción, si
+// viene). Nunca la IP, el país, el dispositivo ni nada más del fichero.
+import { indiceZip, leerTexto, ZipIlegible } from './zip';
 
-export interface Play {
-  t: number;        // epoch ms del final de la reproducción
-  ms: number;       // milisegundos escuchados
-  track: string;
-  artist: string;
-  album: string;
-  podcast: boolean;
-  skipped: boolean;
+export { ZipIlegible };
+
+/** Como en Spotify, una escucha cuenta como reproducción a partir de 30 s; las más cortas son saltadas. */
+export const UMBRAL = 30_000;
+
+/** De dónde sale cada escucha: del historial ampliado (desde el primer día) o de los datos de la cuenta (el último año). */
+const AMPLIADO = 1, DE_CUENTA = 0;
+
+/** Una escucha mientras se junta lo subido con lo guardado. `t`: cuándo acabó, en segundos desde 1970 (UTC). */
+interface Escucha { t: number; ms: number; cancion: string; artista: string; id: string; fuente: number }
+interface Podcast { t: number; ms: number; show: string; fuente: number }
+
+/**
+ * Lo que se guarda: las escuchas en columnas de números y cada nombre una sola vez. Las canciones son iguales si
+ * tienen el mismo título y el mismo artista (aunque cambien mayúsculas o el id: Spotify reedita a veces).
+ */
+export interface Guardado {
+  v: 1;
+  /** Cuándo se subió por última vez (ms). */
+  subido: number;
+  /** Cada canción: su título, su artista (posición en `artistas`) y su id de Spotify ('' si no viene). */
+  canciones: string[]; artistaDe: Uint32Array; ids: string[];
+  artistas: string[];
+  /** Escuchas de música, de la más antigua a la más reciente: fin (s), ms, canción y de dónde sale. */
+  t: Uint32Array; ms: Uint32Array; c: Uint32Array; f: Uint8Array;
+  /** Pódcast, aparte: fin (s), ms, programa (posición en `shows`) y de dónde sale. */
+  shows: string[]; pt: Uint32Array; pms: Uint32Array; ps: Uint32Array; pf: Uint8Array;
 }
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
-function toPlay(r: any): Play | null {
-  if (typeof r !== 'object' || r === null) return null;
-  // Historial ampliado
-  if ('ts' in r && 'ms_played' in r) {
-    const track = r.master_metadata_track_name ?? r.episode_name;
-    const artist = r.master_metadata_album_artist_name ?? r.episode_show_name;
-    if (!track || !artist) return null; // audiolibros, vídeos, entradas vacías
-    return {
-      t: Date.parse(r.ts), ms: r.ms_played, track, artist,
-      album: r.master_metadata_album_album_name ?? '',
-      podcast: !r.master_metadata_track_name,
-      skipped: r.skipped === true || r.reason_end === 'fwdbtn',
-    };
-  }
-  // Historial básico (endTime en UTC "YYYY-MM-DD HH:mm")
-  if ('endTime' in r && 'msPlayed' in r) {
-    const track = r.trackName ?? r.episodeName;
-    const artist = r.artistName ?? r.podcastName;
-    if (!track || !artist) return null;
-    return {
-      t: Date.parse(String(r.endTime).replace(' ', 'T') + ':00Z'), ms: r.msPlayed,
-      track, artist, album: '', podcast: !r.trackName, skipped: false,
-    };
-  }
-  return null;
+// ---------- Leer lo subido ----------
+
+const nombreDe = (ruta: string) => ruta.split(/[\\/]/).pop() ?? '';
+/** Los ficheros del historial, por su nombre: los del ampliado (Streaming_History_Audio_…, antes endsong_…) y los de
+ *  los datos de la cuenta (StreamingHistory_music_…, StreamingHistory_podcast_…). Los vídeos y lo demás, no. */
+export const esDelHistorial = (ruta: string) => /^(Streaming_History_Audio_|endsong_|StreamingHistory)[^\\/]*\.json$/i.test(nombreDe(ruta));
+
+const ID = /^spotify:track:([0-9A-Za-z]{22})$/;
+/** Fin de una escucha de los datos de la cuenta: «2025-12-10 21:15», en UTC. */
+function finDeCuenta(s: unknown): number {
+  const m = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)(?::(\d\d))?/.exec(String(s));
+  return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] ?? 0)) / 1000 : NaN;
 }
 
-export async function parseFiles(files: File[]): Promise<{ plays: Play[]; ignored: string[] }> {
-  const plays: Play[] = [];
-  const ignored: string[] = [];
-  for (const f of files) {
-    if (!f.name.toLowerCase().endsWith('.json')) { ignored.push(f.name); continue; }
+/** Pasa a `musica` y `pods` las escuchas de un fichero. Devuelve cuántas ha entendido, o -1 si no es una lista. */
+function leerEscuchas(datos: unknown, musica: Escucha[], pods: Podcast[]): number {
+  if (!Array.isArray(datos)) return -1;
+  let n = 0;
+  for (const r of datos) {
+    if (!r || typeof r !== 'object') continue;
+    const x = r as Record<string, unknown>;
+    let t: number, ms: number, cancion: unknown, artista: unknown, show: unknown, id = '', fuente: number;
+    if ('ts' in x) {
+      t = Date.parse(String(x.ts)) / 1000;
+      ms = Number(x.ms_played);
+      cancion = x.master_metadata_track_name;
+      artista = x.master_metadata_album_artist_name;
+      show = x.episode_show_name;
+      id = ID.exec(String(x.spotify_track_uri ?? ''))?.[1] ?? '';
+      fuente = AMPLIADO;
+    } else if ('endTime' in x) {
+      t = finDeCuenta(x.endTime);
+      ms = Number(x.msPlayed);
+      cancion = x.trackName;
+      artista = x.artistName;
+      show = x.podcastName;
+      fuente = DE_CUENTA;
+    } else continue;
+    if (!(t >= 0 && t < 2 ** 32) || !(ms >= 0)) continue;
+    t = Math.round(t);
+    ms = Math.min(Math.round(ms), 2 ** 32 - 1);
+    // Sin título ni artista (audiolibros, entradas vacías) no es música; con programa, es un pódcast.
+    if (typeof cancion === 'string' && cancion && typeof artista === 'string' && artista) musica.push({ t, ms, cancion, artista, id, fuente });
+    else if (typeof show === 'string' && show) pods.push({ t, ms, show, fuente });
+    else continue;
+    n++;
+  }
+  return n;
+}
+
+export interface Lectura {
+  musica: Escucha[]; pods: Podcast[];
+  /** Ficheros del historial leídos, los que no se han podido leer y lo subido que no era del historial. */
+  leidos: string[]; fallidos: string[]; ignorados: string[];
+  /** Si algún zip no se ha podido abrir, por qué. */
+  zip?: ZipIlegible;
+}
+
+/** Lee lo subido: zips de la descarga de datos o los .json del historial. `avance(hechos, total)` cuenta ficheros. */
+export async function leerSubida(ficheros: File[], avance: (hechos: number, total: number) => void): Promise<Lectura> {
+  const l: Lectura = { musica: [], pods: [], leidos: [], fallidos: [], ignorados: [] };
+  const tareas: { nombre: string; texto: () => Promise<string> }[] = [];
+  for (const f of ficheros) {
+    if (/\.zip$/i.test(f.name)) {
+      try {
+        const dentro = (await indiceZip(f)).filter((e) => esDelHistorial(e.nombre));
+        if (!dentro.length) l.ignorados.push(f.name);
+        for (const e of dentro) tareas.push({ nombre: nombreDe(e.nombre), texto: () => leerTexto(f, e) });
+      } catch (e) {
+        if (!(e instanceof ZipIlegible)) throw e;
+        l.zip = e;
+        l.fallidos.push(f.name);
+      }
+    } else if (esDelHistorial(f.name)) tareas.push({ nombre: f.name, texto: () => f.text() });
+    else l.ignorados.push(f.name);
+  }
+  for (const [i, x] of tareas.entries()) {
+    avance(i, tareas.length);
+    // Entre fichero y fichero se deja pintar el avance.
+    await new Promise((r) => setTimeout(r));
     try {
-      const data = JSON.parse(await f.text());
-      if (!Array.isArray(data)) { ignored.push(f.name); continue; }
-      let n = 0;
-      for (const r of data) { const p = toPlay(r); if (p && !Number.isNaN(p.t)) { plays.push(p); n++; } }
-      if (n === 0) ignored.push(f.name);
-    } catch { ignored.push(f.name); }
-  }
-  // Quita duplicados (por si subes el mismo fichero dos veces)
-  const seen = new Set<string>();
-  const unique = plays.filter((p) => {
-    const k = `${p.t}|${p.track}|${p.ms}`;
-    if (seen.has(k)) return false;
-    seen.add(k); return true;
-  });
-  unique.sort((a, b) => a.t - b.t);
-  return { plays: unique, ignored };
-}
-
-// ---------- Guardado en IndexedDB para no tener que subirlo cada vez ----------
-const DB = 'spotify-stats';
-function openDb(): Promise<IDBDatabase> {
-  return new Promise((res, rej) => {
-    const req = indexedDB.open(DB, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore('kv');
-    req.onsuccess = () => res(req.result);
-    req.onerror = () => rej(req.error);
-  });
-}
-async function kv<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest): Promise<T> {
-  const db = await openDb();
-  return new Promise((res, rej) => {
-    const req = fn(db.transaction('kv', mode).objectStore('kv'));
-    req.onsuccess = () => res(req.result as T);
-    req.onerror = () => rej(req.error);
-  });
-}
-export const savePlays = (plays: Play[]) => kv<void>('readwrite', (s) => s.put(plays, 'plays'));
-export const loadPlays = () => kv<Play[] | undefined>('readonly', (s) => s.get('plays'));
-export const clearPlays = () => kv<void>('readwrite', (s) => s.delete('plays'));
-
-// ---------- Estadísticas ----------
-export interface Ranked { name: string; sub?: string; ms: number; plays: number }
-export interface Stats {
-  from: number; to: number;
-  totalMs: number; musicMs: number; podcastMs: number;
-  plays: number; uniqueTracks: number; uniqueArtists: number;
-  skipRate: number; activeDays: number; longestStreak: number;
-  topArtists: Ranked[]; topTracks: Ranked[]; topAlbums: Ranked[]; topPodcasts: Ranked[];
-  byHour: number[]; byWeekday: number[]; byMonth: { label: string; ms: number }[];
-  bestDay: { date: string; ms: number } | null;
-}
-
-const COUNTS_AS_PLAY = 30_000; // Spotify cuenta una escucha a partir de 30 s
-
-function rank(map: Map<string, Ranked>, by: 'ms' | 'plays', n = 50): Ranked[] {
-  return [...map.values()].sort((a, b) => b[by] - a[by] || b.ms - a.ms).slice(0, n);
-}
-function bump(map: Map<string, Ranked>, key: string, name: string, ms: number, play: boolean, sub?: string) {
-  let r = map.get(key);
-  if (!r) { r = { name, sub, ms: 0, plays: 0 }; map.set(key, r); }
-  r.ms += ms; if (play) r.plays++;
-}
-const dayKey = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-
-export function years(plays: Play[]): number[] {
-  return [...new Set(plays.map((p) => new Date(p.t).getFullYear()))].sort((a, b) => b - a);
-}
-
-export function computeStats(all: Play[], year: number | 'all'): Stats {
-  const plays = year === 'all' ? all : all.filter((p) => new Date(p.t).getFullYear() === year);
-  const artists = new Map<string, Ranked>(), tracks = new Map<string, Ranked>();
-  const albums = new Map<string, Ranked>(), podcasts = new Map<string, Ranked>();
-  const byHour = new Array(24).fill(0), byWeekday = new Array(7).fill(0);
-  const months = new Map<string, number>(), days = new Map<string, number>();
-  let totalMs = 0, musicMs = 0, podcastMs = 0, counted = 0, skips = 0;
-
-  for (const p of plays) {
-    const d = new Date(p.t);
-    const isPlay = p.ms >= COUNTS_AS_PLAY;
-    totalMs += p.ms;
-    byHour[d.getHours()] += p.ms;
-    byWeekday[(d.getDay() + 6) % 7] += p.ms; // lunes = 0
-    const mk = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-    months.set(mk, (months.get(mk) ?? 0) + p.ms);
-    const dk = dayKey(d);
-    days.set(dk, (days.get(dk) ?? 0) + p.ms);
-    if (p.podcast) {
-      podcastMs += p.ms;
-      bump(podcasts, p.artist, p.artist, p.ms, isPlay);
-      continue;
+      const n = leerEscuchas(JSON.parse(await x.texto()), l.musica, l.pods);
+      (n < 0 ? l.fallidos : l.leidos).push(x.nombre);
+    } catch (e) {
+      if (e instanceof ZipIlegible) l.zip = e;
+      l.fallidos.push(x.nombre);
     }
-    musicMs += p.ms;
-    if (isPlay) counted++;
-    if (p.skipped || p.ms < COUNTS_AS_PLAY) skips++;
-    bump(artists, p.artist, p.artist, p.ms, isPlay);
-    bump(tracks, `${p.track}|${p.artist}`, p.track, p.ms, isPlay, p.artist);
-    if (p.album) bump(albums, `${p.album}|${p.artist}`, p.album, p.ms, isPlay, p.artist);
   }
+  avance(tareas.length, tareas.length);
+  return l;
+}
 
-  // Racha más larga de días seguidos escuchando
-  const sortedDays = [...days.keys()].sort();
-  let longest = 0, run = 0, prev = 0;
-  for (const k of sortedDays) {
-    const t = Date.parse(k + 'T12:00:00');
-    run = prev && Math.round((t - prev) / 86_400_000) === 1 ? run + 1 : 1;
-    longest = Math.max(longest, run); prev = t;
-  }
-  let bestDay: Stats['bestDay'] = null;
-  for (const [date, ms] of days) if (!bestDay || ms > bestDay.ms) bestDay = { date, ms };
+// ---------- Juntar con lo guardado ----------
 
-  const musicPlays = plays.filter((p) => !p.podcast);
+function desplegar(g: Guardado): { musica: Escucha[]; pods: Podcast[] } {
   return {
-    from: plays[0]?.t ?? 0, to: plays[plays.length - 1]?.t ?? 0,
-    totalMs, musicMs, podcastMs, plays: counted,
-    uniqueTracks: tracks.size, uniqueArtists: artists.size,
-    skipRate: musicPlays.length ? skips / musicPlays.length : 0,
-    activeDays: days.size, longestStreak: longest,
-    topArtists: rank(artists, 'ms'), topTracks: rank(tracks, 'plays'),
-    topAlbums: rank(albums, 'ms'), topPodcasts: rank(podcasts, 'ms', 20),
-    byHour, byWeekday,
-    byMonth: [...months.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([label, ms]) => ({ label, ms })),
-    bestDay,
+    musica: Array.from(g.t, (t, i) => {
+      const c = g.c[i];
+      return { t, ms: g.ms[i], cancion: g.canciones[c], artista: g.artistas[g.artistaDe[c]], id: g.ids[c], fuente: g.f[i] };
+    }),
+    pods: Array.from(g.pt, (t, i) => ({ t, ms: g.pms[i], show: g.shows[g.ps[i]], fuente: g.pf[i] })),
+  };
+}
+
+function sinRepetir<T>(xs: T[], clave: (x: T) => string): T[] {
+  const vistas = new Set<string>();
+  return xs.filter((x) => {
+    const k = clave(x);
+    if (vistas.has(k)) return false;
+    vistas.add(k);
+    return true;
+  });
+}
+
+/**
+ * Junta lo subido con lo que ya había. Del ampliado se queda todo; de los datos de la cuenta, solo lo posterior a la
+ * última escucha del ampliado (lo anterior ya está, con más detalle). La misma escucha subida dos veces cuenta una.
+ */
+export function juntar(antes: Guardado | null, l: Pick<Lectura, 'musica' | 'pods'>, subido = Date.now()): Guardado {
+  const ya = antes ? desplegar(antes) : { musica: [], pods: [] };
+  const musica = [...ya.musica, ...l.musica], pods = [...ya.pods, ...l.pods];
+  let fin = -1;
+  for (const e of [...musica, ...pods]) if (e.fuente === AMPLIADO && e.t > fin) fin = e.t;
+  const vale = (e: { t: number; fuente: number }) => e.fuente === AMPLIADO || e.t > fin;
+  const m = sinRepetir(musica.filter(vale), (e) => `${e.fuente}|${e.t}|${e.ms}|${e.cancion.toLowerCase()}|${e.artista.toLowerCase()}`);
+  const p = sinRepetir(pods.filter(vale), (e) => `${e.fuente}|${e.t}|${e.ms}|${e.show.toLowerCase()}`);
+  m.sort((a, b) => a.t - b.t);
+  p.sort((a, b) => a.t - b.t);
+  return compactar(m, p, subido);
+}
+
+function compactar(m: Escucha[], p: Podcast[], subido: number): Guardado {
+  const artistas: string[] = [], canciones: string[] = [], artistaDe: number[] = [], ids: string[] = [];
+  const deArtista = new Map<string, number>(), deCancion = new Map<string, number>();
+  const t = new Uint32Array(m.length), ms = new Uint32Array(m.length), c = new Uint32Array(m.length), f = new Uint8Array(m.length);
+  m.forEach((e, i) => {
+    const ka = e.artista.toLowerCase();
+    let a = deArtista.get(ka);
+    if (a === undefined) { a = artistas.push(e.artista) - 1; deArtista.set(ka, a); }
+    const kc = `${a}|${e.cancion.toLowerCase()}`;
+    let k = deCancion.get(kc);
+    if (k === undefined) { k = canciones.push(e.cancion) - 1; artistaDe.push(a); ids.push(e.id); deCancion.set(kc, k); }
+    else if (!ids[k] && e.id) ids[k] = e.id;
+    t[i] = e.t; ms[i] = e.ms; c[i] = k; f[i] = e.fuente;
+  });
+  const shows: string[] = [], deShow = new Map<string, number>();
+  const pt = new Uint32Array(p.length), pms = new Uint32Array(p.length), ps = new Uint32Array(p.length), pf = new Uint8Array(p.length);
+  p.forEach((e, i) => {
+    const k = e.show.toLowerCase();
+    let s = deShow.get(k);
+    if (s === undefined) { s = shows.push(e.show) - 1; deShow.set(k, s); }
+    pt[i] = e.t; pms[i] = e.ms; ps[i] = s; pf[i] = e.fuente;
+  });
+  return { v: 1, subido, canciones, artistaDe: Uint32Array.from(artistaDe), ids, artistas, t, ms, c, f, shows, pt, pms, ps, pf };
+}
+
+// ---------- Guardado en este navegador (IndexedDB), uno por cuenta ----------
+
+const DB = 'escuchas', ALMACEN = 'historial';
+
+function abrir(): Promise<IDBDatabase> {
+  return new Promise((ok, mal) => {
+    const req = indexedDB.open(DB, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(ALMACEN);
+    req.onsuccess = () => ok(req.result);
+    req.onerror = () => mal(req.error);
+    req.onblocked = () => mal(new Error('IndexedDB bloqueada'));
+  });
+}
+
+async function operar<T>(modo: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest): Promise<T> {
+  const db = await abrir();
+  try {
+    return await new Promise<T>((ok, mal) => {
+      const tx = db.transaction(ALMACEN, modo), req = fn(tx.objectStore(ALMACEN));
+      tx.oncomplete = () => ok(req.result as T);
+      tx.onerror = () => mal(tx.error ?? req.error);
+      tx.onabort = () => mal(tx.error ?? new Error('Guardado cancelado'));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export async function cargarHistorial(cuenta: string): Promise<Guardado | null> {
+  const g = await operar<Guardado | undefined>('readonly', (s) => s.get(cuenta));
+  return g?.v === 1 ? g : null;
+}
+export const guardarHistorial = (cuenta: string, g: Guardado) => operar<IDBValidKey>('readwrite', (s) => s.put(g, cuenta));
+export const borrarHistorial = (cuenta: string) => operar<undefined>('readwrite', (s) => s.delete(cuenta));
+
+// ---------- Cifras ----------
+
+/** Lo guardado más la fecha local de cada escucha (año, mes, día, hora y día de la semana), para sacar cifras. */
+export interface Historial {
+  g: Guardado;
+  anio: Uint16Array; mes: Uint8Array; hora: Uint8Array; semana: Uint8Array;
+  /** Días desde 1970 de la fecha local: dos días seguidos se diferencian en 1. */
+  dia: Int32Array;
+  /** Año local de cada escucha de pódcast. */
+  panio: Uint16Array;
+  /** Años con música, del más reciente al más antiguo. */
+  anios: number[];
+  /** Si hay algo del historial ampliado. Sin él, es solo el último año (los datos de la cuenta). */
+  ampliado: boolean;
+}
+
+export function preparar(g: Guardado): Historial {
+  const n = g.t.length;
+  const h: Historial = {
+    g, anio: new Uint16Array(n), mes: new Uint8Array(n), hora: new Uint8Array(n), semana: new Uint8Array(n),
+    dia: new Int32Array(n), panio: new Uint16Array(g.pt.length), anios: [], ampliado: g.f.includes(AMPLIADO),
+  };
+  // Los husos horarios van de cuarto en cuarto de hora: dentro de un mismo cuarto, la fecha local no cambia.
+  let cuarto = -1, y = 0, mo = 0, ho = 0, se = 0, d = 0;
+  const fecha = (t: number) => {
+    const q = Math.floor(t / 900);
+    if (q === cuarto) return;
+    cuarto = q;
+    const x = new Date(t * 1000);
+    y = x.getFullYear(); mo = x.getMonth(); ho = x.getHours(); se = (x.getDay() + 6) % 7;
+    d = Date.UTC(y, mo, x.getDate()) / 864e5;
+  };
+  for (let i = 0; i < n; i++) {
+    fecha(g.t[i]);
+    h.anio[i] = y; h.mes[i] = mo; h.hora[i] = ho; h.semana[i] = se; h.dia[i] = d;
+  }
+  cuarto = -1;
+  for (let i = 0; i < g.pt.length; i++) { fecha(g.pt[i]); h.panio[i] = y; }
+  h.anios = [...new Set(h.anio)].sort((a, b) => b - a);
+  return h;
+}
+
+/** Un año (`clave` = el año) o un mes (`clave` = año × 12 + mes, con enero = 0). */
+export interface Periodo { clave: number; ms: number }
+
+export interface Resumen {
+  anio: number | null;
+  /** Cuándo empezó la primera escucha y cuándo acabó la última (ms). */
+  desde: number; hasta: number;
+  ms: number; podcastMs: number;
+  /** Minutos por año si hay al menos tres años en lo que se mira; si no, por mes. Sin huecos entre medias. */
+  unidad: 'anio' | 'mes'; periodos: Periodo[];
+  /** Todas las escuchas, las de 30 s o más y las más cortas. */
+  entradas: number; reproducciones: number; saltadas: number;
+  /** Canciones y artistas con al menos una reproducción. */
+  canciones: number; artistas: number;
+  /** Hasta 100, por minutos. `c`: su canción con id más escuchada, para buscar su foto (-1 si no hay). */
+  topArtistas: { a: number; ms: number; c: number }[];
+  /** Hasta 100, por reproducciones. */
+  topCanciones: { c: number; veces: number; ms: number }[];
+  /** ms por [día de la semana, lunes = 0][hora]. */
+  calor: number[][];
+  /** La racha más larga de días seguidos con alguna reproducción (días desde 1970). */
+  racha: { dias: number; desde: number; hasta: number } | null;
+  /** El año (o mes) con más minutos y los del anterior, si lo hay. */
+  mejor: { clave: number; ms: number; antes: number | null } | null;
+  /** El artista que más años (o meses) ha estado en tu top 5: en cuántos (`en`) de cuántos (`de`) y desde cuándo. */
+  fiel: { a: number; c: number; en: number; de: number; primero: number } | null;
+  /** La que más veces has quitado antes de 30 s, y si aun así está entre las 100 que más pones. */
+  saltada: { c: number; veces: number; enTop: boolean } | null;
+  /** La primera reproducción: qué canción y cuándo empezó (ms). */
+  primera: { c: number; t: number } | null;
+}
+
+const indices = (n: number) => Array.from({ length: n }, (_, i) => i);
+
+/** Las cifras de todo el historial (`anio` null) o de un año. */
+export function resumir(h: Historial, anio: number | null): Resumen {
+  const { g } = h;
+  // Las escuchas van en orden, así que las de un año están juntas.
+  let i0 = 0, i1 = g.t.length;
+  if (anio !== null) {
+    i0 = h.anio.indexOf(anio);
+    if (i0 < 0) i0 = i1;
+    else for (i1 = i0; i1 < g.t.length && h.anio[i1] === anio; i1++);
+  }
+  const nA = g.artistas.length, nC = g.canciones.length;
+  const msA = new Float64Array(nA), msC = new Float64Array(nC), veces = new Uint32Array(nC), saltos = new Uint32Array(nC);
+  const conReproduccion = new Uint8Array(nA);
+  const calor = Array.from({ length: 7 }, () => new Array<number>(24).fill(0));
+  const porMes = new Map<number, number>(), artistasPorMes = new Map<number, Map<number, number>>();
+  const dias: number[] = [];
+  let ms = 0, reproducciones = 0, saltadas = 0, primera: Resumen['primera'] = null;
+
+  for (let i = i0; i < i1; i++) {
+    const m = g.ms[i], c = g.c[i], a = g.artistaDe[c], mes = h.anio[i] * 12 + h.mes[i];
+    ms += m; msA[a] += m; msC[c] += m;
+    calor[h.semana[i]][h.hora[i]] += m;
+    porMes.set(mes, (porMes.get(mes) ?? 0) + m);
+    let am = artistasPorMes.get(mes);
+    if (!am) artistasPorMes.set(mes, (am = new Map()));
+    am.set(a, (am.get(a) ?? 0) + m);
+    if (m >= UMBRAL) {
+      reproducciones++; veces[c]++; conReproduccion[a] = 1;
+      primera ??= { c, t: g.t[i] * 1000 - m };
+      if (dias[dias.length - 1] !== h.dia[i]) dias.push(h.dia[i]);
+    } else { saltadas++; saltos[c]++; }
+  }
+
+  // Por año si hay al menos tres; si no, por mes (con uno o dos años, las columnas por año dicen poco).
+  const porAnio = new Map<number, number>();
+  for (const [k, v] of porMes) porAnio.set(Math.floor(k / 12), (porAnio.get(Math.floor(k / 12)) ?? 0) + v);
+  const unidad: Resumen['unidad'] = anio === null && porAnio.size >= 3 ? 'anio' : 'mes';
+  const deUnidad = unidad === 'anio' ? porAnio : porMes;
+  const claves = [...deUnidad.keys()];
+  const lo = Math.min(...claves), hi = Math.max(...claves);
+  const periodos = claves.length ? indices(hi - lo + 1).map((k) => ({ clave: lo + k, ms: deUnidad.get(lo + k) ?? 0 })) : [];
+
+  let mejor: Resumen['mejor'] = null;
+  if (periodos.filter((p) => p.ms > 0).length >= 2) {
+    const b = periodos.reduce((x, y) => (y.ms > x.ms ? y : x));
+    mejor = { clave: b.clave, ms: b.ms, antes: deUnidad.get(b.clave - 1) ?? null };
+  }
+
+  // Su canción con id más escuchada: con ella se encuentra al artista en Spotify sin buscarlo por el nombre.
+  const suCancion = new Int32Array(nA).fill(-1);
+  for (let c = 0; c < nC; c++) {
+    if (!msC[c] || !g.ids[c]) continue;
+    const a = g.artistaDe[c];
+    if (suCancion[a] < 0 || msC[c] > msC[suCancion[a]]) suCancion[a] = c;
+  }
+  const topArtistas = indices(nA).filter((a) => msA[a] > 0).sort((x, y) => msA[y] - msA[x]).slice(0, 100)
+    .map((a) => ({ a, ms: msA[a], c: suCancion[a] }));
+  const topCanciones = indices(nC).filter((c) => veces[c] > 0).sort((x, y) => veces[y] - veces[x] || msC[y] - msC[x]).slice(0, 100)
+    .map((c) => ({ c, veces: veces[c], ms: msC[c] }));
+
+  // El más fiel: el que más años (o meses) ha estado en tu top 5 de ese año (o mes). Hacen falta al menos tres.
+  let fiel: Resumen['fiel'] = null;
+  const artistasPor = unidad === 'anio' ? new Map<number, Map<number, number>>() : artistasPorMes;
+  if (unidad === 'anio') {
+    for (const [k, am] of artistasPorMes) {
+      const y = Math.floor(k / 12);
+      let ay = artistasPor.get(y);
+      if (!ay) artistasPor.set(y, (ay = new Map()));
+      for (const [a, v] of am) ay.set(a, (ay.get(a) ?? 0) + v);
+    }
+  }
+  if (artistasPor.size >= 3) {
+    const en = new Map<number, number>(), primero = new Map<number, number>();
+    for (const [k, am] of [...artistasPor].sort((x, y) => x[0] - y[0])) {
+      for (const [a] of [...am].sort((x, y) => y[1] - x[1]).slice(0, 5)) {
+        en.set(a, (en.get(a) ?? 0) + 1);
+        if (!primero.has(a)) primero.set(a, k);
+      }
+    }
+    const [a, n] = [...en].sort((x, y) => y[1] - x[1] || msA[y[0]] - msA[x[0]])[0];
+    if (n >= 2) fiel = { a, c: suCancion[a], en: n, de: artistasPor.size, primero: primero.get(a)! };
+  }
+
+  let saltada: Resumen['saltada'] = null;
+  for (let c = 0; c < nC; c++) if (saltos[c] >= 2 && (!saltada || saltos[c] > saltada.veces)) saltada = { c, veces: saltos[c], enTop: false };
+  if (saltada) saltada.enTop = topCanciones.some((x) => x.c === saltada!.c);
+
+  let racha: Resumen['racha'] = null;
+  for (let k = 0, ini = 0; k < dias.length; k++) {
+    if (k && dias[k] !== dias[k - 1] + 1) ini = k;
+    if (!racha || k - ini + 1 > racha.dias) racha = { dias: k - ini + 1, desde: dias[ini], hasta: dias[k] };
+  }
+
+  let podcastMs = 0;
+  for (let i = 0; i < g.pt.length; i++) if (anio === null || h.panio[i] === anio) podcastMs += g.pms[i];
+
+  return {
+    anio, ms, podcastMs, unidad, periodos, calor, topArtistas, topCanciones, fiel, saltada, mejor, primera,
+    desde: i1 > i0 ? g.t[i0] * 1000 - g.ms[i0] : 0, hasta: i1 > i0 ? g.t[i1 - 1] * 1000 : 0,
+    entradas: i1 - i0, reproducciones, saltadas,
+    canciones: veces.reduce((s, v) => s + (v > 0 ? 1 : 0), 0), artistas: conReproduccion.reduce((s, v) => s + v, 0),
+    racha: racha && racha.dias >= 2 ? racha : null,
   };
 }

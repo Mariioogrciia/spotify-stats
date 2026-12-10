@@ -1,4 +1,5 @@
-// Gráficos del panel en SVG y HTML a mano: columnas y barras de un solo tono, su tabla gemela y un único tooltip.
+// Gráficos del panel en SVG y HTML a mano: columnas, barras y un mapa de calor de un solo tono, su tabla gemela y un
+// único tooltip.
 // Marcas finas con la punta redondeada de 4 px y la base recta; los textos van en los colores de texto.
 import { esc } from './ui';
 
@@ -130,3 +131,52 @@ export function barras(filas: Barra[], unidad: (n: number) => string): string {
     }<span class="tr"><span class="bar" style="width:calc((100% - 40px) * ${(r.valor / max).toFixed(4)})"></span><span class="val" aria-hidden="true">${num(r.valor)}</span><span class="sr">${esc(unidad(r.valor))}</span></span></li>`;
   }).join('')}</ol>`;
 }
+
+// ---- Mapa de calor día × hora: un solo tono, de --heat-0 (nada) a --heat-5 (lo que más). ----
+// En pantallas estrechas se gira: las horas van hacia abajo y los días a lo ancho.
+export const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+const INICIALES = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+
+/** «38 min»; lo que no llega a un minuto no se redondea a cero. */
+export const minutos = (min: number) => (min > 0 && min < 1 ? 'menos de 1 min' : `${num(min)} min`);
+
+/** `min[día][hora]`: minutos, con el lunes como día 0. Se vuelve a pintar si cambia el ancho. */
+export function mapaDeCalor(el: HTMLElement, min: number[][], titulo: string) {
+  instalarTip();
+  const max = Math.max(...min.flat());
+  const nivel = (v: number) => (v <= 0 || max <= 0 ? 0 : Math.max(1, Math.ceil((v / max) * 5)));
+  let ancho = 0;
+  const pintar = () => {
+    if (!el.isConnected) { ro.disconnect(); return; }
+    const W = Math.round(el.clientWidth);
+    if (!W || W === ancho) return;
+    ancho = W;
+    const girado = W < 560, filas = girado ? 24 : 7, cols = girado ? 7 : 24, izq = girado ? 34 : 22, arriba = 22;
+    const cw = Math.floor((W - izq) / cols), ch = girado ? 17 : 30, H = arriba + filas * ch;
+    let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(titulo)}">`;
+    for (const h of [0, 6, 12, 18]) {
+      s += girado
+        ? `<text class="yl" x="0" y="${arriba + h * ch + ch / 2 + 4}" fill="var(--text-2)">${h} h</text>`
+        : `<text class="xl" x="${izq + h * cw + 1}" y="13" fill="var(--text-2)">${h} h</text>`;
+    }
+    INICIALES.forEach((d, i) => {
+      s += girado
+        ? `<text class="xl" x="${izq + i * cw + cw / 2}" y="13" text-anchor="middle" fill="var(--text-2)">${d}</text>`
+        : `<text class="yl" x="0" y="${arriba + i * ch + ch / 2 + 4}" fill="var(--text-2)">${d}</text>`;
+    });
+    for (let d = 0; d < 7; d++) {
+      for (let h = 0; h < 24; h++) {
+        const v = min[d][h], x = izq + (girado ? d : h) * cw, y = arriba + (girado ? h : d) * ch;
+        s += `<g class="cell" data-tip="${esc(`${minutos(v)}|${DIAS[d]}, de ${h}:00 a ${h + 1}:00`)}"><rect x="${x}" y="${y}" width="${cw}" height="${ch}" fill="transparent"/><rect class="c" x="${x + 1}" y="${y + 1}" width="${Math.max(0, cw - 2)}" height="${ch - 2}" rx="3" fill="var(--heat-${nivel(v)})"/></g>`;
+      }
+    }
+    el.innerHTML = `${s}</svg>`;
+  };
+  const ro = new ResizeObserver(pintar);
+  ro.observe(el);
+  pintar();
+}
+
+/** La leyenda de la rampa: de menos a más. Es solo visual: los minutos de cada casilla están en la tabla. */
+export const leyendaCalor = () =>
+  `<div class="scale" aria-hidden="true"><span>Menos</span>${[0, 1, 2, 3, 4, 5].map((k) => `<i style="background:var(--heat-${k})"></i>`).join('')}<span>Más</span></div>`;

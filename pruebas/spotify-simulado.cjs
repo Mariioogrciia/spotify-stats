@@ -126,11 +126,24 @@ const LARGOS = [
 ];
 const CANCION_LARGA = { ...cancion(D.tracks[0]), id: 'larga', name: 'Una canción con un título larguísimo que no cabe en una línea (versión extendida en directo)', album: { name: 'x', images: [] }, artists: [{ id: null, name: 'Orquesta Sinfónica y Coro de la Comunidad de Madrid' }] };
 
+// El historial descargado de prueba (ver historial-simulado.cjs), con sus ficheros en una carpeta temporal. Spotify
+// conoce sus canciones de las maquetas (con portada) y las «Canción de prueba» de artistas de las maquetas (sin
+// portada); las de «Artista de prueba» no las conoce: dan 404 y no salen al buscarlas.
+const HIST = require('./historial-simulado.cjs');
+let historial = null;
+const hist = () => (historial ??= HIST.preparar(CANC, AR));
+let pistas = null;
+const PISTAS = () => (pistas ??= new Map([...CANC.map((t) => [t.id, t]), ...hist().canciones.filter((c) => c.conocida).map((c) => [c.id, {
+  type: 'track', id: c.id, name: c.nombre, duration_ms: c.ms, explicit: false, uri: `spotify:track:${c.id}`,
+  artists: [{ id: AR[c.artista].id, name: c.artista, type: 'artist' }], album: { name: c.album, images: [] },
+  external_urls: { spotify: `https://open.spotify.com/track/${c.id}` },
+}])]));
+
 function escenario(o = {}) {
   return {
     me: 200, nombre: 'Mario', top: 'ok', ahora: 'sonando', item: null, progreso: 81000, cola: 'ok', recientes: 'ok', largo: false,
     refresh: 'ok', validos: new Set(['tok-1']), n: 2, api: [], cuentas: [], imagenes: 0, fuera: [], authorize: null, ritmo: 0,
-    retraso: null, sinRed: null, cancelar: false, invalidarTrasMe: false, ...o,
+    retraso: null, sinRed: null, cancelar: false, invalidarTrasMe: false, fichas: 'ok', ...o,
   };
 }
 
@@ -251,10 +264,28 @@ async function api(route, req, u, S) {
     const items = S.recientes === 'vacio' ? [] : S.recientes === 'sesiones' ? sesiones50().slice(0, lim) : recientes(lim);
     return r(200, { href: 'https://api.spotify.com/v1/me/player/recently-played', items, limit: lim, next: null, cursors: null });
   }
+  // Fotos, portadas y enlaces para el historial: con la cuota agotada, nada.
+  if (S.fichas === 'cuota' && (p.startsWith('/artists/') || p.startsWith('/tracks/') || p === '/search')) {
+    return r(429, { error: { status: 429, message: 'Quota exceeded', reason: 'QUOTA_EXCEEDED' } });
+  }
   if (p.startsWith('/artists/')) {
     const id = decodeURIComponent(p.split('/')[2] || '');
     const a = [...ARTISTAS, ...LARGOS, ...RELLENO_ART].find((x) => x.id === id);
     return a ? r(200, a) : r(404, { error: { status: 404, message: 'Non existing id' } });
+  }
+  if (p.startsWith('/tracks/')) {
+    const t = PISTAS().get(decodeURIComponent(p.split('/')[2] || ''));
+    return t ? r(200, t) : r(404, { error: { status: 404, message: 'Non existing id' } });
+  }
+  if (p === '/search') {
+    // Como Spotify en modo desarrollo: como mucho 10 resultados. Encuentra lo que se llama como lo buscado.
+    const texto = (q.get('q') || '').toLowerCase(), tipo = q.get('type'), lim = Math.min(10, Number(q.get('limit') || 5));
+    if (tipo === 'artist') return r(200, { artists: pagina(ARTISTAS.filter((a) => texto.includes(a.name.toLowerCase())).slice(0, lim)) });
+    if (tipo === 'track') {
+      const items = [...PISTAS().values()].filter((t) => texto.includes(t.name.toLowerCase()) && t.artists.some((a) => texto.includes(a.name.toLowerCase())));
+      return r(200, { tracks: pagina(items.slice(0, lim)) });
+    }
+    return r(400, { error: { status: 400, message: 'Bad search type' } });
   }
   return r(404, { error: { status: 404, message: 'Service not found' } });
 }
@@ -388,6 +419,122 @@ async function captura(p, nombre, { completa = false } = {}) {
 
 const CARD = '[data-np="card"]';
 const cuenta = (S, pre) => S.api.filter((e) => (e.p + e.q).startsWith(pre)).length;
+
+// ---------- Historial: subir, esperar y comprobar contra las cifras calculadas aparte ----------
+const DIAS_ES = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+const MESES_ES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const n$ = HIST.num, fechaM = HIST.fechaMadrid;
+const fechaDia = (dia, conAnio = true) => new Date(dia * 864e5).toLocaleDateString('es-ES', { timeZone: 'UTC', day: 'numeric', month: 'long', ...(conAnio ? { year: 'numeric' } : {}) });
+const horaM = (ms) => new Date(ms).toLocaleTimeString('es-ES', { timeZone: 'Europe/Madrid', hour: 'numeric', minute: '2-digit' });
+const veces = (n) => `${n$(n)} ${n === 1 ? 'vez' : 'veces'}`;
+
+/** Espera a que acabe de leer lo subido: hay mensaje y ya no lleva barra de avance. */
+const esperarEstado = (p) => p.waitForFunction(() => {
+  const e = document.querySelector('#estado');
+  return !!e && e.textContent.trim() !== '' && !e.querySelector('progress');
+}, null, { timeout: 60000 });
+
+/** Sube ficheros con el botón de la pestaña (la zona de subir o «ACTUALIZAR DATOS») y espera a que acabe de leerlos. */
+async function subir(p, rutas) {
+  await p.evaluate(() => { const e = document.querySelector('#estado'); if (e) e.innerHTML = ''; });
+  const [elegir] = await Promise.all([p.waitForEvent('filechooser'), p.click((await p.$('#upd')) ? '#upd' : '#soltar')]);
+  await elegir.setFiles(rutas);
+  await esperarEstado(p);
+  // El ratón, fuera: si no, se queda encima del gráfico y enseña su etiqueta en las capturas.
+  await p.mouse.move(0, 0);
+}
+
+/** Espera al historial pintado: cifras, fotos (o su hueco sin foto) y nada cargando. */
+async function esperarHistorial(p) {
+  await p.waitForSelector('#hero .fig', { timeout: 30000 });
+  await p.waitForFunction(() => !document.querySelector('#vista .sk'), null, { timeout: 20000 });
+  await p.evaluate(() => document.fonts.ready);
+  await cargarImagenes(p);
+  await p.waitForTimeout(150);
+}
+
+/** Lo guardado en IndexedDB para la cuenta de prueba (sin crear la base si no existe). */
+const leerGuardado = (p) => p.evaluate(async () => {
+  if (!(await indexedDB.databases()).some((d) => d.name === 'escuchas')) return null;
+  return new Promise((ok, mal) => {
+    const r = indexedDB.open('escuchas');
+    r.onerror = () => mal(r.error);
+    r.onsuccess = () => {
+      const db = r.result, g = db.transaction('historial').objectStore('historial').get('usuario-prueba');
+      g.onerror = () => mal(g.error);
+      g.onsuccess = () => {
+        const x = g.result;
+        db.close();
+        ok(x ? { claves: Object.keys(x), n: x.t.length, pods: x.pt.length, texto: JSON.stringify([x.canciones, x.artistas, x.shows, x.ids]) } : null);
+      };
+    };
+  });
+});
+
+/** Las curiosidades que tienen que salir, en su orden: racha, mejor año o mes, el más fiel, la más saltada y la primera. */
+function curiosidades(e, anio) {
+  const xs = [];
+  if (e.racha.n >= 2) {
+    const mismo = new Date(e.racha.desde * 864e5).getUTCFullYear() === new Date(e.racha.hasta * 864e5).getUTCFullYear();
+    xs.push([`${n$(e.racha.n)} días seguidos`, `Tu racha más larga. Del ${fechaDia(e.racha.desde, !mismo)} al ${fechaDia(e.racha.hasta)}, sin fallar ni uno.`]);
+  }
+  if (e.periodos.filter((x) => x.ms > 0).length >= 2) {
+    const { clave, ms } = e.mejor, min = ms / 60000, antes = e.periodos.find((x) => x.clave === clave - 1)?.ms;
+    const mes = MESES_ES[clave % 12];
+    xs.push([
+      e.porAnios ? `${clave}, tu mejor año` : `${mes[0].toUpperCase()}${mes.slice(1)}${anio === null ? ` de ${Math.floor(clave / 12)}` : ''}, tu mejor mes`,
+      antes ? `${n$(min)} minutos, ${n$(min - antes / 60000)} más que ${e.porAnios ? 'el año anterior' : 'el mes anterior'}.` : `${n$(min)} minutos: ningún otro ${e.porAnios ? 'año' : 'mes'} llega.`,
+    ]);
+  }
+  if (e.fiel.de >= 3 && e.fiel.en >= 2) {
+    const parte = e.fiel.en / e.fiel.de;
+    xs.push([
+      `${e.fiel.nombre}, ${parte === 1 ? 'siempre' : parte >= 0.6 ? 'casi siempre' : 'el que más vuelve'}`,
+      parte === 1 ? (e.porAnios ? `En tu top 5 todos los años desde ${e.periodos[0].clave}.` : `En tu top 5 todos los meses${anio === null ? '' : ` de ${anio}`}.`)
+        : `En tu top 5 en ${e.fiel.en} de ${e.porAnios ? `tus ${e.fiel.de} años` : `${e.fiel.de} meses`}.`,
+    ]);
+  }
+  if (e.vecesSaltada >= 2) xs.push([e.masSaltada, `La que más saltas: ${n$(e.vecesSaltada)} veces.${e.saltadaEnTop ? ' Y aun así está en tu top.' : ''}`]);
+  if (e.primera) {
+    const { nombre, inicio } = e.primera;
+    xs.push([nombre, anio === null ? `Tu primera canción del historial: ${fechaM(inicio)}, a las ${horaM(inicio)}.` : `Tu primera canción de ${anio}: ${fechaM(inicio, false)}, a las ${horaM(inicio)}.`]);
+  }
+  return xs;
+}
+
+/** Comprueba todo lo que enseña la pestaña (de todo o de un año) contra lo calculado aparte con historial-simulado.cjs. */
+async function comprobarHistorial(p, e, anio, nom) {
+  const fig = await txt(p, '#hero .fig');
+  ok(fig === n$(e.min), `${nom}: los minutos`, [fig, n$(e.min)]);
+  const ini = HIST.madrid(e.desde), dias = e.min / 1440;
+  const seguidos = dias >= 2 ? ` Si los pusieras seguidos, serían ${n$(dias)} días.` : e.min >= 90 ? ` Si los pusieras seguidos, serían ${n$(e.min / 60)} horas.` : '';
+  const pod = e.podMin >= 1 ? ` Aparte, ${n$(e.podMin)} ${Math.round(e.podMin) === 1 ? 'minuto' : 'minutos'} de pódcast.` : '';
+  const frase = `Minutos de música ${anio === null ? `desde ${MESES_ES[ini.m]} de ${ini.y}` : `en ${anio}`}.${seguidos}${pod}`;
+  const hero = await txt(p, '#hero .hero-text p');
+  ok(hero === frase, `${nom}: la frase de los minutos`, [hero, frase]);
+  ok((await p.$$('#hero svg g.col')).length === e.periodos.length, `${nom}: una columna por ${e.porAnios ? 'año' : 'mes'}`, [(await p.$$('#hero svg g.col')).length, e.periodos.length]);
+  const filas = await p.$$eval('#hero details.tabla tbody tr', (n) => n.map((tr) => [tr.querySelector('th').textContent, tr.querySelector('td').textContent]));
+  const filasE = e.periodos.map((x) => [e.porAnios ? String(x.clave) : `${MESES_ES[x.clave % 12]} de ${Math.floor(x.clave / 12)}`, n$(x.ms / 60000)]);
+  ok(JSON.stringify(filas) === JSON.stringify(filasE), `${nom}: la tabla de minutos por ${e.porAnios ? 'año' : 'mes'}`, [filas.slice(0, 3), filasE.slice(0, 3)]);
+  const stats = await p.$$eval('#stats .stat .v', (n) => n.map((x) => x.textContent));
+  const statsE = [n$(e.reproducciones), n$(e.canciones), n$(e.artistas), `${e.saltadas} %`];
+  ok(JSON.stringify(stats) === JSON.stringify(statsE), `${nom}: reproducciones, canciones, artistas y saltadas`, [stats, statsE]);
+  const arts = await p.$$eval('#t1 li, #t2 li', (n) => n.map((li) => `${li.querySelector('.nm')?.textContent} · ${li.querySelector('.by')?.textContent}`));
+  const artsE = e.topArt.slice(0, 9).map((x) => `${x.nombre} · ${n$(x.ms / 60000)} min`);
+  ok(JSON.stringify(arts) === JSON.stringify(artsE), `${nom}: el cartel, por minutos`, [arts, artsE]);
+  const [pd, ph] = e.pico, dia = DIAS_ES[pd];
+  const pico = await txt(p, '#pico'), picoE = `${anio === null ? `Desde ${ini.y}` : `En ${anio}`}. Tu momento fuerte: los ${dia.endsWith('s') ? dia : `${dia}s`}, de ${ph}:00 a ${ph + 1}:00.`;
+  ok(pico === picoE, `${nom}: tu momento fuerte`, [pico, picoE]);
+  ok((await p.$$('#calor g.cell')).length === 168, `${nom}: el mapa de calor, 7 días × 24 horas`);
+  const calor = await p.$$eval('#calor-tabla tbody tr', (n) => n.map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent).join(' ')));
+  ok(JSON.stringify(calor) === JSON.stringify(e.calor.map((f) => f.map((v) => n$(v / 60000)).join(' '))), `${nom}: la tabla del mapa de calor`, calor.slice(0, 1));
+  const him = await p.$$eval('#himnos li', (n) => n.map((li) => `${li.querySelector('b a')?.textContent} · ${li.querySelector('.meta span')?.textContent} · ${li.querySelector('.d')?.textContent}`));
+  const himE = e.topCan.slice(0, 5).map((x) => `${x.nombre} · ${x.artista} · ${veces(x.veces)}`);
+  ok(JSON.stringify(him) === JSON.stringify(himE), `${nom}: tus himnos, por veces`, [him, himE]);
+  const facts = await p.$$eval('#facts li', (n) => n.map((li) => [li.querySelector('div > b').textContent, li.querySelector('div > span').textContent]));
+  const factsE = curiosidades(e, anio);
+  ok(JSON.stringify(facts) === JSON.stringify(factsE), `${nom}: las curiosidades`, [facts, factsE]);
+}
 
 // ---------- Escenarios ----------
 const ESCENARIOS = {
@@ -1087,8 +1234,8 @@ const ESCENARIOS = {
     const sonado = de758.reduce((a, i) => a + ms[i], 0), entero = de758.reduce((a, i) => a + todas[i].track.duration_ms, 0);
     const sub758 = await p.$eval('#dias .day:first-child .ses:last-child .ses-h span', (n) => n.textContent);
     ok(de758.length === 10 && entero - sonado > 120000 && sub758 === `10 canciones · ${durTexto(sonado)}`, 'la canción que se pasó a los 40 s cuenta solo lo que sonó', [sub758, durTexto(sonado), durTexto(entero)]);
-    ok((await p.$$('#dias .day:last-child .ses-cta')).length === 1 && (await p.getAttribute('.ses-cta a', 'href')).startsWith('https://www.spotify.com/'),
-      'el último día acaba con «¿Y antes?» y lleva a pedir el historial');
+    ok((await p.$$('#dias .day:last-child .ses-cta')).length === 1 && (await p.getAttribute('.ses-cta a', 'href')) === '#historial',
+      'el último día acaba con «¿Y antes?» y lleva a la pestaña Historial');
     const h = await txt(p, '#hero p');
     ok(h.startsWith('De música hoy, en 28 canciones. Lo que más has puesto:'), 'el resumen de hoy', h);
     ok((await p.$$('#hero svg g.col')).length === 24, '24 columnas, una por hora');
@@ -1203,35 +1350,309 @@ const ESCENARIOS = {
     }
   },
 
-  async pronto(b) {
-    const S = escenario();
-    const { ctx, p, errs } = await abrir(b, S, { dsf: 2 });
-    await esperarInicio(p);
-    await p.click('header nav a[data-tab="historial"]');
-    await p.waitForSelector('.pronto');
-    ok((await txt(p, 'h1')) === 'Tu historial' && (await p.title()) === 'Historial · Escuchas', 'Historial: título y pestaña del navegador');
-    ok((await p.getAttribute('header nav a[data-tab="historial"]', 'aria-current')) === 'page', 'pestaña marcada');
-    ok(await p.evaluate(() => document.activeElement?.id === 'vista'), 'el foco va al contenido');
-    ok((await p.getAttribute(CARD, 'data-modo')) === 'ahora', '«Sonando ahora» sigue en las otras pestañas');
-    await captura(p, 'pronto-escritorio');
-    for (const [tab, h1] of [['artistas', 'Tus artistas'], ['canciones', 'Tus canciones'], ['recientes', 'Recientes']]) {
-      await p.evaluate((t) => { location.hash = t; }, tab);
-      await p.waitForFunction((t) => document.querySelector('h1')?.textContent === t, h1);
-      ok(!(await p.$('.pronto')), `${tab}: ya no dice «Llega en la próxima versión»`);
+  async historialVacio(b) {
+    for (const [w, h, movil, nom] of [[1440, 900, false, 'escritorio'], [390, 844, true, 'movil']]) {
+      const S = escenario();
+      const { ctx, p, errs } = await abrir(b, S, { w, h, movil, dsf: 2 });
+      await esperarInicio(p);
+      const tab = `${movil ? '.bottom-tabs' : 'header nav'} a[data-tab="historial"]`;
+      await p.click(tab);
+      await p.waitForSelector('.subir');
+      ok((await txt(p, 'h1')) === 'Tu historial' && (await p.title()) === 'Historial · Escuchas', `título y pestaña del navegador (${nom})`);
+      ok((await p.getAttribute(tab, 'aria-current')) === 'page', `pestaña marcada (${nom})`);
+      ok(await p.evaluate(() => document.activeElement?.id === 'vista'), `el foco va al contenido (${nom})`);
+      const priv = await p.$eval('.pasos a', (a) => [a.href, a.target]);
+      ok((await p.$$('.pasos li')).length === 3 && priv[0] === 'https://www.spotify.com/es/account/privacy/' && priv[1] === '_blank', `los tres pasos y el enlace a la privacidad de tu cuenta (${nom})`, priv);
+      const input = await p.$eval('#fichero', (i) => ({ accept: i.accept, multiple: i.multiple, en: i.closest('label')?.id }));
+      ok(input.multiple && input.accept.includes('.zip') && input.accept.includes('.json') && input.en === 'soltar', `se elige el zip o los .json, varios a la vez (${nom})`, input);
+      const d = await desborde(p);
+      ok(d.scroll <= 0 && !d.fuera.length, `sin desborde (${nom})`, d);
+      if (!movil) {
+        ok((await p.getAttribute(CARD, 'data-modo')) === 'ahora', '«Sonando ahora» sigue en el Historial');
+        for (let k = 0; k < 40 && !(await p.evaluate(() => document.activeElement?.id === 'fichero')); k++) await p.keyboard.press('Tab');
+        ok(await p.evaluate(() => document.activeElement?.id === 'fichero') && await p.$eval('#soltar', (n) => getComputedStyle(n).outlineStyle === 'solid'),
+          'con el teclado se llega a la zona de subir y se le ve el foco');
+        await p.evaluate(() => document.activeElement.blur());
+      }
+      await captura(p, `historial-vacio-${nom}`, { completa: true });
+      await p.click(`${movil ? '.bottom-tabs' : 'header nav'} a[data-tab="inicio"]`);
+      await esperarInicio(p);
+      ok(cuenta(S, '/me/top/artists?time_range=short_term') === 1, `al volver a Inicio no se repiten peticiones (${nom})`);
+      ok(errs.length === 0, `sin errores de consola (${nom})`, errs);
+      await ctx.close();
     }
-    await p.evaluate(() => { location.hash = 'historial'; });
-    await p.waitForSelector('.pronto');
-    await p.click('.pronto a.btn');
-    await p.waitForSelector('#hero .nm');
-    ok(p.url().endsWith('#inicio') && (await p.title()) === 'Escuchas', 'IR A INICIO vuelve');
-    ok(cuenta(S, '/me/top/artists?time_range=short_term') === 1, 'al volver a Inicio no se repiten peticiones');
-    ok(errs.length === 0, 'sin errores de consola', errs);
-    await ctx.close();
     const S2 = escenario();
     const r2 = await abrir(b, S2, { hash: '#historial' });
-    await r2.p.waitForSelector('.pronto');
+    await r2.p.waitForSelector('.subir');
     ok((await txt(r2.p, 'h1')) === 'Tu historial' && cuenta(S2, '/me/top') === 0, 'abrir directamente #historial: su pestaña y sin pedir tops');
     await r2.ctx.close();
+  },
+
+  async historialZip(b) {
+    const h = hist();
+    const S = escenario();
+    const { ctx, p, errs } = await abrir(b, S, { hash: '#historial', dsf: 2 });
+    await p.waitForSelector('.subir');
+    const t0 = Date.now();
+    await subir(p, h.zipAmpliado);
+    await esperarHistorial(p);
+    const tarda = Date.now() - t0, e = HIST.esperado(HIST.plano(h.amp), h.ampPods);
+    const listo = await txt(p, '#estado');
+    ok(listo === `Listo: ${n$(h.amp.length)} escuchas, del ${fechaM(e.desde)} al ${fechaM(e.hasta)}.`, 'dice cuántas escuchas ha leído del zip y de cuándo a cuándo', listo);
+    ok(tarda < 20000, 'lee el zip, junta y pinta en unos segundos', tarda);
+    ok((await txt(p, '.title-txt .sub')).startsWith(`Desde el ${fechaM(e.desde)} · Subido el `), 'debajo del título, desde cuándo y cuándo se subió');
+    ok(!(await p.$('#hero .hero-nota')), 'con el ampliado no avisa de que es solo el último año');
+    const anios = await p.$$eval('#anios button', (n) => n.map((x) => `${x.textContent}${x.getAttribute('aria-pressed') === 'true' ? '*' : ''}`));
+    ok(anios.join(',') === 'Todo*,2026,2025,2024,2023,2022,2021,2020,2019', 'un botón por año, con «Todo» marcado', anios);
+    await comprobarHistorial(p, e, null, 'todo');
+    const fotos = await p.$$eval('#t1 li, #t2 li', (n) => n.map((li) => [!!li.querySelector('img') && li.querySelector('img').complete && li.querySelector('img').naturalWidth > 0, li.querySelector('a').href]));
+    ok(fotos.length === 9 && fotos.every(([f, u]) => f && u.startsWith('https://open.spotify.com/artist/')), 'el cartel, con la foto de cada artista y su enlace a Spotify', fotos);
+    const conPortada = new Set(CANC.map((t) => t.name));
+    const him = await p.$$eval('#himnos li', (n) => n.map((li) => ({ nm: li.querySelector('b a').textContent, img: !!li.querySelector('img'), sin: !!li.querySelector('.sin-foto'), url: li.querySelector('b a').href })));
+    ok(him.every((x) => (conPortada.has(x.nm) ? x.img : x.sin) && x.url.startsWith('https://open.spotify.com/track/')), 'los himnos, con su portada (o el hueco si no tiene) y su enlace', him);
+    const media = await p.$$eval('#facts li', (n) => n.map((li) => (li.querySelector('.badge') ? 'icono' : li.querySelector('img') ? 'foto' : li.querySelector('.sin-foto') ? 'sin' : '?')));
+    ok(media.join(',') === 'icono,icono,foto,foto,foto', 'las curiosidades: iconos, y la foto o la portada de quien sale', media);
+    ok(cuenta(S, '/search') === 0 && cuenta(S, '/me/top') === 0, 'con el id de cada canción no hace falta buscar nada (ni pedir los tops)', [cuenta(S, '/search'), cuenta(S, '/me/top')]);
+    const g = await leerGuardado(p);
+    ok(g && g.n === h.amp.length && g.pods === h.ampPods.length, 'guardado en este navegador: toda la música y los pódcast', g && [g.n, g.pods]);
+    ok(g && g.claves.join(',') === 'v,subido,canciones,artistaDe,ids,artistas,t,ms,c,f,shows,pt,pms,ps,pf', 'se guarda lo justo: cuándo, cuánto, qué canción y de quién', g?.claves);
+    ok(g && !/192\.0\.2|example\.com|Vídeo de prueba|Audiolibro/.test(g.texto), 'ni la IP, ni vídeos, ni audiolibros');
+    let d = await desborde(p);
+    ok(d.scroll <= 0 && !d.fuera.length, 'sin desborde', d);
+    await captura(p, 'historial-escritorio', { completa: true });
+
+    // Un año: todo pasa a ser de ese año, por meses.
+    await p.click('#anios button[data-anio="2024"]');
+    await p.waitForFunction(() => document.querySelector('#hero .hero-text p')?.textContent.includes('en 2024'));
+    await esperarHistorial(p);
+    ok((await p.getAttribute('#anios button[data-anio="2024"]', 'aria-pressed')) === 'true' && (await p.getAttribute('#anios button[data-anio="todo"]', 'aria-pressed')) === 'false', '2024: su botón queda marcado');
+    await comprobarHistorial(p, HIST.esperado(HIST.plano(h.amp), h.ampPods, 2024), 2024, '2024');
+    ok((await txt(p, '#cartel-h')) === 'Tu cartel de 2024', '2024: el cartel es el de ese año');
+    await captura(p, 'historial-2024-escritorio', { completa: true });
+    await p.click('header nav a[data-tab="inicio"]');
+    await esperarInicio(p);
+    await p.click('header nav a[data-tab="historial"]');
+    await p.waitForFunction(() => document.querySelector('h1')?.textContent === 'Tu historial');
+    await esperarHistorial(p);
+    ok((await p.getAttribute('#anios button[data-anio="2024"]', 'aria-pressed')) === 'true' && (await txt(p, '#hero .hero-text p')).includes('en 2024'), 'al ir a otra pestaña y volver, sigue en 2024');
+    await p.click('#anios button[data-anio="todo"]');
+    await esperarHistorial(p);
+    ok((await txt(p, '#hero .fig')) === n$(e.min) && (await txt(p, '#cartel-h')) === 'Tu cartel histórico', '«Todo» vuelve a todo el historial');
+
+    // Los 100.
+    const nArt = Math.min(100, e.topArt.length), nCan = Math.min(100, e.topCan.length);
+    ok((await txt(p, '#ver-art')) === `Ver los ${nArt}` && (await txt(p, '#ver-can')) === `Ver las ${nCan}`, '«Ver los …» y «Ver las …» con cuántos hay', [await txt(p, '#ver-art'), await txt(p, '#ver-can')]);
+    await p.click('#ver-art');
+    const filasArt = await p.$$eval('#art-100 li', (n) => n.map((li) => [li.querySelector('.n').textContent, li.querySelector('a').textContent, li.querySelector('a').href, li.querySelector('.d').textContent]));
+    ok(filasArt.length === nArt - 9 && filasArt[0][0] === '10' && filasArt[0][1] === e.topArt[9].nombre && filasArt[0][3] === `${n$(e.topArt[9].ms / 60000)} min`
+      && filasArt.every((x) => x[2].startsWith('https://open.spotify.com/search/')), 'los artistas, del 10 en adelante, enlazados a Spotify', filasArt.slice(0, 2));
+    ok((await p.getAttribute('#ver-art', 'aria-expanded')) === 'true' && (await txt(p, '#ver-art')) === 'Ver menos', 'y el botón pasa a «Ver menos»');
+    await p.click('#ver-art');
+    await p.click('#ver-can');
+    await p.waitForTimeout(700);
+    const filasCan = await p.$$eval('#can-100-l li', (n) => n.map((li) => [li.querySelector('.n').textContent, li.querySelector('a').textContent, li.querySelector('.por')?.textContent, li.querySelector('.d').textContent, li.querySelector('a').href]));
+    ok(!(await p.$eval('#can-100', (n) => n.hidden)) && (await txt(p, '#can-100-h')) === `Tus ${nCan} himnos` && filasCan.length === nCan
+      && filasCan[0][1] === e.topCan[0].nombre && filasCan[0][2] === e.topCan[0].artista && filasCan[0][3] === veces(e.topCan[0].veces) && filasCan.every((x) => x[4].startsWith('https://open.spotify.com/track/')),
+    'tus 100 himnos, con su artista, sus veces y su enlace', filasCan.slice(0, 2));
+    ok(await p.$eval('#can-100', (n) => n.getBoundingClientRect().top < innerHeight), 'al abrirlos, la lista se acerca a la vista');
+    d = await desborde(p);
+    ok(d.scroll <= 0 && !d.fuera.length, 'sin desborde con las listas abiertas', d);
+    await captura(p, 'historial-himnos-100-escritorio');
+    await p.click('#ver-can');
+
+    // Vuelve a abrirla: el historial sigue ahí y las fotos salen de lo recordado.
+    await p.waitForFunction(() => Object.keys(JSON.parse(localStorage.getItem('escuchas-fichas') || '{}')).length >= 14);
+    const pedidas = cuenta(S, '/tracks/') + cuenta(S, '/artists/') + cuenta(S, '/search');
+    await p.reload();
+    await esperarHistorial(p);
+    ok((await txt(p, '#hero .fig')) === n$(e.min) && (await txt(p, '#estado')) === '', 'al volver a abrir la app, el historial sigue ahí sin subirlo otra vez');
+    ok(cuenta(S, '/tracks/') + cuenta(S, '/artists/') + cuenta(S, '/search') === pedidas, 'y las fotos salen de lo recordado: ni una petición más', [pedidas, cuenta(S, '/tracks/') + cuenta(S, '/artists/') + cuenta(S, '/search')]);
+    ok(await p.$$eval('#t1 img, #t2 img', (n) => n.length === 9 && n.every((i) => i.complete && i.naturalWidth > 0)), 'con las 9 fotos');
+    ok(errs.length === 0, 'sin errores de consola', errs);
+    await ctx.close();
+  },
+
+  async historialCuenta(b) {
+    const h = hist();
+    const S = escenario();
+    const { ctx, p, errs } = await abrir(b, S, { hash: '#historial', w: 1280, h: 800, dsf: 2 });
+    await p.waitForSelector('.subir');
+    await subir(p, [h.jsonCuenta, h.jsonPodcast]);
+    await esperarHistorial(p);
+    const c = HIST.deCuenta(h), e = HIST.esperado(c.musica, c.pods);
+    const listo = await txt(p, '#estado');
+    ok(listo === `Listo: ${n$(c.musica.length)} escuchas, del ${fechaM(e.desde)} al ${fechaM(e.hasta)}.`, 'los datos de la cuenta, sus dos .json a la vez', listo);
+    ok((await txt(p, '#hero .hero-nota')) === 'Es tu último año, el de los datos de la cuenta. Con el historial ampliado lo verías desde el primer día.', 'avisa de que es solo el último año');
+    ok((await p.$$eval('#anios button', (n) => n.map((x) => x.textContent))).join(',') === 'Todo,2026,2025', 'los años: Todo, 2026 y 2025');
+    await comprobarHistorial(p, e, null, 'cuenta');
+    ok(await p.$$eval('#t1 img, #t2 img', (n) => n.length === 9 && n.every((i) => i.complete && i.naturalWidth > 0)) && cuenta(S, '/search?q=') > 0 && cuenta(S, '/tracks/') === 0,
+      'sin ids de canción, las fotos se buscan por el nombre', [cuenta(S, '/search?q='), cuenta(S, '/tracks/')]);
+    await captura(p, 'historial-cuenta-escritorio', { completa: true });
+
+    // Llega el ampliado: se junta con lo que había.
+    await subir(p, h.zipAmpliado);
+    await esperarHistorial(p);
+    const j = HIST.juntas(h), ej = HIST.esperado(j.musica, j.pods);
+    const juntos = await txt(p, '#estado');
+    ok(juntos === `Listo: ${n$(j.musica.length - c.musica.length)} escuchas nuevas. Tu historial va del ${fechaM(ej.desde)} al ${fechaM(ej.hasta)}.`, '«ACTUALIZAR DATOS» con el ampliado: se junta con lo que había', juntos);
+    ok(!(await p.$('#hero .hero-nota')), 'y ya no avisa de que es solo el último año');
+    await comprobarHistorial(p, ej, null, 'juntos');
+
+    // El zip de la cuenta otra vez, con un fichero que no es del historial: nada cuenta dos veces.
+    await subir(p, [h.zipCuenta, h.malos.texto]);
+    await esperarHistorial(p);
+    const igual = await txt(p, '#estado');
+    ok(igual === `No había nada nuevo: tu historial ya iba del ${fechaM(ej.desde)} al ${fechaM(ej.hasta)}. Lo que no era del historial ni se ha abierto: notas.txt.`, 'subir otra vez lo mismo: «No había nada nuevo»', igual);
+    ok((await txt(p, '#hero .fig')) === n$(ej.min), 'y las cifras no cambian');
+    const g = await leerGuardado(p);
+    ok(g && g.n === j.musica.length && g.pods === j.pods.length && !/example\.com|Persona de prueba|usuario-prueba/.test(g.texto), 'lo guardado, sin repetidos y sin nada de Userdata.json ni Identity.json', g && [g.n, j.musica.length]);
+    ok(errs.length === 0, 'sin errores de consola', errs);
+    await ctx.close();
+  },
+
+  async historialMal(b) {
+    const h = hist();
+    const S = escenario();
+    const { ctx, p, errs } = await abrir(b, S, { hash: '#historial', dsf: 2 });
+    await p.waitForSelector('.subir');
+    const aviso = async (rutas) => { await subir(p, rutas); return p.$eval('#estado', (n) => [n.querySelector('.aviso b')?.textContent ?? '', n.querySelector('.aviso p')?.textContent ?? n.textContent.trim()]); };
+    let a = await aviso(h.malos.texto);
+    ok(a[0] === 'Ahí no está tu historial' && a[1].startsWith('Sube el zip tal como te lo manda Spotify (my_spotify_data.zip)'), 'un .txt: «Ahí no está tu historial» y qué hay que subir', a);
+    a = await aviso(h.malos.sinHistorial);
+    ok(a[0] === 'Ahí no está tu historial', 'un zip sin el historial, lo mismo', a);
+    a = await aviso(h.malos.userdata);
+    ok(a[0] === 'Ahí no está tu historial', 'Userdata.json suelto, lo mismo (y ni se abre)', a);
+    ok(await p.$eval('#soltar', (n) => getComputedStyle(n).outlineStyle === 'none'), 'con el ratón, la zona de subir no se queda con el marco del foco');
+    a = await aviso(h.malos.roto);
+    ok(a[0] === 'No se puede abrir este zip' && a[1] === 'Parece incompleto o dañado. Descomprímelo en tu ordenador y sube los .json que trae dentro.', 'un zip a medio bajar: lo dice y cómo arreglarlo', a);
+    await captura(p, 'historial-zip-roto-escritorio');
+    a = await aviso(h.malos.raro);
+    ok(a[0] === 'No se han podido leer' && a[1] === 'StreamingHistory_music_0.json: no tienen el formato del historial de Spotify.', 'un .json con el nombre pero que no es una lista de escuchas', a);
+    a = await aviso(h.jsonPodcast);
+    ok(a[0] === 'Ahí solo hay pódcast', 'solo pódcast: lo dice', a);
+    ok(!!(await p.$('.subir')) && (await leerGuardado(p)) === null, 'nada de eso se guarda');
+    ok(await p.$eval('#fichero', (i) => !i.disabled) && (await p.getAttribute('#soltar', 'aria-disabled')) === 'false', 'y se puede volver a probar');
+    // Poquísimo: tres escuchas del formato antiguo del ampliado (endsong_).
+    await subir(p, h.malos.antiguo);
+    await esperarHistorial(p);
+    const tres = HIST.plano(h.amp.slice(0, 3)), e = HIST.esperado(tres, []);
+    ok((await txt(p, '#estado')) === `Listo: 3 escuchas, del ${fechaM(e.desde)} al ${fechaM(e.hasta)}.`, 'el formato antiguo del ampliado (endsong_…) también vale', await txt(p, '#estado'));
+    await comprobarHistorial(p, e, null, 'tres escuchas');
+    const alto = await p.$$eval('#himnos > li, #facts > li', (n) => n.map((li) => Math.round(li.getBoundingClientRect().height)));
+    const hueco = await p.$$eval('#himnos, #facts', (n) => n.map((ol) => Math.round(ol.getBoundingClientRect().bottom - ol.lastElementChild.getBoundingClientRect().bottom)));
+    ok(hueco.every((x) => x <= 1), 'himnos y curiosidades, con pocas filas, no dejan hueco al final', [alto, hueco]);
+    ok(!(await p.$('#anios')) && await p.$eval('#t2', (n) => n.hidden) && await p.$eval('#ver-art', (n) => n.hidden) && await p.$eval('#ver-can', (n) => n.hidden),
+      'con tan poco: ni años, ni segunda fila del cartel, ni «Ver los …»');
+    const d = await desborde(p);
+    ok(d.scroll <= 0 && !d.fuera.length, 'sin desborde', d);
+    await captura(p, 'historial-poco-escritorio', { completa: true });
+    ok(errs.length === 0, 'sin errores de consola', errs);
+    await ctx.close();
+  },
+
+  async historialBorrar(b) {
+    const h = hist();
+    const S = escenario();
+    const { ctx, p, errs } = await abrir(b, S, { hash: '#historial', dsf: 2 });
+    await p.waitForSelector('.subir');
+    await subir(p, h.jsonCuenta);
+    await esperarHistorial(p);
+    await p.click('#borrar');
+    ok(await p.$eval('#confirmar', (n) => !n.hidden) && await p.$eval('#borrar', (n) => n.hidden) && await p.evaluate(() => document.activeElement?.id === 'no'),
+      'borrar pide confirmación, con el foco en CANCELAR');
+    await p.click('#no');
+    ok(await p.$eval('#confirmar', (n) => n.hidden) && await p.evaluate(() => document.activeElement?.id === 'borrar') && (await leerGuardado(p))?.n === h.cue.length,
+      'CANCELAR no borra nada y devuelve el foco');
+    await p.click('#borrar');
+    await p.click('#si');
+    await p.waitForSelector('.subir');
+    ok((await txt(p, '#estado')) === 'Borrado: tu historial ya no está en este navegador.' && (await leerGuardado(p)) === null, 'SÍ, BORRAR lo quita de este navegador y lo dice');
+    ok(await p.evaluate(() => document.activeElement?.id === 'vista'), 'y el foco vuelve al contenido');
+    await captura(p, 'historial-borrado-escritorio');
+    await p.reload();
+    await p.waitForSelector('.subir');
+    ok((await txt(p, '#estado')) === '', 'al volver a abrir la app, toca subirlo otra vez');
+    ok(errs.length === 0, 'sin errores de consola', errs);
+    await ctx.close();
+  },
+
+  async historialSoltar(b) {
+    const h = hist();
+    const S = escenario();
+    const { ctx, p, errs } = await abrir(b, S, { hash: '#historial' });
+    await p.waitForSelector('.subir');
+    const dt = await p.evaluateHandle(([nombre, texto]) => {
+      const d = new DataTransfer();
+      d.items.add(new File([texto], nombre, { type: 'application/json' }));
+      return d;
+    }, ['StreamingHistory_music_0.json', fs.readFileSync(h.jsonCuenta, 'utf8')]);
+    await p.dispatchEvent('#soltar', 'dragover', { dataTransfer: dt });
+    ok(await p.$eval('#soltar', (n) => n.classList.contains('encima')), 'al arrastrar un fichero encima, la zona se marca');
+    await p.dispatchEvent('#soltar', 'dragleave', { dataTransfer: dt });
+    ok(!(await p.$eval('#soltar', (n) => n.classList.contains('encima'))), 'y se desmarca al salir');
+    await p.dispatchEvent('h1', 'dragover', { dataTransfer: dt });
+    ok(!(await p.$eval('#soltar', (n) => n.classList.contains('encima'))), 'arrastrando por otro sitio de la pestaña no se marca');
+    await p.dispatchEvent('h1', 'drop', { dataTransfer: dt });
+    await esperarHistorial(p);
+    const listo = await txt(p, '#estado');
+    ok(listo.startsWith(`Listo: ${n$(h.cue.length)} escuchas, del `), 'soltarlo en cualquier sitio de la pestaña lo sube', listo);
+    await p.evaluate(() => { document.querySelector('#estado').innerHTML = ''; });
+    await p.dispatchEvent('#stats', 'drop', { dataTransfer: dt });
+    await esperarEstado(p);
+    ok((await txt(p, '#estado')).startsWith('No había nada nuevo'), 'y también con el historial ya subido');
+    ok(errs.length === 0, 'sin errores de consola', errs);
+    await ctx.close();
+  },
+
+  async historialMovil(b) {
+    const h = hist();
+    const S = escenario();
+    const { ctx, p, errs } = await abrir(b, S, { hash: '#historial', w: 390, h: 844, movil: true, dsf: 2, paleta: 'noche' });
+    await p.waitForSelector('.subir');
+    await subir(p, h.zipAmpliado);
+    await esperarHistorial(p);
+    const svg = await p.$eval('#calor svg', (s) => { const r = s.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
+    ok(svg[1] > svg[0] && (await p.$$('#calor g.cell')).length === 168, 'móvil: el mapa de calor, girado (las horas hacia abajo)', svg);
+    const filas = await p.$$eval('#anios button', (n) => new Set(n.map((x) => Math.round(x.getBoundingClientRect().top))).size);
+    ok(filas === 2 && await p.$eval('#anios', (n) => n.scrollWidth <= n.clientWidth), 'móvil: los años se ven todos, en dos filas', filas);
+    ok(await p.$$eval('#facts .sin-foto, #facts img', (n) => n.every((x) => getComputedStyle(x).display !== 'inline')), 'móvil: las fotos de las curiosidades, en su sitio');
+    await p.click('#ver-art');
+    ok(await p.$eval('#art-100', (n) => getComputedStyle(n).gridTemplateColumns.split(' ').length === 1), 'móvil: la lista de los 100, en una columna');
+    let d = await desborde(p);
+    ok(d.scroll <= 0 && !d.fuera.length, 'móvil: sin desborde con la lista abierta', d);
+    await p.click('#ver-art');
+    d = await desborde(p);
+    ok(d.scroll <= 0 && !d.fuera.length, 'móvil: sin desborde', d);
+    await captura(p, 'historial-movil-noche', { completa: true });
+    ok(errs.length === 0, 'sin errores de consola', errs);
+    await ctx.close();
+  },
+
+  async historialSinApi(b) {
+    const h = hist();
+    const S = escenario({ fichas: 'cuota' });
+    const { ctx, p, errs } = await abrir(b, S, { hash: '#historial', dsf: 2, paleta: 'noche' });
+    await p.waitForSelector('.subir');
+    await subir(p, h.zipAmpliado);
+    await esperarHistorial(p);
+    const e = HIST.esperado(HIST.plano(h.amp), h.ampPods);
+    ok((await txt(p, '#hero .fig')) === n$(e.min) && (await p.$$('#facts li')).length === 5, 'sin Spotify, las cifras y las curiosidades salen igual');
+    const tiles = await p.$$eval('#t1 li, #t2 li', (n) => n.map((li) => [!!li.querySelector('.sin-foto'), li.querySelector('a').href]));
+    ok(tiles.length === 9 && tiles.every(([s, u]) => s && u.startsWith('https://open.spotify.com/search/')), 'el cartel, con el hueco sin foto y enlazando a la búsqueda en Spotify', tiles.slice(0, 2));
+    const him = await p.$$eval('#himnos li', (n) => n.map((li) => [!!li.querySelector('.sin-foto'), li.querySelector('b a').href]));
+    ok(him.length === 5 && him.every(([s, u]) => s && u.startsWith('https://open.spotify.com/track/')), 'los himnos, sin portada pero enlazados a su canción', him);
+    const huecos = await p.$$eval('#facts .sin-foto', (n) => n.map((x) => {
+      const r = x.getBoundingClientRect(), i = x.querySelector('svg').getBoundingClientRect();
+      return [getComputedStyle(x).display, Math.round(i.left + i.width / 2 - (r.left + r.width / 2)), Math.round(i.top + i.height / 2 - (r.top + r.height / 2))];
+    }));
+    ok(huecos.length === 3 && huecos.every(([d, x, y]) => d === 'grid' && Math.abs(x) <= 1 && Math.abs(y) <= 1), 'en las curiosidades, el icono del hueco sin foto va centrado', huecos);
+    const pedidas = S.api.filter((x) => x.p.startsWith('/tracks/') || x.p === '/search' || x.p.startsWith('/artists/')).map((x) => x.p + x.q);
+    ok(pedidas.length > 0 && new Set(pedidas).size === pedidas.length, 'la cuota agotada no se reintenta', pedidas.length);
+    const d = await desborde(p);
+    ok(d.scroll <= 0 && !d.fuera.length, 'sin desborde', d);
+    await captura(p, 'historial-sin-fotos-noche-escritorio', { completa: true });
+    ok(excepciones(errs).length === 0, 'sin excepciones', errs);
+    await ctx.close();
   },
 
   async teclado(b) {

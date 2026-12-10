@@ -76,6 +76,10 @@ export const getTopArtists = (range: TimeRange) =>
 export const getTopTracks = (range: TimeRange) =>
   api<Paging<Track>>(`/me/top/tracks?time_range=${range}&limit=50`);
 export const getArtist = (id: string) => api<Artist>(`/artists/${encodeURIComponent(id)}`);
+export const getTrack = (id: string) => api<Track>(`/tracks/${encodeURIComponent(id)}`);
+/** Búsqueda por texto. En modo desarrollo Spotify da como mucho 10 resultados: aquí basta con 5. */
+export const buscar = (q: string, tipo: 'artist' | 'track') =>
+  api<{ artists?: Paging<Artist>; tracks?: Paging<Track> }>(`/search?q=${encodeURIComponent(q)}&type=${tipo}&limit=5`);
 export const getRecent = (limit = 50) => api<Paging<PlayHistory>>(`/me/player/recently-played?limit=${limit}`);
 export const getNowPlaying = () => api<NowPlaying>('/me/player/currently-playing?additional_types=track,episode');
 export const getQueue = () => api<Queue>('/me/player/queue');

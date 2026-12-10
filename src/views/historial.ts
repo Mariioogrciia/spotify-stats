@@ -1,0 +1,481 @@
+// Historial: lo que cuenta tu historial descargado de Spotify, de toda la vida o de un año. Sin historial, cómo pedirlo
+// y dónde subirlo. Las cifras salen de tus ficheros, leídos y guardados solo en este navegador; a Spotify solo se le
+// piden fotos, portadas y enlaces (y si no responde, la pestaña funciona igual, sin fotos).
+import { enlaceBusqueda, enlaceCancion, fichaArtista, fichaCancion, type Ficha } from '../fichas';
+import { ajustarTextos } from '../fit';
+import { columnas, DIAS, leyendaCalor, mapaDeCalor, minutos, num, tabla } from '../graficos';
+import {
+  borrarHistorial, cargarHistorial, guardarHistorial, juntar, leerSubida, preparar, resumir, type Guardado, type Historial,
+  type Lectura, type Resumen,
+} from '../history';
+import { state } from '../store';
+import { cuantos, esc, icon } from '../ui';
+import { credito, foto, FUERA, rk, tile, verTodo } from './piezas';
+
+const PRIVACIDAD = 'https://www.spotify.com/es/account/privacy/';
+const ACEPTA = '.zip,.json,application/zip,application/json';
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+/** Lo leído de este navegador para la cuenta con la que se ha entrado (`h` null: no hay historial guardado). */
+let cargado: { cuenta: string; h: Historial | null } | null = null;
+/** El año elegido (null: todo). Se mantiene al ir a otra pestaña y volver. */
+let anioElegido: number | null = null;
+let turno = 0;
+let ocupado = false;
+let soltarAqui: AbortController | null = null;
+
+// ---- Fechas en cristiano ----
+const fecha = (ms: number, conAnio = true) =>
+  new Date(ms).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', ...(conAnio ? { year: 'numeric' } : {}) });
+/** Un día contado desde 1970 (ya en hora local). */
+const fechaDia = (dia: number, conAnio = true) =>
+  new Date(dia * 864e5).toLocaleDateString('es-ES', { timeZone: 'UTC', day: 'numeric', month: 'long', ...(conAnio ? { year: 'numeric' } : {}) });
+const hora = (ms: number) => new Date(ms).toLocaleTimeString('es-ES', { hour: 'numeric', minute: '2-digit' });
+const mayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** «2024» o «marzo de 2024». */
+const nombrePeriodo = (r: Resumen, clave: number) => (r.unidad === 'anio' ? String(clave) : `${MESES[clave % 12]} de ${Math.floor(clave / 12)}`);
+/** «a, b y c», o los tres primeros y cuántos más. */
+const lista = (xs: string[]) =>
+  xs.length <= 3 ? xs.join(', ').replace(/, ([^,]*)$/, ' y $1') : `${xs.slice(0, 3).join(', ')} y ${xs.length - 3} más`;
+
+const cuentaActual = () => state.user?.account_id || state.user?.id || 'sin-cuenta';
+const enHistorial = (vista: HTMLElement) => vista.isConnected && state.tab === 'historial';
+
+export function pintarHistorial(vista: HTMLElement) {
+  const cuenta = cuentaActual();
+  escucharSoltar(vista, cuenta);
+  if (cargado?.cuenta === cuenta) { pintar(vista, cuenta); return; }
+  const yo = ++turno;
+  vista.innerHTML = `${cabeceraVacia()}<section class="card hero hero-num" aria-busy="true"><div class="hero-text" aria-hidden="true"><span class="sk sk-nm"></span><span class="sk sk-l"></span><span class="sk sk-l corta"></span></div></section>`;
+  cargarHistorial(cuenta)
+    .then((g) => ({ cuenta, h: g ? preparar(g) : null }))
+    // Sin IndexedDB (algunos modos privados) se puede subir igual; solo que no se queda guardado.
+    .catch(() => ({ cuenta, h: null }))
+    .then((c) => {
+      cargado = c;
+      if (yo === turno && enHistorial(vista)) pintar(vista, cuenta);
+    });
+}
+
+function pintar(vista: HTMLElement, cuenta: string, mensaje = '') {
+  const h = cargado?.cuenta === cuenta ? cargado.h : null;
+  if (h) pintarDatos(vista, cuenta, h, mensaje);
+  else pintarSubida(vista, cuenta, mensaje);
+  ajustarTextos(vista);
+}
+
+const cabeceraVacia = () =>
+  '<div class="title-row"><div class="title-txt"><h1>Tu historial</h1><p class="sub">Todo lo que has escuchado en Spotify, desde el primer día.</p></div></div>';
+
+// ---------- Sin historial: cómo pedirlo y dónde subirlo ----------
+
+function pintarSubida(vista: HTMLElement, cuenta: string, mensaje: string) {
+  ++turno;
+  vista.innerHTML = `${cabeceraVacia()}
+    <section class="card subir" aria-labelledby="subir-h">
+      <div>
+        <h2 id="subir-h">Sube tu descarga de datos</h2>
+        <ol class="pasos">
+          <li>En la <a href="${PRIVACIDAD}" ${FUERA}>privacidad de tu cuenta de Spotify ${icon('out')}</a>, marca «Historial de reproducción ampliado» y pide los datos. Tarda hasta 30 días en llegar.</li>
+          <li>Si no quieres esperar tanto, pide también los «Datos de la cuenta»: llegan antes y traen tu último año.</li>
+          <li>Cuando te llegue el correo, descarga el zip y súbelo aquí tal cual. Si después llega el otro, súbelo también: se juntan.</li>
+        </ol>
+        <p class="privado">${icon('candado')}<span>Se lee y se guarda solo en este navegador: tu historial no sale de aquí. Del zip solo se abren los ficheros de tus escuchas.</span></p>
+      </div>
+      <div class="subir-zona">
+        <label class="soltar" id="soltar">
+          <input class="sr" type="file" id="fichero" accept="${ACEPTA}" multiple aria-label="Elegir el zip o los .json de tu historial" aria-describedby="soltar-pista">
+          ${icon('subir', 'ico soltar-ico')}
+          <b aria-hidden="true">Arrastra aquí tu zip</b>
+          <span id="soltar-pista">my_spotify_data.zip, o los .json que trae dentro</span>
+          <span class="btn btn-ink" aria-hidden="true">ELEGIR FICHEROS</span>
+        </label>
+        <div class="estado" id="estado" role="status">${mensaje}</div>
+      </div>
+    </section>
+    ${credito()}`;
+  const input = vista.querySelector<HTMLInputElement>('#fichero')!;
+  input.addEventListener('change', () => { void procesar(vista, cuenta, [...(input.files ?? [])]); input.value = ''; });
+}
+
+/** Soltar ficheros en cualquier sitio de la pestaña los sube (y el navegador no se va a abrirlos). */
+function escucharSoltar(vista: HTMLElement, cuenta: string) {
+  soltarAqui?.abort();
+  const ac = (soltarAqui = new AbortController()), signal = ac.signal;
+  const conFicheros = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files');
+  const zona = () => vista.querySelector<HTMLElement>('#soltar');
+  addEventListener('dragover', (e) => {
+    if (!enHistorial(vista)) { ac.abort(); return; }
+    if (!conFicheros(e)) return;
+    e.preventDefault();
+    e.dataTransfer!.dropEffect = 'copy';
+    const z = zona();
+    z?.classList.toggle('encima', e.target instanceof Node && z.contains(e.target));
+  }, { signal });
+  addEventListener('dragleave', (e) => { if (!e.relatedTarget) zona()?.classList.remove('encima'); }, { signal });
+  addEventListener('drop', (e) => {
+    if (!enHistorial(vista) || !conFicheros(e)) return;
+    e.preventDefault();
+    zona()?.classList.remove('encima');
+    void procesar(vista, cuenta, [...e.dataTransfer!.files]);
+  }, { signal });
+}
+
+// ---------- Leer, juntar y guardar lo subido ----------
+
+const avisoSubida = (titulo: string, texto: string) =>
+  `<div class="aviso">${icon('alerta')}<b>${esc(titulo)}</b><p>${esc(texto)}</p></div>`;
+const hecho = (texto: string) => `<p class="ok">${icon('check')}<span>${esc(texto)}</span></p>`;
+
+/** Qué decir si de lo subido no ha salido ninguna escucha. */
+function sinEscuchas(l: Lectura): string {
+  const descomprimir = 'Descomprímelo en tu ordenador y sube los .json que trae dentro.';
+  if (l.zip?.motivo === 'navegador') return avisoSubida('Tu navegador no sabe abrir el zip', descomprimir);
+  if (l.zip) return avisoSubida('No se puede abrir este zip', `${l.zip.motivo === 'zip' ? 'Parece incompleto o dañado. ' : ''}${descomprimir}`);
+  if (l.fallidos.length) return avisoSubida('No se han podido leer', `${lista(l.fallidos)}: no tienen el formato del historial de Spotify.`);
+  if (l.leidos.length) return avisoSubida('Ahí no hay escuchas', `${lista(l.leidos)} no traen ninguna escucha.`);
+  return avisoSubida('Ahí no está tu historial',
+    'Sube el zip tal como te lo manda Spotify (my_spotify_data.zip) o los .json de tu historial: Streaming_History_Audio_… si es el ampliado, StreamingHistory_music_… si son los datos de la cuenta.');
+}
+
+/** Lo que ha pasado al subir: cuánto hay nuevo y lo que no se ha podido leer o guardar. */
+function listo(antes: Guardado | null, g: Guardado, l: Lectura, seGuardo: boolean): string {
+  const desde = fecha(g.t[0] * 1000 - g.ms[0]), hasta = fecha(g.t[g.t.length - 1] * 1000);
+  const nuevas = g.t.length - (antes?.t.length ?? 0);
+  const igual = antes && nuevas === 0 && antes.t[0] === g.t[0] && antes.t[antes.t.length - 1] === g.t[g.t.length - 1];
+  let txt = !antes ? `Listo: ${cuantos(g.t.length, 'escucha', 'escuchas')}, del ${desde} al ${hasta}.`
+    : igual ? `No había nada nuevo: tu historial ya iba del ${desde} al ${hasta}.`
+      : nuevas > 0 ? `Listo: ${cuantos(nuevas, 'escucha nueva', 'escuchas nuevas')}. Tu historial va del ${desde} al ${hasta}.`
+        : `Listo: tu historial va ahora del ${desde} al ${hasta}.`;
+  if (l.fallidos.length) txt += ` No se ha podido leer: ${lista(l.fallidos)}.`;
+  if (l.ignorados.length) txt += ` Lo que no era del historial ni se ha abierto: ${lista(l.ignorados)}.`;
+  if (!seGuardo) txt += ' Ojo: este navegador no deja guardarlo, así que la próxima vez tendrás que subirlo otra vez.';
+  return hecho(txt);
+}
+
+async function procesar(vista: HTMLElement, cuenta: string, ficheros: File[]) {
+  if (ocupado || !ficheros.length) return;
+  ocupado = true;
+  const estado = () => vista.querySelector<HTMLElement>('#estado');
+  const poner = (html: string) => { const e = estado(); if (e) e.innerHTML = html; };
+  const bloquear = (si: boolean) => {
+    vista.querySelector<HTMLElement>('#soltar')?.setAttribute('aria-disabled', String(si));
+    vista.querySelectorAll<HTMLInputElement | HTMLButtonElement>('#fichero, #upd').forEach((x) => { x.disabled = si; });
+  };
+  bloquear(true);
+  const avance = (hechos: number, total: number) =>
+    poner(`<span>${total ? `Leyendo tu historial: ${hechos} de ${cuantos(total, 'fichero', 'ficheros')}…` : 'Abriendo lo que has subido…'}</span><progress max="${Math.max(1, total)}" value="${hechos}"></progress>`);
+  try {
+    avance(0, 0);
+    const l = await leerSubida(ficheros, avance);
+    if (!l.musica.length) {
+      poner(l.pods.length ? avisoSubida('Ahí solo hay pódcast', 'Esta pestaña cuenta tu música: sube también los ficheros de tus canciones.') : sinEscuchas(l));
+      return;
+    }
+    poner('<span>Juntándolo todo…</span><progress></progress>');
+    await new Promise((r) => setTimeout(r));
+    const antes = cargado?.cuenta === cuenta ? (cargado.h?.g ?? null) : null;
+    const g = juntar(antes, l);
+    let seGuardo = true;
+    try { await guardarHistorial(cuenta, g); } catch { seGuardo = false; }
+    cargado = { cuenta, h: preparar(g) };
+    if (enHistorial(vista)) {
+      pintar(vista, cuenta, listo(antes, g, l, seGuardo));
+      window.scrollTo({ top: 0 });
+      vista.focus({ preventScroll: true });
+    }
+  } catch (e) {
+    poner(avisoSubida('Algo ha fallado al leerlo', e instanceof Error ? e.message : String(e)));
+  } finally {
+    ocupado = false;
+    bloquear(false);
+  }
+}
+
+// ---------- Con historial ----------
+
+function pintarDatos(vista: HTMLElement, cuenta: string, h: Historial, mensaje: string) {
+  if (anioElegido !== null && !h.anios.includes(anioElegido)) anioElegido = null;
+  const g = h.g;
+  vista.innerHTML = `
+    <div class="title-row">
+      <div class="title-txt"><h1>Tu historial</h1><p class="sub">Desde el ${esc(fecha(g.t[0] * 1000 - g.ms[0]))} · Subido el ${esc(fecha(g.subido))}</p>
+        <div class="estado" id="estado" role="status">${mensaje}</div></div>
+      <button class="btn btn-line" type="button" id="upd">${icon('subir')} ACTUALIZAR DATOS</button>
+      <input type="file" id="fichero" accept="${ACEPTA}" multiple hidden>
+    </div>
+    ${h.anios.length > 1 ? `<div class="chips anios" role="group" aria-label="Año" id="anios">${[null, ...h.anios].map((y) =>
+      `<button type="button" data-anio="${y ?? 'todo'}" aria-pressed="${y === anioElegido}">${y ?? 'Todo'}</button>`).join('')}</div>` : ''}
+    <section class="card hero hero-num" id="hero" aria-label="Tus minutos"></section>
+    <div class="stats" id="stats"></div>
+    <section class="card" id="cartel">
+      <div class="sec-head"><div><h2 id="cartel-h">Tu cartel histórico</h2><p>Los artistas a los que más minutos has dado.</p></div><button class="more" type="button" id="ver-art" aria-controls="art-100" aria-expanded="false" hidden></button></div>
+      <ol class="tiles big" id="t1"></ol>
+      <ol class="tiles small" id="t2"></ol>
+      <ol class="lista100" id="art-100" hidden></ol>
+    </section>
+    <section class="card">
+      <div class="sec-head"><div><h2>Cuándo escuchas</h2><p id="pico"></p></div></div>
+      <figure class="chart calor"><div id="calor"></div>${leyendaCalor()}<figcaption>Minutos por día de la semana y hora.</figcaption><div id="calor-tabla"></div></figure>
+    </section>
+    <div class="two">
+      <section class="card">
+        <div class="sec-head"><div><h2>Tus himnos</h2><p>Las que más veces has puesto.</p></div><button class="more" type="button" id="ver-can" aria-controls="can-100" aria-expanded="false" hidden></button></div>
+        <ol class="setlist fill" id="himnos"></ol>
+      </section>
+      <section class="card">
+        <div class="sec-head"><div><h2>Curiosidades</h2><p>Lo que cuentan tus datos.</p></div></div>
+        <ul class="facts fill" id="facts"></ul>
+      </section>
+    </div>
+    <section class="card" id="can-100" hidden>
+      <div class="sec-head"><div><h2 id="can-100-h"></h2><p>Por las veces que las has puesto, contando las que sonaron al menos 30 segundos.</p></div></div>
+      <ol class="lista100" id="can-100-l"></ol>
+    </section>
+    <div class="borrar" id="borrar-zona"></div>
+    ${credito()}`;
+
+  const q = (id: string) => vista.querySelector<HTMLElement>(`#${id}`)!;
+  const input = q('fichero') as HTMLInputElement;
+  q('upd').addEventListener('click', () => input.click());
+  input.addEventListener('change', () => { void procesar(vista, cuenta, [...(input.files ?? [])]); input.value = ''; });
+
+  const ver = { art: verTodo(q('ver-art') as HTMLButtonElement, q('art-100'), 'los'), can: verTodo(q('ver-can') as HTMLButtonElement, q('can-100'), 'las') };
+  // La lista de las 100 va en su propia tarjeta, debajo de la pareja: al abrirla, se acerca a la vista.
+  q('ver-can').addEventListener('click', () => {
+    if (!q('can-100').hidden) q('can-100').scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  });
+
+  q('anios')?.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-anio]');
+    if (!b) return;
+    const y = b.dataset.anio === 'todo' ? null : Number(b.dataset.anio);
+    if (y === anioElegido) return;
+    anioElegido = y;
+    q('anios').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    pintarAnio(vista, h, ver);
+  });
+
+  pintarBorrar(vista, cuenta);
+  pintarAnio(vista, h, ver);
+}
+
+type Ver = Record<'art' | 'can', ReturnType<typeof verTodo>>;
+
+/** Todo lo que depende del año elegido. */
+function pintarAnio(vista: HTMLElement, h: Historial, ver: Ver) {
+  const yo = ++turno, r = resumir(h, anioElegido);
+  const vigente = () => yo === turno && enHistorial(vista);
+  const q = (id: string) => vista.querySelector<HTMLElement>(`#${id}`)!;
+  pintarHero(q('hero'), r, h);
+  q('stats').innerHTML = ([
+    ['Reproducciones', num(r.reproducciones)], ['Canciones distintas', num(r.canciones)], ['Artistas distintos', num(r.artistas)],
+    ['Saltadas', `${r.entradas ? Math.round((r.saltadas / r.entradas) * 100) : 0} %`],
+  ] as const).map(([l, v]) => `<div class="stat"><span class="l">${l}</span><span class="v">${v}</span></div>`).join('');
+  pintarCartel(vista, r, h, vigente, ver.art);
+  pintarCuando(vista, r);
+  pintarHimnos(vista, r, h, vigente, ver.can);
+  pintarCuriosidades(q('facts'), r, h, vigente);
+  ajustarTextos(vista);
+}
+
+function pintarHero(el: HTMLElement, r: Resumen, h: Historial) {
+  const min = r.ms / 60000, dias = min / 1440, ini = new Date(r.desde);
+  const cuando = r.anio === null ? `desde ${MESES[ini.getMonth()]} de ${ini.getFullYear()}` : `en ${r.anio}`;
+  // Seguidos: en días desde dos y en horas desde hora y media; con menos, ya lo dicen los minutos.
+  const seguidos = dias >= 2 ? ` Si los pusieras seguidos, serían ${num(dias)} días.`
+    : min >= 90 ? ` Si los pusieras seguidos, serían ${num(min / 60)} horas.` : '';
+  const podcast = r.podcastMs >= 60000 ? ` Aparte, ${cuantos(Math.round(r.podcastMs / 60000), 'minuto', 'minutos')} de pódcast.` : '';
+  const titulo = r.unidad === 'anio' ? 'Minutos por año' : r.anio === null ? 'Minutos por mes' : `Minutos por mes de ${r.anio}`;
+  const n = r.periodos.length;
+  // Con muchas columnas no caben todos los rótulos: un año sí y otro no (o uno de cada cinco), o un mes de cada tres.
+  const etiqueta = (i: number) => {
+    const k = r.periodos[i].clave;
+    if (r.unidad === 'anio') return n <= 10 || k % (n <= 20 ? 2 : 5) === 0 ? String(k) : '';
+    return n <= 13 || (k % 12) % 3 === 0 ? MESES[k % 12].slice(0, 3) : '';
+  };
+  el.innerHTML = `<div class="hero-text"><span class="fig" data-fit="120">${num(min)}</span>
+      <p><strong>Minutos de música</strong> ${cuando}.${seguidos}${podcast}</p>${
+      h.ampliado ? '' : '<p class="hero-nota">Es tu último año, el de los datos de la cuenta. Con el historial ampliado lo verías desde el primer día.</p>'}</div>
+    <figure class="chart"><div class="columnas"></div><figcaption>${esc(`${titulo}, del ${fecha(r.desde)} al ${fecha(r.hasta)}.`)}</figcaption>
+      ${tabla(titulo, [r.unidad === 'anio' ? 'Año' : 'Mes', 'Minutos'], r.periodos.map((p) => [nombrePeriodo(r, p.clave), num(p.ms / 60000)]))}</figure>`;
+  const max = r.periodos.reduce((m, p, i, a) => (p.ms > a[m].ms ? i : m), 0);
+  columnas(el.querySelector<HTMLElement>('.columnas')!, r.periodos.map((p) => ({ valor: p.ms / 60000, tip: `${minutos(p.ms / 60000)}|${nombrePeriodo(r, p.clave)}` })), {
+    alto: 190, titulo, etiqueta, cifras: new Set([max, n - 1]), formato: num,
+    marca: 'var(--on-paper)', eje: 'var(--on-paper-2)', valor: 'var(--on-paper)', linea: 'color-mix(in srgb, var(--on-paper) 35%, transparent)',
+  });
+}
+
+/**
+ * Pinta cada elemento con un hueco de carga donde irá su foto y lo vuelve a pintar cuando llega de Spotify.
+ * `ficha` null: ese elemento no lleva foto.
+ */
+function progresivo<T>(cont: HTMLElement, items: T[], html: (x: T, i: number, f?: Ficha) => string, ficha: (x: T) => Promise<Ficha> | null, vigente: () => boolean) {
+  cont.innerHTML = items.map((x, i) => html(x, i)).join('');
+  items.forEach((x, i) => {
+    void ficha(x)?.then((f) => {
+      const viejo = cont.children[i];
+      if (!vigente() || !viejo) return;
+      const conFoco = viejo.contains(document.activeElement);
+      viejo.outerHTML = html(x, i, f);
+      if (conFoco) cont.children[i]?.querySelector<HTMLElement>('a')?.focus();
+      ajustarTextos(cont);
+    });
+  });
+}
+
+/** Las dos listas emparejadas (himnos y curiosidades) reparten su alto entre las filas que tienen: sin huecos al final. */
+const filas = (el: HTMLElement, n: number) => { el.style.gridTemplateRows = `repeat(${Math.max(1, n)}, minmax(0, 1fr))`; };
+
+/** Una fila de las listas largas (hasta 100), sin foto. */
+const fila100 = (n: number, nombre: string, url: string, por: string, cifra: string) =>
+  `<li><span class="n">${n}</span><span class="cual"><a href="${esc(url)}" ${FUERA} title="${esc(nombre)}">${esc(nombre)}</a>${
+    por ? `<span class="por" title="${esc(por)}">${esc(por)}</span>` : ''}</span><span class="d">${esc(cifra)}</span></li>`;
+
+function pintarCartel(vista: HTMLElement, r: Resumen, h: Historial, vigente: () => boolean, ver: Ver['art']) {
+  const q = (id: string) => vista.querySelector<HTMLElement>(`#${id}`)!;
+  const g = h.g, arts = r.topArtistas;
+  q('cartel-h').textContent = r.anio === null ? 'Tu cartel histórico' : `Tu cartel de ${r.anio}`;
+  type A = (typeof arts)[number];
+  const mins = (x: A) => `${num(x.ms / 60000)} min`;
+  const html = (desde: number) => (x: A, k: number, f?: Ficha) => {
+    const nombre = g.artistas[x.a], i = desde + k, tam = i < 3 ? 'big' : 'small';
+    if (f) return tile({ url: f.url, imgs: f.imgs, nombre, por: mins(x), icono: 'mic' }, i, tam);
+    return `<li><a href="${esc(enlaceBusqueda(nombre))}" ${FUERA} title="${esc(nombre)}"><span class="sk sk-tile" aria-hidden="true"></span><span class="cap"><span class="rk">${rk(i)}</span><span><span class="nm">${esc(nombre)}</span><span class="by">${mins(x)}</span></span></span></a></li>`;
+  };
+  const ficha = (x: A) => fichaArtista(g.artistas[x.a], x.c >= 0 ? g.ids[x.c] : undefined);
+  progresivo(q('t1'), arts.slice(0, 3), html(0), ficha, vigente);
+  progresivo(q('t2'), arts.slice(3, 9), html(3), ficha, vigente);
+  q('t2').hidden = arts.length <= 3;
+  const resto = arts.slice(9);
+  q('art-100').style.setProperty('--filas', String(Math.ceil(resto.length / 2)));
+  q('art-100').innerHTML = resto.map((x, k) => fila100(k + 10, g.artistas[x.a], enlaceBusqueda(g.artistas[x.a]), '', mins(x))).join('');
+  ver(arts.length, resto.length > 0);
+}
+
+function pintarCuando(vista: HTMLElement, r: Resumen) {
+  const q = (id: string) => vista.querySelector<HTMLElement>(`#${id}`)!;
+  const min = r.calor.map((fila) => fila.map((v) => v / 60000));
+  let pd = 0, ph = 0;
+  min.forEach((fila, d) => fila.forEach((v, x) => { if (v > min[pd][ph]) { pd = d; ph = x; } }));
+  const dia = DIAS[pd].toLowerCase();
+  q('pico').textContent = `${r.anio === null ? `Desde ${new Date(r.desde).getFullYear()}` : `En ${r.anio}`}. Tu momento fuerte: los ${dia.endsWith('s') ? dia : `${dia}s`}, de ${ph}:00 a ${ph + 1}:00.`;
+  // Un sitio nuevo para el mapa: el anterior deja de redibujarse con los datos del año de antes.
+  const sitio = document.createElement('div');
+  sitio.id = 'calor';
+  q('calor').replaceWith(sitio);
+  mapaDeCalor(sitio, min, 'Minutos por día de la semana y hora');
+  q('calor-tabla').innerHTML = tabla('Minutos por día de la semana y hora', ['Día', ...Array.from({ length: 24 }, (_, x) => `${x} h`)],
+    min.map((fila, d) => [DIAS[d], ...fila.map((v) => num(v))]));
+}
+
+function pintarHimnos(vista: HTMLElement, r: Resumen, h: Historial, vigente: () => boolean, ver: Ver['can']) {
+  const q = (id: string) => vista.querySelector<HTMLElement>(`#${id}`)!;
+  const g = h.g, top = r.topCanciones;
+  type C = (typeof top)[number];
+  const datos = (c: number) => ({ nombre: g.canciones[c], artista: g.artistas[g.artistaDe[c]], id: g.ids[c] || undefined });
+  const html = (x: C, i: number, f?: Ficha) => {
+    const { nombre, artista, id } = datos(x.c);
+    return `<li><span class="n">${i + 1}</span>${f ? foto(f.imgs, 48) : '<span class="sk sk-cover" aria-hidden="true"></span>'}<div><b><a href="${esc(f?.url ?? enlaceCancion(nombre, artista, id))}" ${FUERA} title="${esc(nombre)}">${esc(nombre)}</a></b><span class="meta"><span title="${esc(artista)}">${esc(artista)}</span></span></div><span class="d">${cuantos(x.veces, 'vez', 'veces')}</span></li>`;
+  };
+  filas(q('himnos'), Math.min(5, top.length));
+  if (top.length) progresivo(q('himnos'), top.slice(0, 5), html, (x) => { const d = datos(x.c); return fichaCancion(d.nombre, d.artista, d.id); }, vigente);
+  else q('himnos').innerHTML = '<li class="vacio">Ninguna canción llegó a sonar 30 segundos.</li>';
+  q('can-100-h').textContent = `Tus ${top.length} himnos`;
+  q('can-100-l').style.setProperty('--filas', String(Math.ceil(top.length / 2)));
+  q('can-100-l').innerHTML = top.map((x, k) => {
+    const { nombre, artista, id } = datos(x.c);
+    return fila100(k + 1, nombre, enlaceCancion(nombre, artista, id), artista, cuantos(x.veces, 'vez', 'veces'));
+  }).join('');
+  ver(top.length, top.length > 5);
+}
+
+/** Una curiosidad: con un icono o con la foto (o portada) de quien sale en ella, y su nombre enlazado a Spotify. */
+interface Curiosidad { titulo: string; texto: string; icono?: string; artista?: { a: number; c: number }; cancion?: number }
+
+function pintarCuriosidades(ul: HTMLElement, r: Resumen, h: Historial, vigente: () => boolean) {
+  const g = h.g, xs: Curiosidad[] = [];
+  const autor = (c: number) => g.artistas[g.artistaDe[c]];
+  if (r.racha) {
+    const { dias, desde, hasta } = r.racha, mismoAnio = new Date(desde * 864e5).getUTCFullYear() === new Date(hasta * 864e5).getUTCFullYear();
+    xs.push({ icono: 'fuego', titulo: `${num(dias)} días seguidos`, texto: `Tu racha más larga. Del ${fechaDia(desde, !mismoAnio)} al ${fechaDia(hasta)}, sin fallar ni uno.` });
+  }
+  if (r.mejor) {
+    const { clave, ms, antes } = r.mejor, min = ms / 60000, porAnio = r.unidad === 'anio';
+    xs.push({
+      icono: 'chart',
+      titulo: porAnio ? `${clave}, tu mejor año` : `${mayuscula(MESES[clave % 12])}${r.anio === null ? ` de ${Math.floor(clave / 12)}` : ''}, tu mejor mes`,
+      texto: antes ? `${num(min)} minutos, ${num(min - antes / 60000)} más que ${porAnio ? 'el año anterior' : 'el mes anterior'}.`
+        : `${num(min)} minutos: ningún otro ${porAnio ? 'año' : 'mes'} llega.`,
+    });
+  }
+  if (r.fiel) {
+    const { a, c, en, de, primero } = r.fiel, parte = en / de, porAnio = r.unidad === 'anio';
+    xs.push({
+      artista: { a, c },
+      titulo: `${g.artistas[a]}, ${parte === 1 ? 'siempre' : parte >= 0.6 ? 'casi siempre' : 'el que más vuelve'}`,
+      texto: parte === 1
+        ? (porAnio ? `En tu top 5 todos los años desde ${primero}.` : `En tu top 5 todos los meses${r.anio === null ? '' : ` de ${r.anio}`}.`)
+        : `En tu top 5 en ${en} de ${porAnio ? `tus ${de} años` : `${de} meses`}.`,
+    });
+  }
+  if (r.saltada) {
+    const { c, veces, enTop } = r.saltada;
+    xs.push({ cancion: c, titulo: g.canciones[c], texto: `La que más saltas: ${num(veces)} veces.${enTop ? ' Y aun así está en tu top.' : ''}` });
+  }
+  if (r.primera) {
+    const { c, t } = r.primera;
+    xs.push({
+      cancion: c, titulo: g.canciones[c],
+      texto: r.anio === null ? `Tu primera canción del historial: ${fecha(t)}, a las ${hora(t)}.` : `Tu primera canción de ${r.anio}: ${fecha(t, false)}, a las ${hora(t)}.`,
+    });
+  }
+  const enlace = (x: Curiosidad) =>
+    x.artista ? enlaceBusqueda(g.artistas[x.artista.a]) : x.cancion !== undefined ? enlaceCancion(g.canciones[x.cancion], autor(x.cancion), g.ids[x.cancion] || undefined) : '';
+  const html = (x: Curiosidad, _i: number, f?: Ficha) => {
+    const media = x.icono ? `<span class="badge" aria-hidden="true">${icon(x.icono)}</span>`
+      : f ? foto(f.imgs, 56, { icono: x.artista ? 'mic' : 'note' }) : '<span class="sk sk-cover" aria-hidden="true"></span>';
+    const url = f?.url ?? enlace(x);
+    return `<li>${media}<div><b>${url ? `<a href="${esc(url)}" ${FUERA}>${esc(x.titulo)}</a>` : esc(x.titulo)}</b><span>${esc(x.texto)}</span></div></li>`;
+  };
+  const ficha = (x: Curiosidad) =>
+    x.artista ? fichaArtista(g.artistas[x.artista.a], x.artista.c >= 0 ? g.ids[x.artista.c] : undefined)
+      : x.cancion !== undefined ? fichaCancion(g.canciones[x.cancion], autor(x.cancion), g.ids[x.cancion] || undefined) : null;
+  filas(ul, xs.length);
+  if (xs.length) progresivo(ul, xs, html, ficha, vigente);
+  else ul.innerHTML = '<li class="vacio">Aún hay pocas escuchas para sacar curiosidades.</li>';
+}
+
+/** Borrar el historial de este navegador, en dos pasos. */
+function pintarBorrar(vista: HTMLElement, cuenta: string) {
+  const zona = vista.querySelector<HTMLElement>('#borrar-zona')!;
+  zona.innerHTML = `<p>${icon('candado')}<span>Tu historial está guardado solo en este navegador.</span></p>
+    <button type="button" class="enlace" id="borrar">Borrar mi historial de este navegador</button>
+    <div class="confirmar" id="confirmar" hidden>
+      <p>¿Lo borro? Se quita de este navegador; tus ficheros siguen en tu ordenador por si quieres volver a subirlos.</p>
+      <div class="actions"><button class="btn btn-ink" type="button" id="si">SÍ, BORRAR</button><button class="btn btn-line" type="button" id="no">CANCELAR</button></div>
+    </div>`;
+  const q = (id: string) => zona.querySelector<HTMLButtonElement>(`#${id}`)!;
+  const confirmar = zona.querySelector<HTMLElement>('#confirmar')!;
+  q('borrar').addEventListener('click', () => { q('borrar').hidden = true; confirmar.hidden = false; q('no').focus(); });
+  q('no').addEventListener('click', () => { confirmar.hidden = true; q('borrar').hidden = false; q('borrar').focus(); });
+  q('si').addEventListener('click', async () => {
+    q('si').disabled = true;
+    try {
+      await borrarHistorial(cuenta);
+    } catch {
+      // Si ni siquiera se pudo guardar, no hay nada que borrar; si no, se avisa.
+      if (await cargarHistorial(cuenta).catch(() => null)) {
+        q('si').disabled = false;
+        confirmar.querySelector('p')!.textContent = 'No se ha podido borrar. Prueba otra vez o borra los datos de este sitio en tu navegador.';
+        return;
+      }
+    }
+    cargado = { cuenta, h: null };
+    anioElegido = null;
+    if (!enHistorial(vista)) return;
+    pintar(vista, cuenta, hecho('Borrado: tu historial ya no está en este navegador.'));
+    window.scrollTo({ top: 0 });
+    vista.focus({ preventScroll: true });
+  });
+}

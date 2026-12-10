@@ -110,12 +110,63 @@
 .dia-sk .sk-l { margin-top: 0; height: 26px; }
 .dia-sk .sk-fila { height: 44px; margin-top: 12px; }
 
-/* ---- Pestañas que llegan en la próxima versión ---- */
-.pronto { display: grid; gap: 12px; justify-items: start; padding: 32px; }
-.pronto b { font: 800 34px/1.05 var(--display); color: var(--ink); }
-.pronto p { color: var(--text-2); font-size: 16px; max-width: 56ch; }
-.pronto ul { color: var(--text-2); font-size: 15px; padding-left: 20px; display: grid; gap: 4px; }
-.pronto .btn { margin-top: 8px; }
+/* ---- Historial ---- */
+.title-txt { min-width: 0; }
+/* Lo que pasa al subir: el avance, lo que se ha hecho o lo que ha fallado. Vacío no ocupa sitio. */
+.estado { display: grid; gap: 8px; font-size: 15px; color: var(--text); max-width: 62ch; }
+.estado:not(:empty) { margin-top: 12px; }
+.estado progress { width: min(100%, 360px); height: 8px; accent-color: var(--mark); }
+.estado .ok { display: flex; gap: 8px; align-items: flex-start; }
+.estado .ok .ico { width: 20px; height: 20px; flex: none; color: var(--ink); margin-top: 1px; }
+/* Sin historial: los pasos a la izquierda y el sitio donde soltar el zip a la derecha. */
+.subir { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 32px; padding: 32px; }
+.subir h2 { font: 800 40px/1 var(--display); color: var(--ink); padding-top: .04em; }
+.pasos { padding-left: 22px; margin-top: 16px; display: grid; gap: 10px; font-size: 16px; max-width: 58ch; }
+.pasos a { color: var(--ink); font-weight: 700; }
+.pasos a .ico { width: 15px; height: 15px; vertical-align: -2px; }
+.privado { display: flex; gap: 10px; align-items: flex-start; margin-top: 20px; font-size: 14px; color: var(--text-2); max-width: 58ch; }
+.privado .ico { width: 20px; height: 20px; flex: none; color: var(--ink); }
+.subir-zona { display: flex; flex-direction: column; min-width: 0; }
+.soltar { position: relative; flex: 1; display: grid; justify-items: center; align-content: center; gap: 8px; text-align: center; padding: 28px 20px; min-height: 240px; border-radius: 12px; border: 2px dashed color-mix(in oklab, var(--ink) 40%, transparent); background: var(--surface); cursor: pointer; }
+.soltar:hover, .soltar.encima { border-style: solid; border-color: var(--ink); }
+.soltar.encima { background: color-mix(in oklab, var(--paper) 28%, var(--surface)); }
+/* El marco del foco, solo al llegar con el teclado (al hacer clic, el navegador también le da el foco a la casilla). */
+.soltar:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 3px; }
+.soltar[aria-disabled="true"] { opacity: .6; pointer-events: none; }
+.soltar-ico { width: 40px; height: 40px; color: var(--ink); }
+.soltar b { font: 800 30px/1.05 var(--display); color: var(--ink); padding-top: .04em; }
+.soltar span:not(.btn) { font-size: 14px; color: var(--text-2); overflow-wrap: anywhere; }
+.soltar .btn { margin-top: 10px; }
+/* Con historial */
+.hero .hero-nota { font-size: 14px; margin-top: 10px; }
+.calor { margin-top: 14px; }
+.sec-head .more { margin-top: 0; flex: none; }
+.setlist .sk-cover { width: 48px; height: 48px; border-radius: 4px; }
+.facts .sk-cover, .facts .sin-foto { width: 56px; height: 56px; margin-top: 0; }
+/* .facts span (del panel) no debe quitarle el centrado al hueco sin foto. */
+.facts .sin-foto { display: grid; }
+/* Los años del historial, todos a la vista: si no caben en una fila, pasan a la siguiente. */
+.chips.anios { flex-wrap: wrap; }
+.facts b a { color: inherit; text-decoration: none; }
+.facts b a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.facts b a:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
+/* Las listas de las 100, sin fotos: en dos columnas que se leen de arriba abajo (una en pantallas estrechas). */
+.lista100 { list-style: none; padding: 0; margin-top: 20px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(var(--filas, 50), auto); grid-auto-flow: column; column-gap: 32px; }
+.lista100 li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.lista100 .n { font: 800 20px/1 var(--display); color: var(--ink); text-align: right; padding-top: .04em; }
+.lista100 .cual { min-width: 0; }
+.lista100 a { display: block; color: var(--ink); font-weight: 600; font-size: 15px; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lista100 a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.lista100 .por { display: block; font-size: 13px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lista100 .d { font-size: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#can-100 { scroll-margin: calc(var(--head-h) + 16px) 0 16px; }
+/* Borrar el historial de este navegador, en dos pasos. */
+.borrar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 14px; color: var(--text-2); }
+.borrar > p { display: flex; gap: 8px; align-items: center; }
+.borrar .ico { width: 18px; height: 18px; flex: none; }
+.enlace { background: none; border: 0; padding: 4px 0; font: 600 14px var(--sans); color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.confirmar { flex-basis: 100%; display: grid; gap: 12px; justify-items: start; padding: 16px 18px; border-radius: 12px; background: var(--bg); color: var(--text); font-size: 15px; }
+.confirmar .actions { display: flex; gap: 10px; flex-wrap: wrap; }
 
 /* ---- Entrar ---- */
 .entrar { max-width: 1180px; margin: 0 auto; padding: 18px 40px 0; display: grid; gap: 22px; }
@@ -161,7 +212,8 @@
 [data-np][data-sin-portada] .np-hueco { display: grid; }
 
 @media (max-width: 1100px) {
-  .setlist.mas { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-flow: row; }
+  .setlist.mas, .lista100 { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-flow: row; }
+  .subir { grid-template-columns: minmax(0, 1fr); }
   .entrar .hero { grid-template-columns: minmax(0, 1fr); }
   .entrar h1 { font-size: 88px; }
 }
@@ -175,7 +227,9 @@
   .entrar-cartel .t3 { font-size: 20px; }
   .hero-vacio .nm { font-size: 52px; }
   .sk-nm { height: 64px; }
-  .pronto { padding: 20px; }
+  .subir { padding: 20px; gap: 22px; }
+  .subir h2 { font-size: 32px; }
+  .soltar { min-height: 190px; }
 }
 
 @media (prefers-reduced-motion: reduce) { .cuenta, .dias > * { animation: none; } }

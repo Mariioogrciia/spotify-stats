@@ -14,8 +14,8 @@ import { ocultarTip } from './graficos';
 import { pintarArtistas } from './views/artistas';
 import { pintarCanciones } from './views/canciones';
 import { pintarEntrar } from './views/entrar';
+import { pintarHistorial } from './views/historial';
 import { pintarInicio } from './views/inicio';
-import { pintarPronto } from './views/pronto';
 import { pintarRecientes } from './views/recientes';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
@@ -61,7 +61,7 @@ function pintarVista(enfocar: boolean) {
   else if (tab === 'artistas') pintarArtistas(vista, con);
   else if (tab === 'canciones') pintarCanciones(vista, con);
   else if (tab === 'recientes') pintarRecientes(vista, con);
-  else pintarPronto(vista, tab);
+  else pintarHistorial(vista);
   const nombre = TABS.find(([id]) => id === tab)![1];
   document.title = tab === 'inicio' ? 'Escuchas' : `${nombre} · Escuchas`;
   if (enfocar) vista.focus({ preventScroll: true });

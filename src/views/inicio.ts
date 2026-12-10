@@ -1,14 +1,14 @@
 // Inicio: tu nº 1 en grande, el resto de tu cartel, tus canciones y los nuevos del mes, con la API de Spotify.
 import type { Artist, TimeRange, Track } from '../api';
 import { ajustarTextos } from '../fit';
-import { LISTAS, PERIODO, state, type Tab } from '../store';
+import { PERIODO, state, type Tab } from '../store';
 import { esc, fechasPeriodo, icon, primerNombre } from '../ui';
 import {
   conAviso, credito, enlace, escucharPeriodo, esqueletoFilas, esqueletoFotos, esqueletoHero, filaCancion, foto, FUERA,
   segHtml, siFalla, tile, topArtistas, topCanciones,
 } from './piezas';
 
-const ver = (tab: Tab, texto: string) => (LISTAS.has(tab) ? `<a href="#${tab}">${texto}</a>` : '');
+const ver = (tab: Tab, texto: string) => `<a href="#${tab}">${texto}</a>`;
 
 let turno = 0;
 
