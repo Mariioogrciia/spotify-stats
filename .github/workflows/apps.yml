@@ -18,7 +18,8 @@ on:
     tags: ['v*']
 
 concurrency:
-  group: apps-${{ github.ref }}
+  # Lo lanzado a mano (la IPA) va aparte: un push a main no lo cancela.
+  group: apps-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 env:
