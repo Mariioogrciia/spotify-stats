@@ -172,31 +172,21 @@ const quieto = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const CURVA = 'cubic-bezier(.7, 0, .2, 1)';
 
 /** Pasar de historia. Con fotos o portadas en pantalla (que no se pueden deformar), la nueva entra barriendo desde
- *  el lado hacia el que vas. Si no las hay, en 3D: en el estilo «marcador» la nueva cae como la solapa de un panel
- *  de estación; en «profundidad» las dos giran como las caras de un cubo. La vieja ya está oculta para los lectores
- *  de pantalla; solo se sigue viendo hasta que acaba. */
-function cambio(vieja: HTMLElement, nueva: HTMLElement, adelante: boolean, fx: string): Animation[] {
+ *  el lado hacia el que vas. Si no las hay, en 3D: la nueva cae como la solapa de un panel de estación (o sube, si
+ *  vas hacia atrás). La vieja ya está oculta para los lectores de pantalla; solo se sigue viendo hasta que acaba. */
+function cambio(vieja: HTMLElement, nueva: HTMLElement, adelante: boolean): Animation[] {
   vieja.classList.add('wr-sale');
   vieja.setAttribute('aria-hidden', 'true');
   nueva.style.zIndex = '1';
-  const fin = () => { vieja.classList.remove('wr-sale'); vieja.removeAttribute('aria-hidden'); nueva.style.zIndex = ''; vieja.style.zIndex = ''; };
+  const fin = () => { vieja.classList.remove('wr-sale'); vieja.removeAttribute('aria-hidden'); nueva.style.zIndex = ''; };
   const conFotos = [vieja, nueva].some((x) => x.querySelector('.wr-img'));
   let sale: Animation, entra: Animation;
-  if (!conFotos && fx === 'a') {
+  if (!conFotos) {
     const t = { duration: 760, easing: 'cubic-bezier(.3, 1.25, .4, 1)' };
     sale = vieja.animate([{ transform: 'none', filter: 'brightness(1)' }, { transform: 'perspective(1200px) translateZ(-120px)', filter: 'brightness(.35)' }], { duration: 760, easing: CURVA });
     entra = nueva.animate([
       { transform: `perspective(1200px) rotateX(${adelante ? 96 : -96}deg)`, transformOrigin: adelante ? '50% 0' : '50% 100%', filter: 'brightness(.6)' },
       { transform: 'perspective(1200px) rotateX(0)', transformOrigin: adelante ? '50% 0' : '50% 100%', filter: 'brightness(1)' }], t);
-  } else if (!conFotos && fx === 'b') {
-    const t = { duration: 820, easing: CURVA }, g = adelante ? 1 : -1;
-    vieja.style.zIndex = '1';
-    sale = vieja.animate([
-      { transform: 'perspective(1100px) translateZ(0) rotateY(0)', transformOrigin: adelante ? '100% 50%' : '0 50%', filter: 'brightness(1)' },
-      { transform: `perspective(1100px) translateX(${-g * 100}%) rotateY(${-g * 90}deg)`, transformOrigin: adelante ? '100% 50%' : '0 50%', filter: 'brightness(.4)' }], t);
-    entra = nueva.animate([
-      { transform: `perspective(1100px) translateX(${g * 100}%) rotateY(${g * 90}deg)`, transformOrigin: adelante ? '0 50%' : '100% 50%', filter: 'brightness(.4)' },
-      { transform: 'perspective(1100px) translateX(0) rotateY(0)', transformOrigin: adelante ? '0 50%' : '100% 50%', filter: 'brightness(1)' }], t);
   } else {
     const t = { duration: 640, easing: CURVA };
     sale = vieja.animate([{ transform: 'none', filter: 'brightness(1)' }, { transform: `translateX(${adelante ? -30 : 30}%)`, filter: 'brightness(.5)' }], t);
@@ -207,7 +197,7 @@ function cambio(vieja: HTMLElement, nueva: HTMLElement, adelante: boolean, fx: s
   return [sale, entra];
 }
 
-/** Estilo «marcador»: cada cifra voltea en 3D unas cuantas veces, como la solapa de un panel de estación, y se para.
+/** Cada cifra voltea en 3D unas cuantas veces, como la solapa de un panel de estación, y se para.
  *  Lo que se ve al voltear va por encima (`data-r`); el texto de verdad no cambia. */
 function solapas(el: HTMLElement) {
   if (quieto()) return;
@@ -229,27 +219,6 @@ function solapas(el: HTMLElement) {
   });
 }
 
-/** La cifra grande da vueltas como un marcador de estación y se va quedando quieta, cifra a cifra.
- *  El texto de verdad no cambia: lo que gira va por encima (`data-rueda`, ver wrapped.css). */
-function rueda(el: HTMLElement) {
-  if (quieto()) return;
-  const fin = [...(el.textContent ?? '')], digitos = fin.filter((c) => /\d/.test(c)).length;
-  const ESPERA = 420, CADA = 130, t0 = performance.now();
-  let tic = -1;
-  const vuelta = (t: number) => {
-    const pasado = t - t0;
-    if (el.closest<HTMLElement>('.wr-s')?.hidden || pasado > ESPERA + digitos * CADA) { delete el.dataset.rueda; return; }
-    const ahora = Math.floor(pasado / 55);
-    if (ahora !== tic) {
-      tic = ahora;
-      let n = 0;
-      el.dataset.rueda = fin.map((c) => (/\d/.test(c) && pasado < ESPERA + n++ * CADA ? String(Math.floor(Math.random() * 10)) : c)).join('');
-    }
-    requestAnimationFrame(vuelta);
-  };
-  requestAnimationFrame(vuelta);
-}
-
 
 let abierto: HTMLDialogElement | null = null;
 
@@ -259,9 +228,7 @@ export function abrirWrapped(r: Resumen, h: Historial, origen: HTMLElement) {
   const xs = historias(r, h);
   const titulo = r.anio === null ? 'Tu Wrapped de toda tu vida' : `Tu Wrapped de ${r.anio}`;
   const d = document.createElement('dialog');
-  // Prototipo: dos estilos de efectos 3D para elegir (?fx=a «marcador», ?fx=b «profundidad»).
-  const fx = new URLSearchParams(location.search).get('fx') === 'b' ? 'b' : 'a';
-  d.className = `wr wr-fx-${fx}`;
+  d.className = 'wr';
   d.setAttribute('aria-label', titulo);
   d.innerHTML = `
     <div class="wr-barras" aria-hidden="true">${xs.map(() => '<i><b></b></i>').join('')}</div>
@@ -303,9 +270,9 @@ export function abrirWrapped(r: Resumen, h: Historial, origen: HTMLElement) {
     if (antes >= 0) {
       const vieja = ss[antes];
       vieja.hidden = true;
-      if (!quieto()) paso = cambio(vieja, nueva, i > antes, fx);
+      if (!quieto()) paso = cambio(vieja, nueva, i > antes);
     }
-    nueva.querySelectorAll<HTMLElement>('.wr-tipo-cifra > .wr-fig').forEach(fx === 'a' ? solapas : rueda);
+    nueva.querySelectorAll<HTMLElement>('.wr-tipo-cifra > .wr-fig').forEach(solapas);
     if (i === ss.length - 1) pintarCartel();
     barras.forEach((b, k) => b.classList.toggle('hecha', k <= i));
     d.querySelector<HTMLButtonElement>('.wr-atras')!.disabled = i === 0;
@@ -323,16 +290,7 @@ export function abrirWrapped(r: Resumen, h: Historial, origen: HTMLElement) {
     if (!im || verCartel) return;
     void hacerCartel().then((b) => { verCartel = URL.createObjectURL(b); im.src = verCartel; }).catch(() => {});
   };
-  // Estilo «profundidad»: lo grande se inclina hacia donde mueves el ratón o el móvil.
-  const inclina = (x: number, y: number) => { d.style.setProperty('--ry', `${(x * 16).toFixed(1)}deg`); d.style.setProperty('--rx', `${(-y * 12).toFixed(1)}deg`); };
-  const alMover = (e: PointerEvent) => { const b = d.getBoundingClientRect(); inclina(((e.clientX - b.left) / b.width) * 2 - 1, ((e.clientY - b.top) / b.height) * 2 - 1); };
-  const alGirar = (e: DeviceOrientationEvent) => {
-    if (e.gamma === null) return;
-    const lim = (v: number) => Math.max(-1, Math.min(1, v));
-    inclina(lim(e.gamma / 25), lim(((e.beta ?? 45) - 45) / 25));
-  };
-  if (fx === 'b' && !quieto()) { d.addEventListener('pointermove', alMover); addEventListener('deviceorientation', alGirar); }
-  d.addEventListener('close', () => { removeEventListener('deviceorientation', alGirar); if (verCartel) URL.revokeObjectURL(verCartel); removeEventListener('resize', alCambiar); d.remove(); if (abierto === d) abierto = null; origen.focus(); });
+  d.addEventListener('close', () => { if (verCartel) URL.revokeObjectURL(verCartel); removeEventListener('resize', alCambiar); d.remove(); if (abierto === d) abierto = null; origen.focus(); });
   d.querySelector('.wr-cerrar')!.addEventListener('click', cerrar);
   d.querySelector('.wr-atras')!.addEventListener('click', () => ir(actual - 1));
   d.querySelector('.wr-sigue')!.addEventListener('click', () => ir(actual + 1));
