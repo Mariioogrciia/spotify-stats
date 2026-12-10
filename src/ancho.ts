@@ -1,39 +1,22 @@
-// Pantallas anchas (≥ 1600 px): a la izquierda, tu ficha y, debajo, una de tres cosas (prototipo para elegir):
-//   ?rail=mes      → «Tu mes»: tu nº 1, tu canción del mes, tus géneros y lo que llevas hoy.
-//   ?rail=accesos  → accesos: Compatibilidad, tu historial, la paleta y abrir Spotify.
-//   ?rail=solo     → solo la ficha, fija.
-// Se guarda en este dispositivo; ?rail=no vuelve a la de por defecto («mes»).
+// Pantallas anchas (≥ 1600 px): a la izquierda, tu ficha y debajo «Tu mes» (tu nº 1, tu canción, tus géneros
+// y lo que llevas hoy) y los atajos (Compatibilidad, tu historial, abrir Spotify y la paleta).
 import { recientes } from './diario';
 import { aplicarPaleta, paletaActual, PALETAS, type Paleta } from './paleta';
 import { durText, esc, icon } from './ui';
 import { enlace, enlaceArtista, foto, nombres, topArtistas, topCanciones } from './views/piezas';
 
-type Rail = 'mes' | 'accesos' | 'solo';
-const RAILS: Rail[] = ['mes', 'accesos', 'solo'];
-
-export function railActual(): Rail {
-  const u = new URL(location.href), q = u.searchParams.get('rail');
-  if (q !== null) {
-    if ((RAILS as string[]).includes(q)) localStorage.setItem('ss.rail', q); else localStorage.removeItem('ss.rail');
-    u.searchParams.delete('rail');
-    history.replaceState(history.state, '', u);
-  }
-  const v = localStorage.getItem('ss.rail');
-  return (RAILS as string[]).includes(v ?? '') ? (v as Rail) : 'mes';
-}
-
 export function montarRail(caja: HTMLElement, signal: AbortSignal) {
   // Solo se ve en pantallas anchas: hasta entonces no pide nada.
   const mq = matchMedia('(min-width: 1600px)');
   if (mq.matches) pintarRail(caja, signal);
-  else mq.addEventListener('change', () => { if (mq.matches && !caja.dataset.rail) pintarRail(caja, signal); }, { signal });
+  else mq.addEventListener('change', () => { if (mq.matches && !caja.dataset.listo) pintarRail(caja, signal); }, { signal });
 }
 
 function pintarRail(caja: HTMLElement, signal: AbortSignal) {
-  const r = railActual();
-  caja.dataset.rail = r;
-  if (r === 'mes') void tuMes(caja, signal);
-  if (r === 'accesos') accesos(caja, signal);
+  caja.dataset.listo = '1';
+  caja.innerHTML = '<div class="rail-mes"></div><div class="rail-atajos"></div>';
+  void tuMes(caja.querySelector('.rail-mes')!, signal);
+  accesos(caja.querySelector('.rail-atajos')!, signal);
 }
 
 async function tuMes(caja: HTMLElement, signal: AbortSignal) {
@@ -59,11 +42,11 @@ async function tuMes(caja: HTMLElement, signal: AbortSignal) {
 }
 
 function accesos(caja: HTMLElement, signal: AbortSignal) {
-  const btn = (href: string, ic: string, txt: string, sub: string, fuera = false) =>
-    `<a class="rail-acc" href="${href}"${fuera ? ' target="_blank" rel="noopener"' : ''}>${icon(ic)}<span><b>${txt}</b><span>${sub}</span></span></a>`;
+  const btn = (href: string, ic: string, txt: string, _sub: string, fuera = false) =>
+    `<a class="rail-acc" href="${href}"${fuera ? ' target="_blank" rel="noopener"' : ''}>${icon(ic)}<b>${txt}</b></a>`;
   caja.innerHTML = `<section class="rail-card" aria-labelledby="acc-h"><h2 id="acc-h">Atajos</h2>
     ${btn('#compatibilidad', 'corazon', 'Compatibilidad', 'Compárate con un amigo')}
-    ${btn('#historial', 'clock', 'Tu historial', 'Tu Wrapped de toda tu vida')}
+    ${btn('#historial', 'clock', 'Tu historial y tu Wrapped', '')}
     ${btn('https://open.spotify.com', 'out', 'Abrir Spotify', 'En otra pestaña', true)}
     <fieldset class="rail-pal"><legend>Paleta</legend><div>${PALETAS.map(([k, l]) => `<label><input type="radio" name="rail-pal" value="${k}"${k === paletaActual() ? ' checked' : ''}><span class="pal-mini" data-paleta="${k}" aria-hidden="true"><i></i><i></i><i></i></span><span class="nm">${l}</span></label>`).join('')}</div></fieldset>
   </section>`;
