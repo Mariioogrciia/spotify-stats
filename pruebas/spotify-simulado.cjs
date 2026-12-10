@@ -219,7 +219,9 @@ function dentroDe(x) {
   const desde = Date.parse(x.desde ?? '2024-01-01T12:00:00Z'), hasta = Date.parse(x.hasta ?? '2026-10-01T12:00:00Z');
   const fuera = cosas.map((c, k) => {
     const at = x.sinFechas ? '1970-01-01T00:00:00Z' : sinMs(Math.round((desde + ((hasta - desde) * k) / Math.max(1, cosas.length - 1)) / 1000) * 1000);
-    return { added_at: at, added_by: { id: YO.id, type: 'user' }, is_local: !!c?.is_local, [x.antigua ? 'track' : 'item']: c };
+    // En la colaborativa, una de cada dos la añadió Lucía.
+    const quien = x.colaborativa && k % 2 ? LUCIA : YO;
+    return { added_at: at, added_by: { id: quien.id, type: 'user' }, is_local: !!c?.is_local, [x.antigua ? 'track' : 'item']: c };
   });
   dentroCache.set(x.id, fuera);
   return fuera;
@@ -2077,7 +2079,7 @@ const ESCENARIOS = {
     ok(cuenta(S, '/me/playlists?limit=50') === 1 && cuenta(S, '/me/albums?limit=50') === 1 && cuenta(S, '/me/following?type=artist&limit=50') === 1, 'playlists, álbumes y seguidos, una petición cada uno');
     ok(['short_term', 'medium_term', 'long_term'].every((r) => cuenta(S, `/me/top/artists?time_range=${r}`) === 1), 'tus tres tops de artistas, una vez cada uno');
     const alt = await p.$$eval('.two', (n) => n.map((d) => [...d.children].map((c) => Math.round(c.getBoundingClientRect().height))));
-    ok(alt.length === 3 && alt.every((x) => x.length === 2 && x[0] === x[1]), 'tarjetas parejas a la misma altura', alt);
+    ok(alt.length === 7 && alt.every((x) => x.length === 2 && x[0] === x[1]), 'tarjetas parejas a la misma altura', alt);
     ok((await rotasDe(p)).length === 0, 'ninguna imagen rota', await rotasDe(p));
     const d = await desborde(p);
     ok(d.scroll <= 0 && !d.fuera.length, 'sin desborde', d);
@@ -2281,6 +2283,44 @@ const ESCENARIOS = {
     ok(cuenta(S2, '/me/playlists') === 4, 'tres intentos con el fallo y uno al volver a probar', cuenta(S2, '/me/playlists'));
     ok(excepciones(r.errs).length === 0, 'sin excepciones', r.errs);
     await r.ctx.close();
+  },
+
+  async bibliotecaAnadidas(b) {
+    const S = escenario();
+    const { ctx, p, errs } = await abrir(b, S, { hash: '#biblioteca', reloj: AHORA_FIJO, dsf: 2 });
+    await esperarBiblioteca(p);
+    await p.waitForFunction(() => !document.querySelector('#an-stats[aria-busy], #an-gen[aria-busy], #an-art[aria-busy]'), null, { timeout: 15000 });
+    // Lo esperado, sacado de las mismas playlists simuladas: tuyas o colaborativas, solo canciones, solo las que añadiste tú.
+    const mias = PLAYLISTS.filter((x) => x.owner === YO);
+    const anad = mias.flatMap((x) => dentroDe(x).map((it) => ({ x, it, c: it.item ?? it.track }))
+      .filter(({ it, c }) => c && c.type !== 'episode' && it.added_by.id === YO.id));
+    const conFecha = anad.filter(({ it }) => Date.parse(it.added_at) >= Date.UTC(2008, 0, 1));
+    const st = await p.$$eval('#an-stats .stat', (n) => n.map((x) => [x.querySelector('.l').textContent, x.querySelector('.v').textContent, x.querySelector('.n').textContent]));
+    const enPls = new Set(anad.map(({ x }) => x.id)).size;
+    ok(st[0][0] === 'Canciones añadidas' && st[0][1] === anad.length.toLocaleString('es-ES') && st[0][2] === `en ${enPls} playlists`, 'cuántas has añadido tú y en cuántas playlists', [st[0], anad.length, enPls]);
+    const esteAnio = conFecha.filter(({ it }) => anioMadrid(Date.parse(it.added_at)) === anioMadrid(AHORA_FIJO)).length;
+    ok(st[3][1] === String(esteAnio), 'las de este año', [st[3], esteAnio]);
+    ok(anad.some(({ x }) => x.id === 'pl-asturias') && anad.filter(({ x }) => x.id === 'pl-asturias').length === 10, 'de la colaborativa, solo las 10 que añadiste tú (las de Lucía, no)');
+    const meses = await p.$$eval('#an-meses table tbody tr', (n) => n.map((r) => [...r.cells].map((c) => c.textContent)));
+    ok(meses.length === 12 && /diciembre de 2026$/.test(meses[11][0]), 'doce meses, hasta este', meses.map((m) => m[0]));
+    const anios = await p.$$eval('#an-anios table tbody tr', (n) => n.map((r) => Number(r.cells[1].textContent.replace(/\./g, ''))));
+    ok(anios.reduce((a, x) => a + x, 0) === conFecha.length, 'año a año suman todas las que tienen fecha (las de «1970» no)', [anios, conFecha.length]);
+    const ult = await p.$$eval('#an-ult li', (n) => n.map((x) => x.querySelector('.meta > span:last-child').textContent));
+    ok(ult.length === 5 && ult.every((x) => x.startsWith('En ')), 'lo último, con la playlist', ult);
+    const donde = await p.$$eval('#an-pls li', (n) => n.map((x) => [x.querySelector('.lab').textContent, x.querySelector('a').getAttribute('href'), x.querySelector('a').target]));
+    ok(donde[0][0] === 'Gym' && donde[0][1] === '#biblioteca/pl-gym' && !donde[0][2], 'dónde más añades: Gym, y abre la playlist aquí', donde);
+    const rep = await p.$$eval('#an-rep li .d', (n) => n.map((x) => x.textContent));
+    ok(rep.length >= 1 && rep.every((x) => /^\d+ playlists$/.test(x)), 'las que repites, con en cuántas playlists', rep);
+    ok((await p.$$('#an-gen .hb li')).length > 0, 'tus géneros, de los artistas a los que más añades');
+    // Cada playlist tuya se pide una vez, y al abrir una no se vuelve a pedir.
+    ok(cuenta(S, '/playlists/pl-gym?') + cuenta(S, '/playlists/pl-gym') <= 3 && cuenta(S, '/playlists/pl-exitos') === 0, 'se leen solo tus playlists (las de otros, no)');
+    const antes = cuenta(S, '/playlists/pl-gym');
+    await p.click('#an-pls a[href="#biblioteca/pl-gym"]');
+    await p.waitForURL(/#biblioteca\/pl-gym$/);
+    await p.waitForFunction(() => !document.querySelector('#hero[aria-busy]'));
+    ok(cuenta(S, '/playlists/pl-gym') === antes, 'al abrir Gym no se pide otra vez', [antes, cuenta(S, '/playlists/pl-gym')]);
+    ok(errs.length === 0, 'sin errores en la consola', errs);
+    await ctx.close();
   },
 
   async bibliotecaMuchas(b) {

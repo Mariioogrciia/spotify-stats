@@ -299,3 +299,9 @@ html.paleta-cambia * { transition: background-color .35s ease, color .35s ease, 
 }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .setlist.rec .t { flex: none; }
+
+/* Biblioteca → «Lo que añades a tus playlists»: un titular de bloque fuera de las tarjetas. */
+.an-cab { margin-top: 18px; }
+.an-cab h2 { font-size: 40px; }
+#an-aviso:empty { display: none; }
+@media (max-width: 720px) { .an-cab { margin-top: 8px; } .an-cab h2 { font-size: 30px; } }

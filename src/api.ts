@@ -29,7 +29,9 @@ export interface PlaylistLite {
   owner: { id: string; display_name?: string | null; external_urls?: Partial<Enlaces> };
   items?: Cuantos | null; tracks?: Cuantos | null; external_urls: Enlaces;
 }
-export interface PlaylistItem { added_at?: string | null; is_local?: boolean; item?: Track | Episode | null; track?: Track | Episode | null }
+export interface PlaylistItem {
+  added_at?: string | null; added_by?: { id?: string | null } | null; is_local?: boolean; item?: Track | Episode | null; track?: Track | Episode | null;
+}
 export interface Playlist extends Omit<PlaylistLite, 'items' | 'tracks'> {
   items?: (Paging<PlaylistItem> & Cuantos) | null; tracks?: (Paging<PlaylistItem> & Cuantos) | null;
 }

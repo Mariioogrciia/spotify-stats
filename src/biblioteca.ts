@@ -37,7 +37,7 @@ async function seguirNext<T>(primera: Paging<T> | null, max: number): Promise<Li
 }
 
 /** Hace `fn` con cada elemento, `n` a la vez. */
-async function aLaVez<T>(xs: T[], n: number, fn: (x: T) => Promise<void>) {
+export async function aLaVez<T>(xs: T[], n: number, fn: (x: T) => Promise<void>) {
   let i = 0;
   const trabajador = async () => { while (i < xs.length) await fn(xs[i++]); };
   await Promise.all(Array.from({ length: Math.min(n, xs.length) }, trabajador));
@@ -181,9 +181,9 @@ export function porAnioGuardado(xs: { added_at: string }[], hoy = new Date()): {
 }
 
 /** Spotify abrió en 2008: una fecha anterior es de relleno (las playlists muy viejas traen 1970). */
-const DESDE_SPOTIFY = Date.UTC(2008, 0, 1);
+export const DESDE_SPOTIFY = Date.UTC(2008, 0, 1);
 
-const esCancion = (x: Track | Episode | null | undefined): x is Track => !!x && x.type !== 'episode';
+export const esCancion = (x: Track | Episode | null | undefined): x is Track => !!x && x.type !== 'episode';
 
 export interface ResumenPlaylist extends Epocas {
   canciones: Track[];

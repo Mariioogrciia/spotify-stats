@@ -10,6 +10,7 @@ import {
   type PlaylistEntera,
 } from '../biblioteca';
 import { ajustarTextos } from '../fit';
+import { cargarAnadidas, htmlAnadidas } from './anadidas';
 import { barras, columnas, num, tabla } from '../graficos';
 import { RANGES, state } from '../store';
 import { cuantos, durText, esc, haceCuanto, icon } from '../ui';
@@ -18,7 +19,7 @@ import {
   fotosDeArtistas, FUERA, nombres, siFalla, topArtistas, verTodo,
 } from './piezas';
 
-interface Ctx { vista: HTMLElement; alCaducar: () => void; vigente: () => boolean }
+export interface Ctx { vista: HTMLElement; alCaducar: () => void; vigente: () => boolean }
 type Ver = ReturnType<typeof verTodo>;
 
 let turno = 0;
@@ -27,12 +28,12 @@ const A_LA_VISTA = { pls: 12, sig: 16, alb: 16, can: 20 };
 /** El filtro de playlists elegido: se mantiene al abrir una playlist y volver. */
 let filtro: 'todas' | 'mias' | 'otros' = 'todas';
 
-const COLORES = { marca: 'var(--mark)', eje: 'var(--text-2)', valor: 'var(--ink)', linea: 'var(--line)' };
+export const COLORES = { marca: 'var(--mark)', eje: 'var(--text-2)', valor: 'var(--ink)', linea: 'var(--line)' };
 const SIN_DATO = '—';
 const fecha = (ms: number) => new Date(ms).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
-const MES = 30 * 864e5;
+export const MES = 30 * 864e5;
 /** «hace 2 h», «ayer», «hace 5 días»; de hace más de un mes, la fecha («3 mar 2024»). */
-const cuandoFue = (iso: string) => {
+export const cuandoFue = (iso: string) => {
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms)) return '';
   return Date.now() - ms < MES ? haceCuanto(iso) : new Date(ms).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -52,7 +53,7 @@ export function pintarBiblioteca(vista: HTMLElement, { alCaducar }: { alCaducar:
 }
 
 /** 401: se sale. 403: a la sesión le falta el permiso, se explica. Cualquier otro fallo: el aviso de esa parte. */
-function siFallaAqui(ctx: Ctx, e: unknown, pintarAviso: () => void) {
+export function siFallaAqui(ctx: Ctx, e: unknown, pintarAviso: () => void) {
   if (!ctx.vigente()) return;
   if (e instanceof ApiError && e.status === 403) { pintarPermiso(ctx.vista); return; }
   siFalla(e, ctx.alCaducar, pintarAviso);
@@ -109,7 +110,7 @@ function nota(l: Lista<unknown>, tope: (n: string) => string) {
 const topeMeGusta = (n: string) => `Cuentan tus ${n} me gusta más recientes.`;
 
 /** Los artistas que más salen, con su foto cuando llega (si no llega, el hueco: nunca una foto inventada). */
-async function pintarQuienes(ctx: Ctx, el: HTMLElement, top: ArtistaCuenta[], vacioTexto: string) {
+export async function pintarQuienes(ctx: Ctx, el: HTMLElement, top: ArtistaCuenta[], vacioTexto: string) {
   el.removeAttribute('aria-busy');
   if (!top.length) { el.innerHTML = `<p class="vacio">${esc(vacioTexto)}</p>`; return; }
   const html = (fotos?: Map<string, string>) => barras(top.map((a) => ({
@@ -124,7 +125,7 @@ async function pintarQuienes(ctx: Ctx, el: HTMLElement, top: ArtistaCuenta[], va
 const decadaLarga = (d: number) => `De ${d} a ${d + 9}`;
 
 /** De qué época son unas canciones: columnas por década, la edad media y la más antigua. */
-function pintarEpocas(fig: HTMLElement, sub: HTMLElement, e: Epocas, de: string) {
+export function pintarEpocas(fig: HTMLElement, sub: HTMLElement, e: Epocas, de: string) {
   fig.removeAttribute('aria-busy');
   if (!e.porDecada.length || e.edadMedia === null || !e.masAntigua) {
     fig.innerHTML = '<p class="vacio">Spotify no dice de qué año son.</p>';
@@ -150,6 +151,7 @@ function pintarResumen(ctx: Ctx) {
     <div class="title-row"><div><h1>Tu biblioteca</h1><p class="sub">Tus playlists, tus me gusta y los artistas que sigues.</p></div></div>
     <section class="card hero" id="hero" aria-label="Tu primer me gusta" aria-busy="true">${esqueletoHero()}</section>
     <div class="stats" id="stats">${stat('mg', 'Me gusta')}${stat('pls', 'Playlists')}${stat('sig', 'Artistas que sigues')}${stat('alb', 'Álbumes guardados')}</div>
+    ${htmlAnadidas()}
     <section class="card" id="pls" aria-busy="true">
       <div class="sec-head"><div><h2>Tus playlists</h2><p id="pls-sub"></p></div><button class="more" type="button" id="ver-pls" aria-controls="pls-2" aria-expanded="false" hidden></button></div>
       <div class="chips" role="group" aria-label="Qué playlists" id="pls-filtro" hidden></div>
@@ -199,6 +201,7 @@ function pintarResumen(ctx: Ctx) {
     ${credito()}`;
   const q = (id: string) => $(vista, id);
   void cargarPlaylists(ctx, verTodo(q('ver-pls') as HTMLButtonElement, q('pls-2'), 'las'));
+  void cargarAnadidas(ctx);
   void cargarMeGusta(ctx);
   void cargarSeguidos(ctx, verTodo(q('ver-sig') as HTMLButtonElement, q('sig-2'), 'los'));
   void cargarAlbumes(ctx, verTodo(q('ver-alb') as HTMLButtonElement, q('alb-2'), 'los'));
