@@ -337,6 +337,18 @@ export interface Resumen {
   nuevos: { cuantos: number; a: number; c: number; ms: number } | null;
   /** Cómo escuchas, de las escuchas que lo traen (`n`): en aleatorio, sin conexión (ms), y cómo acaban y empiezan. */
   como: { n: number; ms: number; aleatorio: number; offlineMs: number; fin: number[]; inicio: number[] } | null;
+  /** ms de cada día (días desde 1970) con música. */
+  porDia: Map<number, number>;
+  /** La sesión más larga (se corta tras más de 30 min sin música): cuánto duró, cuándo empezó y acabó (ms) y cuántas sonaron. */
+  maraton: { ms: number; ini: number; fin: number; n: number } | null;
+  /** La canción puesta más veces seguidas (cada una de 30 s o más) y el día. */
+  bucle: { c: number; veces: number; dia: number } | null;
+  /** Artistas nuevos (sin ninguna reproducción antes) en cada periodo de `periodos`, y los 5 nuevos con más minutos. */
+  descubiertos: { porPeriodo: { clave: number; n: number }[]; top: { a: number; c: number; ms: number }[] };
+  /** Puesto (1 a 10, o null si más abajo) de tus 5 artistas en cada periodo de `periodos`. */
+  carrera: { a: number; puestos: (number | null)[] }[];
+  /** Los pódcast que más suenan: programa (posición en `shows`) y ms. */
+  topShows: { s: number; ms: number }[];
 }
 
 const indices = (n: number) => Array.from({ length: n }, (_, i) => i);
@@ -471,11 +483,54 @@ export function resumir(h: Historial, anio: number | null): Resumen {
     if (cm.n) comoR = cm;
   }
 
+  // Maratón: la sesión más larga. Bucle: la misma canción seguida más veces.
+  let maraton: Resumen['maraton'] = null, bucle: Resumen['bucle'] = null;
+  for (let i = i0, ini = -1, n = 0, finAntes = -Infinity, seguidas = 0; i < i1; i++) {
+    const fin = g.t[i] * 1000, empieza = fin - g.ms[i];
+    if (empieza - finAntes > 30 * 60_000) { ini = empieza; n = 0; }
+    n++;
+    finAntes = Math.max(finAntes, fin);
+    if (!maraton || finAntes - ini > maraton.ms) maraton = { ms: finAntes - ini, ini, fin: finAntes, n };
+    if (g.ms[i] >= UMBRAL) {
+      seguidas = i > i0 && g.c[i] === g.c[i - 1] && g.ms[i - 1] >= UMBRAL ? seguidas + 1 : 1;
+      if (seguidas >= 2 && (!bucle || seguidas > bucle.veces)) bucle = { c: g.c[i], veces: seguidas, dia: h.dia[i] };
+    } else seguidas = 0;
+  }
+
+  // Descubrimientos: la primera reproducción de cada artista en todo el historial, contada en su periodo.
+  const primeraVez = new Int32Array(nA).fill(-1);
+  for (let i = 0; i < g.t.length; i++) if (g.ms[i] >= UMBRAL && primeraVez[g.artistaDe[g.c[i]]] < 0) primeraVez[g.artistaDe[g.c[i]]] = i;
+  const nuevosPor = new Map<number, number>(), nuevosAqui: number[] = [];
+  for (let a = 0; a < nA; a++) {
+    const i = primeraVez[a];
+    if (i < i0 || i >= i1) continue;
+    nuevosAqui.push(a);
+    const k = unidad === 'anio' ? h.anio[i] : h.anio[i] * 12 + h.mes[i];
+    nuevosPor.set(k, (nuevosPor.get(k) ?? 0) + 1);
+  }
+  const descubiertos: Resumen['descubiertos'] = {
+    porPeriodo: periodos.map((p) => ({ clave: p.clave, n: nuevosPor.get(p.clave) ?? 0 })),
+    top: nuevosAqui.sort((x, y) => msA[y] - msA[x]).slice(0, 5).map((a) => ({ a, c: suCancion[a], ms: msA[a] })),
+  };
+
+  // La carrera: el puesto de tus 5 primeros en cada periodo (solo hasta el 10).
+  const puestoEn = new Map<number, Map<number, number>>();
+  for (const [k, am] of artistasPor) puestoEn.set(k, new Map([...am].sort((x, y) => y[1] - x[1]).slice(0, 10).map(([a], i) => [a, i + 1])));
+  const carrera = periodos.length >= 2
+    ? topArtistas.slice(0, 5).map(({ a }) => ({ a, puestos: periodos.map((p) => puestoEn.get(p.clave)?.get(a) ?? null) }))
+    : [];
+
   let podcastMs = 0;
-  for (let i = 0; i < g.pt.length; i++) if (anio === null || h.panio[i] === anio) podcastMs += g.pms[i];
+  const msShow = new Map<number, number>();
+  for (let i = 0; i < g.pt.length; i++) {
+    if (anio !== null && h.panio[i] !== anio) continue;
+    podcastMs += g.pms[i];
+    msShow.set(g.ps[i], (msShow.get(g.ps[i]) ?? 0) + g.pms[i]);
+  }
+  const topShows = [...msShow].sort((x, y) => y[1] - x[1]).slice(0, 5).map(([s, ms]) => ({ s, ms }));
 
   return {
-    anio, ms, podcastMs, unidad, periodos, calor, topArtistas, topCanciones, fiel, saltada, mejor, primera, diaRecord, nuevos, como: comoR,
+    anio, ms, podcastMs, unidad, periodos, calor, topArtistas, topCanciones, fiel, saltada, mejor, primera, diaRecord, nuevos, como: comoR, porDia: msDia, maraton, bucle, descubiertos, carrera, topShows,
     desde: i1 > i0 ? g.t[i0] * 1000 - g.ms[i0] : 0, hasta: i1 > i0 ? g.t[i1 - 1] * 1000 : 0,
     entradas: i1 - i0, reproducciones, saltadas,
     canciones: veces.reduce((s, v) => s + (v > 0 ? 1 : 0), 0), artistas: conReproduccion.reduce((s, v) => s + v, 0),

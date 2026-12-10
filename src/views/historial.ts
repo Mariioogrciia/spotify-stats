@@ -5,7 +5,7 @@ import { enlaceBusqueda, enlaceCancion, fichaArtista, fichaCancion, type Ficha }
 import { cargarDiario, borrarDiario, conDiario, versionDiario } from '../diario';
 import { ajustarTextos } from '../fit';
 import { abrirWrapped } from '../wrapped';
-import { barras, columnas, DIAS, leyendaCalor, mapaDeCalor, minutos, num, tabla } from '../graficos';
+import { barras, calendario, carrera, COLORES_SERIE, columnas, DIAS, leyendaCalor, mapaDeCalor, minutos, num, tabla } from '../graficos';
 import {
   borrarHistorial, cargarHistorial, FIN, INICIO, guardarHistorial, juntar, leerSubida, preparar, resumir, talDiaComoHoy, type Guardado, type Historial,
   type Apunte, type Lectura, type Resumen,
@@ -241,6 +241,15 @@ function pintarDatos(vista: HTMLElement, cuenta: string, h: Historial, mensaje: 
       <div class="sec-head"><div><h2>Cuándo escuchas</h2><p id="pico"></p></div></div>
       <figure class="chart calor"><div id="calor"></div>${leyendaCalor()}<figcaption>Minutos por día de la semana y hora.</figcaption><div id="calor-tabla"></div></figure>
     </section>
+    <section class="card" id="cal-card">
+      <div class="sec-head"><div><h2 id="cal-h"></h2><p id="cal-p"></p></div></div>
+      <figure class="chart cal"><div id="cal"></div>${leyendaCalor()}<figcaption id="cal-cap"></figcaption><div id="cal-tabla"></div></figure>
+    </section>
+    <section class="card" id="carrera-card" hidden>
+      <div class="sec-head"><div><h2>La carrera de tus artistas</h2><p id="carrera-p"></p></div></div>
+      <ul class="leyenda" id="carrera-ley"></ul>
+      <figure class="chart"><div id="carrera"></div><div id="carrera-tabla"></div></figure>
+    </section>
     <section class="card" id="como" hidden>
       <div class="sec-head"><div><h2>Cómo escuchas</h2><p id="como-p"></p></div></div>
       <div class="como-dos" id="como-dos"></div>
@@ -255,6 +264,20 @@ function pintarDatos(vista: HTMLElement, cuenta: string, h: Historial, mensaje: 
         <ul class="facts fill" id="facts"></ul>
       </section>
     </div>
+    <div class="two" id="par-desc">
+      <section class="card" id="desc-card">
+        <div class="sec-head"><div><h2>Descubrimientos</h2><p id="desc-p"></p></div></div>
+        <div id="desc"></div>
+      </section>
+      <section class="card">
+        <div class="sec-head"><div><h2>Tus récords</h2><p>Tus días y tus ratos más largos.</p></div></div>
+        <ul class="facts" id="records"></ul>
+      </section>
+    </div>
+    <section class="card" id="pod-card" hidden>
+      <div class="sec-head"><div><h2>Tus pódcast</h2><p id="pod-p"></p></div></div>
+      <div id="pod"></div>
+    </section>
     <section class="card" id="can-100" hidden>
       <div class="sec-head"><div><h2 id="can-100-h"></h2><p>Por las veces que las has puesto, contando las que sonaron al menos 30 segundos.</p></div></div>
       <ol class="lista100" id="can-100-l"></ol>
@@ -306,6 +329,11 @@ function pintarAnio(vista: HTMLElement, h: Historial, ver: Ver) {
   pintarComo(vista, r, h);
   pintarHimnos(vista, r, h, vigente, ver.can);
   pintarCuriosidades(q('facts'), r, h, vigente);
+  pintarCalendario(vista, r);
+  pintarCarrera(vista, r, h);
+  pintarDescubrimientos(vista, r, h);
+  pintarRecords(q('records'), r, h, vigente);
+  pintarPodcast(vista, r, h);
   ajustarTextos(vista);
 }
 
@@ -447,7 +475,6 @@ interface Curiosidad { titulo: string; texto: string; icono?: string; artista?: 
 
 function pintarCuriosidades(ul: HTMLElement, r: Resumen, h: Historial, vigente: () => boolean) {
   const g = h.g, xs: Curiosidad[] = [];
-  const autor = (c: number) => g.artistas[g.artistaDe[c]];
   if (r.racha) {
     const { dias, desde, hasta } = r.racha, mismoAnio = new Date(desde * 864e5).getUTCFullYear() === new Date(hasta * 864e5).getUTCFullYear();
     xs.push({ icono: 'fuego', titulo: `${num(dias)} días seguidos`, texto: `Tu racha más larga. Del ${fechaDia(desde, !mismoAnio)} al ${fechaDia(hasta)}, sin fallar ni uno.` });
@@ -491,6 +518,14 @@ function pintarCuriosidades(ul: HTMLElement, r: Resumen, h: Historial, vigente: 
       texto: `Tal día como hoy, hace ${hace === 1 ? 'un año' : `${hace} años`} (${fechaDia(dia)}): la pusiste ${veces === 1 ? 'una vez' : `${num(veces)} veces`}, con ${minutos(ms / 60000)} de música ese día.`,
     });
   }
+  filas(ul, xs.length);
+  if (xs.length) pintarLista(ul, xs, h, vigente);
+  else ul.innerHTML = '<li class="vacio">Aún hay pocas escuchas para sacar curiosidades.</li>';
+}
+
+/** Pinta una lista de curiosidades (o récords): con su icono, o con la foto de quien sale cuando llega. */
+function pintarLista(ul: HTMLElement, xs: Curiosidad[], h: Historial, vigente: () => boolean) {
+  const g = h.g, autor = (c: number) => g.artistas[g.artistaDe[c]];
   const enlace = (x: Curiosidad) =>
     x.artista ? enlaceBusqueda(g.artistas[x.artista.a]) : x.cancion !== undefined ? enlaceCancion(g.canciones[x.cancion], autor(x.cancion), g.ids[x.cancion] || undefined) : '';
   const html = (x: Curiosidad, _i: number, f?: Ficha) => {
@@ -502,9 +537,131 @@ function pintarCuriosidades(ul: HTMLElement, r: Resumen, h: Historial, vigente: 
   const ficha = (x: Curiosidad) =>
     x.artista ? fichaArtista(g.artistas[x.artista.a], x.artista.c >= 0 ? g.ids[x.artista.c] : undefined)
       : x.cancion !== undefined ? fichaCancion(g.canciones[x.cancion], autor(x.cancion), g.ids[x.cancion] || undefined) : null;
-  filas(ul, xs.length);
-  if (xs.length) progresivo(ul, xs, html, ficha, vigente);
-  else ul.innerHTML = '<li class="vacio">Aún hay pocas escuchas para sacar curiosidades.</li>';
+  progresivo(ul, xs, html, ficha, vigente);
+}
+
+/** Duración legible: «3 h y 20 min», «45 min». */
+const duracion = (ms: number) => {
+  const m = Math.round(ms / 60000), hh = Math.floor(m / 60), mm = m % 60;
+  return hh ? `${cuantos(hh, 'hora', 'horas')}${mm ? ` y ${mm} min` : ''}` : minutos(m);
+};
+
+/** El año día a día: el elegido o, en «Todo», el más reciente. */
+function pintarCalendario(vista: HTMLElement, r: Resumen) {
+  const q = (id: string) => vista.querySelector<HTMLElement>(`#${id}`)!;
+  const claves = [...r.porDia.keys()], d0 = Math.min(...claves), d1 = Math.max(...claves);
+  const anio = r.anio ?? new Date(d1 * 864e5).getUTCFullYear();
+  const ini = Date.UTC(anio, 0, 1) / 864e5, fin = Date.UTC(anio + 1, 0, 1) / 864e5;
+  // Si el año está a medias (el primero o el de ahora), se cuentan solo los días que cubre el historial.
+  const primero = Math.max(ini, d0), ultimo = Math.min(fin - 1, d1);
+  const porMes = Array.from({ length: 12 }, () => ({ ms: 0, dias: 0 }));
+  let conMusica = 0;
+  for (const [d, v] of r.porDia) {
+    if (d < ini || d >= fin || v <= 0) continue;
+    conMusica++;
+    const m = new Date(d * 864e5).getUTCMonth();
+    porMes[m].ms += v; porMes[m].dias++;
+  }
+  const total = Math.max(1, ultimo - primero + 1);
+  q('cal-h').textContent = r.anio === null ? `Tu ${anio}, día a día` : 'Día a día';
+  q('cal-p').textContent = `Con música ${cuantos(conMusica, 'día', 'días')} de ${num(total)}${conMusica === total ? ': todos.' : '.'}`;
+  q('cal-cap').textContent = `Minutos de cada día de ${anio}.`;
+  const sitio = document.createElement('div');
+  sitio.id = 'cal';
+  q('cal').replaceWith(sitio);
+  calendario(sitio, r.porDia, anio, `Minutos de cada día de ${anio}`, (d) => fechaDia(d), [primero, ultimo]);
+  q('cal-tabla').innerHTML = tabla(`Minutos y días con música de cada mes de ${anio}`, ['Mes', 'Minutos', 'Días con música'],
+    porMes.map((x, m) => [mayuscula(MESES[m]), num(x.ms / 60000), num(x.dias)]));
+}
+
+/** Cómo suben y bajan tus 5 artistas, periodo a periodo (en su top 10). */
+function pintarCarrera(vista: HTMLElement, r: Resumen, h: Historial) {
+  const q = (id: string) => vista.querySelector<HTMLElement>(`#${id}`)!;
+  const card = q('carrera-card');
+  card.hidden = !r.carrera.length;
+  if (!r.carrera.length) return;
+  const g = h.g, porAnio = r.unidad === 'anio';
+  const series = r.carrera.map((x) => ({ nombre: g.artistas[x.a], puestos: x.puestos }));
+  q('carrera-p').textContent = `El puesto de tus 5 primeros cada ${porAnio ? 'año' : 'mes'}, mientras están en tu top 10.`;
+  q('carrera-ley').innerHTML = series.map((s, k) =>
+    `<li><i style="background:${COLORES_SERIE[k]}" aria-hidden="true"></i>${esc(s.nombre)}</li>`).join('');
+  const corto = (i: number) => {
+    const k = r.periodos[i].clave;
+    return porAnio ? String(k) : `${MESES[k % 12].slice(0, 3)}${r.anio === null && k % 12 === 0 ? ` ${String(Math.floor(k / 12)).slice(2)}` : ''}`;
+  };
+  const sitio = document.createElement('div');
+  sitio.id = 'carrera';
+  q('carrera').replaceWith(sitio);
+  const titulo = `El puesto de tus 5 primeros artistas cada ${porAnio ? 'año' : 'mes'}`;
+  carrera(sitio, series, corto, (i) => nombrePeriodo(r, r.periodos[i].clave), titulo);
+  q('carrera-tabla').innerHTML = tabla(titulo, [porAnio ? 'Año' : 'Mes', ...series.map((s) => s.nombre)],
+    r.periodos.map((p, i) => [nombrePeriodo(r, p.clave), ...series.map((s) => (s.puestos[i] === null ? '—' : `nº ${s.puestos[i]}`))]));
+}
+
+/** Artistas que suenan por primera vez en cada periodo y, en un año, los que más minutos se llevaron. */
+function pintarDescubrimientos(vista: HTMLElement, r: Resumen, h: Historial) {
+  const q = (id: string) => vista.querySelector<HTMLElement>(`#${id}`)!;
+  const g = h.g, porAnio = r.unidad === 'anio';
+  // Al principio del historial todo es nuevo: ese primer año (o mes) se deja fuera para que no aplaste a los demás.
+  const primerAnio = r.anio !== null && r.anio === h.anios[h.anios.length - 1];
+  const porPeriodo = r.anio === null || primerAnio ? r.descubiertos.porPeriodo.slice(1) : r.descubiertos.porPeriodo;
+  const total = porPeriodo.reduce((s, x) => s + x.n, 0);
+  q('desc-card').hidden = !total;
+  q('par-desc').classList.toggle('solo', !total);
+  if (!total) return;
+  const d = { porPeriodo, top: r.descubiertos.top };
+  q('desc-p').textContent = `${cuantos(total, 'artista nuevo', 'artistas nuevos')} ${r.anio !== null && !primerAnio ? `en ${r.anio}` : `desde ${nombrePeriodo(r, porPeriodo[0].clave)}`}: los que nunca habían sonado antes.`;
+  const titulo = `Artistas nuevos por ${porAnio ? 'año' : 'mes'}`;
+  const top = r.anio !== null && !primerAnio && d.top.length
+    ? `<h3 class="como-t">Los que más te han enganchado <span>minutos</span></h3>${barras(d.top.map((x) => ({ nombre: g.artistas[x.a], valor: x.ms / 60000, url: enlaceBusqueda(g.artistas[x.a]) })), (v) => minutos(v))}`
+    : '';
+  q('desc').innerHTML = `<figure class="chart"><div class="columnas"></div><figcaption>${esc(titulo)}.</figcaption>
+    ${tabla(titulo, [porAnio ? 'Año' : 'Mes', 'Artistas nuevos'], d.porPeriodo.map((x) => [nombrePeriodo(r, x.clave), num(x.n)]))}</figure>${top}`;
+  const n = d.porPeriodo.length, max = d.porPeriodo.reduce((m, x, i, a) => (x.n > a[m].n ? i : m), 0);
+  columnas(q('desc').querySelector<HTMLElement>('.columnas')!, d.porPeriodo.map((x) => ({ valor: x.n, tip: `${cuantos(x.n, 'artista', 'artistas')}|${nombrePeriodo(r, x.clave)}` })), {
+    alto: 160, titulo, cifras: new Set([max]), formato: num,
+    etiqueta: (i) => {
+      const k = d.porPeriodo[i].clave;
+      if (porAnio) return n <= 8 || k % (n <= 16 ? 2 : 5) === 0 ? String(k) : '';
+      return n <= 13 ? MESES[k % 12].charAt(0).toUpperCase() : (k % 12) % 3 === 0 ? MESES[k % 12].slice(0, 3) : '';
+    },
+    marca: 'var(--mark)', eje: 'var(--text-2)', valor: 'var(--text)', linea: 'var(--line)',
+  });
+}
+
+/** El día con más música, la sesión más larga y la canción en bucle. */
+function pintarRecords(ul: HTMLElement, r: Resumen, h: Historial, vigente: () => boolean) {
+  const g = h.g, xs: Curiosidad[] = [];
+  if (r.diaRecord) {
+    const { dia, ms, c } = r.diaRecord;
+    xs.push({ icono: 'fuego', titulo: duracion(ms), texto: `Tu día con más música: el ${fechaDia(dia)}. La que más sonó, ${g.canciones[c]}.` });
+  }
+  if (r.maraton && r.maraton.ms >= 3600_000) {
+    const { ms, ini, fin, n } = r.maraton, otroDia = new Date(ini).toDateString() !== new Date(fin).toDateString();
+    xs.push({ icono: 'clock', titulo: `${duracion(ms)} sin parar`, texto: `Tu maratón: el ${fecha(ini)}, de ${hora(ini)} a ${hora(fin)}${otroDia ? ' del día siguiente' : ''}, ${cuantos(n, 'canción', 'canciones')} sin una pausa de media hora.` });
+  }
+  if (r.bucle && r.bucle.veces >= 3) {
+    const { c, veces, dia } = r.bucle;
+    xs.push({ cancion: c, titulo: g.canciones[c], texto: `En bucle: ${num(veces)} veces seguidas el ${fechaDia(dia)}.` });
+  }
+  if (xs.length) pintarLista(ul, xs, h, vigente);
+  else ul.innerHTML = '<li class="vacio">Aún hay pocas escuchas para sacar récords.</li>';
+}
+
+/** Los programas que más suenan: solo si hay pódcast. */
+function pintarPodcast(vista: HTMLElement, r: Resumen, h: Historial) {
+  const q = (id: string) => vista.querySelector<HTMLElement>(`#${id}`)!;
+  const top = r.topShows.filter((x) => x.ms >= 60000);
+  q('pod-card').hidden = !top.length;
+  if (!top.length) return;
+  const mins = `${cuantos(Math.round(r.podcastMs / 60000), 'minuto', 'minutos')} de pódcast${r.anio === null ? '' : ` en ${r.anio}`}`;
+  if (top.length === 1) {
+    q('pod-p').textContent = `${mins}, casi todos de «${h.g.shows[top[0].s]}».`;
+    q('pod').innerHTML = '';
+    return;
+  }
+  q('pod-p').textContent = `${mins}. Los que más te acompañan:`;
+  q('pod').innerHTML = barras(top.map((x) => ({ nombre: h.g.shows[x.s], valor: x.ms / 60000, url: enlaceBusqueda(h.g.shows[x.s]) })), (v) => minutos(v));
 }
 
 /** Borrar el historial de este navegador, en dos pasos. */

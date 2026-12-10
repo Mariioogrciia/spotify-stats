@@ -181,3 +181,104 @@ export function mapaDeCalor(el: HTMLElement, min: number[][], titulo: string) {
 /** La leyenda de la rampa: de menos a más. Es solo visual: los minutos de cada casilla están en la tabla. */
 export const leyendaCalor = () =>
   `<div class="scale" aria-hidden="true"><span>Menos</span>${[0, 1, 2, 3, 4, 5].map((k) => `<i style="background:var(--heat-${k})"></i>`).join('')}<span>Más</span></div>`;
+
+// ---- Calendario de un año: un cuadrado por día, con la rampa del mapa de calor. ----
+// Los niveles van por cuartiles de los días con música (si no, el día récord apagaría todos los demás).
+// En pantallas estrechas va en dos mitades, una debajo de otra.
+const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+/** `porDia`: ms de cada día (días desde 1970, en hora local). Pinta el año `anio` en `el`. */
+/** `cubre`: los días (primero y último) que cubre el historial; los de fuera van sin rellenar. */
+export function calendario(el: HTMLElement, porDia: Map<number, number>, anio: number, titulo: string, fechaDe: (dia: number) => string, cubre: [number, number]) {
+  instalarTip();
+  const ini = Date.UTC(anio, 0, 1) / 864e5, fin = Date.UTC(anio + 1, 0, 1) / 864e5;
+  const wd0 = (new Date(ini * 864e5).getUTCDay() + 6) % 7, semanas = Math.floor((fin - 1 - ini + wd0) / 7) + 1;
+  const valores = [...porDia].filter(([d, v]) => d >= ini && d < fin && v > 0).map(([, v]) => v).sort((a, b) => a - b);
+  const corte = [0.25, 0.5, 0.75, 0.95].map((q) => valores[Math.min(valores.length - 1, Math.floor(q * valores.length))] ?? 0);
+  const nivel = (v: number) => (v <= 0 ? 0 : 1 + corte.filter((c) => v > c).length);
+  let ancho = 0;
+  const pintar = () => {
+    if (!el.isConnected) { ro.disconnect(); return; }
+    const W = Math.round(el.clientWidth);
+    if (!W || W === ancho) return;
+    ancho = W;
+    // Si no cabe con cuadros de 10 px, el año va en dos mitades, una debajo de otra (enero a junio y julio a diciembre).
+    const izq = 24, arriba = 18, julio = Math.floor((Date.UTC(anio, 6, 1) / 864e5 - ini + wd0) / 7);
+    const partes: [number, number][] = (W - izq) / semanas < 10 ? [[0, julio], [julio, semanas]] : [[0, semanas]];
+    const anchoParte = Math.max(...partes.map(([a, b]) => b - a));
+    const cw = Math.min(20, Math.floor((W - izq) / anchoParte)), alto = arriba + 7 * cw + 14, H = partes.length * alto - 14;
+    let s = `<svg width="100%" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(titulo)}">`;
+    partes.forEach(([a], k) => {
+      ['L', 'X', 'V'].forEach((d, j) => {
+        s += `<text class="yl" x="0" y="${k * alto + arriba + j * 2 * cw + cw / 2 + 4}" fill="var(--text-2)">${d}</text>`;
+      });
+      for (let m = k * 6; m < (partes.length === 1 ? 12 : k * 6 + 6); m++) {
+        const w = Math.floor((Date.UTC(anio, m, 1) / 864e5 - ini + wd0) / 7);
+        s += `<text class="xl" x="${izq + (w - a) * cw}" y="${k * alto + 12}" fill="var(--text-2)">${MESES_CORTOS[m]}</text>`;
+      }
+    });
+    for (let d = ini; d < fin; d++) {
+      const n = d - ini + wd0, w = Math.floor(n / 7), wd = n % 7, v = porDia.get(d) ?? 0;
+      const k = partes.findIndex(([a, b]) => w >= a && w < b);
+      const x = izq + (w - partes[k][0]) * cw, y = k * alto + arriba + wd * cw;
+      if (d < cubre[0] || d > cubre[1]) {
+        s += `<rect x="${x + 1.5}" y="${y + 1.5}" width="${Math.max(0, cw - 3)}" height="${Math.max(0, cw - 3)}" rx="2" fill="none" stroke="var(--line)"/>`;
+        continue;
+      }
+      s += `<rect class="c" data-tip="${esc(`${minutos(v / 60000)}|${fechaDe(d)}`)}" x="${x + 1}" y="${y + 1}" width="${Math.max(0, cw - 2)}" height="${Math.max(0, cw - 2)}" rx="2" fill="var(--heat-${nivel(v)})"/>`;
+    }
+    el.innerHTML = `${s}</svg>`;
+  };
+  const ro = new ResizeObserver(pintar);
+  ro.observe(el);
+  pintar();
+}
+
+// ---- Carrera (bump chart): el puesto de unos pocos en cada periodo, del 1 arriba al 10 abajo. ----
+// Fuera del top 10 la línea se corta. Colores fijos por serie; la leyenda va aparte, en HTML, con los mismos.
+export const COLORES_SERIE = ['var(--ink)', 'var(--red)', '#2A9D8F', '#B7791F', '#7B61FF'];
+export interface Serie { nombre: string; puestos: (number | null)[] }
+
+export function carrera(el: HTMLElement, series: Serie[], etiqueta: (i: number) => string, periodo: (i: number) => string, titulo: string) {
+  instalarTip();
+  const n = series[0]?.puestos.length ?? 0;
+  let ancho = 0;
+  const pintar = () => {
+    if (!el.isConnected) { ro.disconnect(); return; }
+    const W = Math.round(el.clientWidth);
+    if (!W || W === ancho || n < 2) return;
+    ancho = W;
+    const izq = 44, der = 18, arriba = 12, paso = 26, base = arriba + 9 * paso, H = base + 34;
+    const x = (i: number) => izq + ((W - izq - der) * i) / (n - 1), y = (p: number) => arriba + (p - 1) * paso;
+    let s = `<svg width="100%" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(titulo)}">`;
+    for (const p of [1, 5, 10]) {
+      s += `<line x1="${izq}" x2="${W - der}" y1="${y(p) + 0.5}" y2="${y(p) + 0.5}" stroke="var(--line)" stroke-width="1"/>`;
+      s += `<text class="yl" x="0" y="${y(p) + 4}" fill="var(--text-2)">nº${p}</text>`;
+    }
+    // Una etiqueta de cada `cada`, contando desde la última, para que no se pisen.
+    const cada = Math.max(1, Math.ceil(44 / ((W - izq - der) / (n - 1))));
+    for (let i = 0; i < n; i++) {
+      const lab = (n - 1 - i) % cada === 0 ? etiqueta(i) : '';
+      if (lab) s += `<text class="xl" x="${x(i)}" y="${H - 8}" text-anchor="middle" fill="var(--text-2)">${esc(lab)}</text>`;
+    }
+    // Las series del final primero: la nº 1 queda encima.
+    [...series].reverse().forEach((se, kr) => {
+      const k = series.length - 1 - kr, color = COLORES_SERIE[k % COLORES_SERIE.length];
+      let d = '', dentro = false;
+      se.puestos.forEach((p, i) => {
+        if (p === null) { dentro = false; return; }
+        d += `${dentro ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p)}`;
+        dentro = true;
+      });
+      s += `<g class="serie"><path d="${d}" fill="none" stroke="${color}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
+      se.puestos.forEach((p, i) => {
+        if (p !== null) s += `<circle data-tip="${esc(`nº ${p}|${se.nombre}, ${periodo(i)}`)}" cx="${x(i).toFixed(1)}" cy="${y(p)}" r="5" fill="${color}" stroke="var(--bg)" stroke-width="2"/>`;
+      });
+      s += '</g>';
+    });
+    el.innerHTML = `${s}</svg>`;
+  };
+  const ro = new ResizeObserver(pintar);
+  ro.observe(el);
+  pintar();
+}

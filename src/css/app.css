@@ -304,3 +304,13 @@ footer.autor .redes a:focus-visible { outline: 2px solid var(--ink); outline-off
 .compat-dos { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px 24px; }
 .compat-lista { padding-left: 22px; display: grid; gap: 8px; font-weight: 600; }
 .compat-lista a { color: inherit; }
+/* Historial: calendario, carrera de artistas, descubrimientos y pódcast. */
+.cal { margin-top: 14px; }
+.cal rect.c:hover { stroke: var(--text); stroke-width: 1.5; }
+.leyenda { list-style: none; padding: 0; margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; }
+.leyenda li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.leyenda i { width: 14px; height: 4px; border-radius: 2px; flex: none; }
+#carrera .serie { transition: opacity .15s; }
+#carrera svg:has(.serie:hover) .serie:not(:hover) { opacity: .2; }
+#desc .como-t { margin-top: 22px; }
+.two.solo { grid-template-columns: minmax(0, 1fr); }

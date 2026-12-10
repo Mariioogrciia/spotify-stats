@@ -245,7 +245,8 @@ const num = (n) => Math.round(n).toLocaleString('es-ES');
 
 /** `escuchas`: { t (ms), ms, nombre, artista }; `pods`: { t, ms }. `anio`: null para todo. */
 function esperado(escuchas, pods, anio = null) {
-  const xs = escuchas.map((e) => ({ ...e, l: madrid(e.t) })).filter((e) => anio === null || e.l.y === anio);
+  const todas = escuchas.map((e) => ({ ...e, l: madrid(e.t) }));
+  const xs = todas.filter((e) => anio === null || e.l.y === anio);
   const ms = xs.reduce((s, e) => s + e.ms, 0);
   const repro = xs.filter((e) => e.ms >= 30000);
   const clave = (e) => `${e.artista.toLowerCase()}|${e.nombre.toLowerCase()}`;
@@ -305,6 +306,7 @@ function esperado(escuchas, pods, anio = null) {
     masSaltada: cancionDe.get(masSaltada)?.nombre, vecesSaltada, saltadaEnTop: topCan.slice(0, 100).some((x) => x.clave === masSaltada),
     primera: p && { nombre: p.nombre, inicio: seg(p.t) - p.ms }, desde: seg(xs[0].t) - xs[0].ms, hasta: seg(xs[xs.length - 1].t),
     talDia: anio === null ? talDia(xs, Date.now()) : null,
+    xs, todas, pods: pods.filter((e) => anio === null || madrid(e.t).y === anio),
   };
 }
 

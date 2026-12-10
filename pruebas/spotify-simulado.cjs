@@ -683,6 +683,97 @@ function curiosidades(e, anio) {
   return xs;
 }
 
+/** Calendario, carrera, descubrimientos, récords y pódcast: lo que tiene que salir, calculado aparte. */
+function extrasEsperados(e, anio) {
+  const seg = (t) => Math.floor(t / 1000) * 1000, diaDe = (l) => Date.UTC(l.y, l.m, l.d) / 864e5;
+  const cuantosT = (n, uno, varios) => `${n$(n)} ${n === 1 ? uno : varios}`;
+  const duracion = (ms) => { const m = Math.round(ms / 60000), hh = Math.floor(m / 60), mm = m % 60; return hh ? `${cuantosT(hh, 'hora', 'horas')}${mm ? ` y ${mm} min` : ''}` : `${n$(m)} min`; };
+  const xs = e.xs, porDia = new Map();
+  for (const x of xs) porDia.set(diaDe(x.l), (porDia.get(diaDe(x.l)) ?? 0) + x.ms);
+  const ks = [...porDia.keys()], d0 = Math.min(...ks), d1 = Math.max(...ks);
+  const Y = anio ?? new Date(d1 * 864e5).getUTCFullYear(), ini = Date.UTC(Y, 0, 1) / 864e5, fin = Date.UTC(Y + 1, 0, 1) / 864e5;
+  const total = Math.min(fin - 1, d1) - Math.max(ini, d0) + 1, con = [...porDia].filter(([d, v]) => d >= ini && d < fin && v > 0).length;
+  const cal = { celdas: total, h: anio === null ? `Tu ${Y}, día a día` : 'Día a día', p: `Con música ${cuantosT(con, 'día', 'días')} de ${n$(total)}${con === total ? ': todos.' : '.'}` };
+
+  const clave = (l) => (e.porAnios ? l.y : l.y * 12 + l.m), nombreP = (k) => (e.porAnios ? String(k) : `${MESES_ES[k % 12]} de ${Math.floor(k / 12)}`);
+  const porP = new Map();
+  for (const x of xs) {
+    const k = clave(x.l), a = x.artista.toLowerCase();
+    if (!porP.has(k)) porP.set(k, new Map());
+    porP.get(k).set(a, (porP.get(k).get(a) ?? 0) + x.ms);
+  }
+  const top5 = e.topArt.slice(0, 5).map((a) => a.nombre.toLowerCase());
+  const carrera = e.periodos.length < 2 ? null : e.periodos.map((p) => [nombreP(p.clave), ...top5.map((a) => {
+    const i = [...(porP.get(p.clave) ?? [])].sort((x, y) => y[1] - x[1]).slice(0, 10).findIndex(([b]) => b === a);
+    return i < 0 ? '—' : `nº ${i + 1}`;
+  })]);
+
+  const vistos = new Set(), nuevosPor = new Map();
+  for (const x of e.todas) {
+    const a = x.artista.toLowerCase();
+    if (x.ms < 30000 || vistos.has(a)) continue;
+    vistos.add(a);
+    if (anio !== null && x.l.y !== anio) continue;
+    nuevosPor.set(clave(x.l), (nuevosPor.get(clave(x.l)) ?? 0) + 1);
+  }
+  const primerAnio = anio !== null && anio === e.todas[0].l.y;
+  const pp = e.periodos.map((p) => ({ clave: p.clave, n: nuevosPor.get(p.clave) ?? 0 })).slice(anio === null || primerAnio ? 1 : 0);
+  const nDesc = pp.reduce((s, x) => s + x.n, 0);
+  const desc = nDesc ? `${cuantosT(nDesc, 'artista nuevo', 'artistas nuevos')} ${anio !== null && !primerAnio ? `en ${anio}` : `desde ${nombreP(pp[0].clave)}`}: los que nunca habían sonado antes.` : null;
+
+  const records = [];
+  let dr = null;
+  for (const [d, v] of porDia) if (!dr || v > dr[1]) dr = [d, v];
+  if (dr) {
+    const del = new Map(), nom = new Map();
+    for (const x of xs) if (diaDe(x.l) === dr[0]) { const k = `${x.artista.toLowerCase()}|${x.nombre.toLowerCase()}`; del.set(k, (del.get(k) ?? 0) + x.ms); if (!nom.has(k)) nom.set(k, x.nombre); }
+    records.push([duracion(dr[1]), `Tu día con más música: el ${fechaDia(dr[0])}. La que más sonó, ${nom.get([...del].sort((a, b) => b[1] - a[1])[0][0])}.`]);
+  }
+  let mar = null, bucle = null;
+  const kc = (x) => `${x.artista.toLowerCase()}|${x.nombre.toLowerCase()}`;
+  for (let i = 0, ini2 = -1, n = 0, finAntes = -Infinity, seguidas = 0; i < xs.length; i++) {
+    const f = seg(xs[i].t), emp = f - xs[i].ms;
+    if (emp - finAntes > 30 * 60000) { ini2 = emp; n = 0; }
+    n++;
+    finAntes = Math.max(finAntes, f);
+    if (!mar || finAntes - ini2 > mar.ms) mar = { ms: finAntes - ini2, ini: ini2, fin: finAntes, n };
+    if (xs[i].ms >= 30000) {
+      seguidas = i > 0 && kc(xs[i]) === kc(xs[i - 1]) && xs[i - 1].ms >= 30000 ? seguidas + 1 : 1;
+      if (seguidas >= 2 && (!bucle || seguidas > bucle.veces)) bucle = { nombre: xs[i].nombre, veces: seguidas, dia: diaDe(xs[i].l) };
+    } else seguidas = 0;
+  }
+  if (mar && mar.ms >= 3600e3) {
+    const a = HIST.madrid(mar.ini), b = HIST.madrid(mar.fin), otro = a.y !== b.y || a.m !== b.m || a.d !== b.d;
+    records.push([`${duracion(mar.ms)} sin parar`, `Tu maratón: el ${fechaM(mar.ini)}, de ${horaM(mar.ini)} a ${horaM(mar.fin)}${otro ? ' del día siguiente' : ''}, ${cuantosT(mar.n, 'canción', 'canciones')} sin una pausa de media hora.`]);
+  }
+  if (bucle && bucle.veces >= 3) records.push([bucle.nombre, `En bucle: ${n$(bucle.veces)} veces seguidas el ${fechaDia(bucle.dia)}.`]);
+
+  const porShow = new Map();
+  let podMs = 0;
+  for (const x of e.pods) { podMs += x.ms; porShow.set(x.show, (porShow.get(x.show) ?? 0) + x.ms); }
+  const shows = [...porShow].filter(([, v]) => v >= 60000).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const mins = `${cuantosT(Math.round(podMs / 60000), 'minuto', 'minutos')} de pódcast${anio === null ? '' : ` en ${anio}`}`;
+  const pod = !shows.length ? null : shows.length === 1 ? `${mins}, casi todos de «${shows[0][0]}».` : `${mins}. Los que más te acompañan:`;
+  return { cal, carrera, desc, records, pod };
+}
+async function comprobarExtras(p, e, anio, nom) {
+  const x = extrasEsperados(e, anio);
+  const cal = [await txt(p, '#cal-h'), await txt(p, '#cal-p'), (await p.$$('#cal rect.c')).length];
+  ok(JSON.stringify(cal) === JSON.stringify([x.cal.h, x.cal.p, x.cal.celdas]), `${nom}: el calendario, un cuadro por día y cuántos con música`, [cal, x.cal]);
+  const carHidden = await p.$eval('#carrera-card', (n) => n.hidden);
+  if (!x.carrera) ok(carHidden, `${nom}: sin periodos para la carrera, no sale`);
+  else {
+    const filas = await p.$$eval('#carrera-tabla tbody tr', (n) => n.map((tr) => [tr.querySelector('th').textContent, ...[...tr.querySelectorAll('td')].map((td) => td.textContent)]));
+    ok(!carHidden && (await p.$$('#carrera .serie')).length === 5 && JSON.stringify(filas) === JSON.stringify(x.carrera), `${nom}: la carrera de tus 5 artistas, puesto a puesto`, [filas.slice(0, 2), x.carrera.slice(0, 2)]);
+  }
+  const descHidden = await p.$eval('#desc-card', (n) => n.hidden);
+  ok(x.desc ? !descHidden && (await txt(p, '#desc-p')) === x.desc : descHidden, `${nom}: descubrimientos`, [descHidden, await txt(p, '#desc-p'), x.desc]);
+  const rec = await p.$$eval('#records li', (n) => n.map((li) => [li.querySelector('div > b')?.textContent, li.querySelector('div > span')?.textContent]));
+  ok(JSON.stringify(rec) === JSON.stringify(x.records), `${nom}: tus récords (día, maratón y bucle)`, [rec, x.records]);
+  const podHidden = await p.$eval('#pod-card', (n) => n.hidden);
+  ok(x.pod ? !podHidden && (await txt(p, '#pod-p')) === x.pod : podHidden, `${nom}: tus pódcast`, [podHidden, await txt(p, '#pod-p'), x.pod]);
+}
+
 /** Cómo escuchas, calculado con las mismas reglas que historial-simulado.cjs usa para escribir los ficheros. */
 function comoEsperado(amp, anio = null) {
   let n = 0, ms = 0, ale = 0, off = 0;
@@ -743,6 +834,7 @@ async function comprobarHistorial(p, e, anio, nom) {
   const facts = await p.$$eval('#facts li', (n) => n.map((li) => [li.querySelector('div > b').textContent, li.querySelector('div > span').textContent]));
   const factsE = curiosidades(e, anio);
   ok(JSON.stringify(facts) === JSON.stringify(factsE), `${nom}: las curiosidades`, [facts, factsE]);
+  await comprobarExtras(p, e, anio, nom);
 }
 
 // ---------- Escenarios ----------
