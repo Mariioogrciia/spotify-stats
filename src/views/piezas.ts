@@ -1,6 +1,7 @@
 // Piezas que comparten Inicio, Artistas, Canciones y Recientes: fotos, filas, esperas, avisos, el periodo,
 // lo que sube y baja entre tops y las fotos de artistas que no vienen en la respuesta.
 import { ApiError, getArtist, getTopArtists, getTopTracks, type Artist, type Image, type Paging, type TimeRange, type Track } from '../api';
+import { apuntarTop } from '../evolucion';
 import { ajustarTextos } from '../fit';
 import { logoCredito } from '../paleta';
 import { guardado, once, RANGES, state } from '../store';
@@ -16,7 +17,12 @@ export const enlaceArtista = (a: { id: string | null; external_urls?: { spotify?
 export const nombres = (t: Track) => t.artists.map((a) => a.name).join(', ');
 export const rk = (i: number) => String(i + 1).padStart(2, '0');
 
-export const topArtistas = (r: TimeRange) => once(`ta-${r}`, () => getTopArtists(r));
+// El del último mes se apunta en este navegador cada día que se pide: así se ve cómo cambia (Artistas).
+export const topArtistas = (r: TimeRange) => once(`ta-${r}`, async () => {
+  const d = await getTopArtists(r);
+  if (r === 'short_term' && d?.items && state.user?.id) apuntarTop(state.user.id, d.items);
+  return d;
+});
 export const topCanciones = (r: TimeRange) => once(`tt-${r}`, () => getTopTracks(r));
 
 /** Foto o portada de Spotify; si no hay ninguna, un hueco con un icono (nunca una imagen inventada). */

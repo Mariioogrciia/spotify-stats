@@ -1,7 +1,8 @@
 // Artistas: tu cartel completo con lo que sube y baja, los que están en tus tres tops y tus géneros.
 import type { Artist, TimeRange } from '../api';
 import { ajustarTextos } from '../fit';
-import { barras } from '../graficos';
+import { evolucion, leerFotos } from '../evolucion';
+import { barras, carrera, COLORES_SERIE, tabla } from '../graficos';
 import { PERIODO, RANGES, state } from '../store';
 import { cuantos, esc, fechasPeriodo, icon } from '../ui';
 import {
@@ -38,6 +39,10 @@ export function pintarArtistas(vista: HTMLElement, { alCaducar }: { alCaducar: (
         <div class="fill" id="generos"></div>
       </section>
     </div>
+    <section class="card" id="evo">
+      <div class="sec-head"><div><h2>Tu top del mes, semana a semana</h2><p id="evo-p"></p></div></div>
+      <div id="evo-cuerpo"><ul class="leyenda" id="evo-ley"></ul><figure class="chart"><div id="evo-graf"></div><div id="evo-tabla"></div></figure></div>
+    </section>
     ${credito()}`;
 
   const q = (id: string) => vista.querySelector<HTMLElement>(`#${id}`)!;
@@ -147,6 +152,30 @@ function pintarGeneros(cont: HTMLElement, sub: HTMLElement, arts: Artist[]) {
     : `<p class="vacio">${arts.length ? 'Spotify no da géneros para tus artistas de este periodo.' : 'Aún no hay artistas en tu top de este periodo.'}</p>`;
 }
 
+const diaCorto = (d: number) => new Date(d * 864e5).toLocaleDateString('es-ES', { timeZone: 'UTC', day: 'numeric', month: 'short' });
+const diaLargo = (d: number) => new Date(d * 864e5).toLocaleDateString('es-ES', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
+
+/** Cómo han subido y bajado tus 5 de ahora en tu top del mes, con lo que la app ha ido apuntando. */
+function pintarEvolucion(vista: HTMLElement) {
+  const q = (id: string) => vista.querySelector<HTMLElement>(`#${id}`)!;
+  const e = evolucion(leerFotos(state.user?.id ?? ''));
+  const n = e.dias.length;
+  q('evo-cuerpo').hidden = n < 2;
+  if (n < 2) {
+    q('evo-p').textContent = 'La app apunta tu top del último mes cada día que entras. Vuelve en una semana y aquí verás quién sube y quién baja.';
+    return;
+  }
+  q('evo-p').textContent = `El puesto de tus 5 de ahora en tu top del mes, ${n === 2 ? 'en las dos últimas semanas' : `en las últimas ${n} semanas`} (desde el ${diaLargo(e.dias[0])}).`;
+  q('evo-ley').innerHTML = e.series.map((s, k) => `<li><i style="background:${COLORES_SERIE[k]}" aria-hidden="true"></i>${esc(s.nombre)}</li>`).join('');
+  const sitio = document.createElement('div');
+  sitio.id = 'evo-graf';
+  q('evo-graf').replaceWith(sitio);
+  const titulo = 'El puesto de tus 5 artistas de ahora en tu top del mes, semana a semana';
+  carrera(sitio, e.series, (i) => diaCorto(e.dias[i]), (i) => `semana del ${diaLargo(e.dias[i])}`, titulo);
+  q('evo-tabla').innerHTML = tabla(titulo, ['Semana', ...e.series.map((s) => s.nombre)],
+    e.dias.map((d, i) => [diaLargo(d), ...e.series.map((s) => (s.puestos[i] === null ? '—' : `nº ${s.puestos[i]}`))]));
+}
+
 /** Siempre en tu cartel: los que están en los tres tops, ordenados por la suma de sus puestos. No depende del periodo. */
 async function fieles(vista: HTMLElement, alCaducar: () => void) {
   const ol = vista.querySelector<HTMLElement>('#fieles')!, n = vista.querySelector<HTMLElement>('#fieles-n')!;
@@ -167,5 +196,6 @@ async function fieles(vista: HTMLElement, alCaducar: () => void) {
     siFalla(e, alCaducar, () => conAviso(ol, e, () => void fieles(vista, alCaducar), (h) => `<li class="li-aviso">${h}</li>`));
   } finally {
     ol.removeAttribute('aria-busy');
+    if (ol.isConnected) pintarEvolucion(vista);
   }
 }

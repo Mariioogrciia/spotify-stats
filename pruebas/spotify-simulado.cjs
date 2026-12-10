@@ -1597,6 +1597,24 @@ const ESCENARIOS = {
     await p.mouse.wheel(0, -200);
     await p.waitForTimeout(150);
     ok(await p.$eval('.tip', (t) => t.classList.contains('on')), 'y al desplazarse sigue con su barra');
+    // Tu top del mes, semana a semana: el primer día solo se apunta; con semanas apuntadas, la carrera.
+    ok((await txt(p, '#evo-p')).startsWith('La app apunta tu top del último mes cada día que entras.') && await p.$eval('#evo-cuerpo', (n) => n.hidden), 'el primer día, tu top del mes solo se apunta');
+    const fotos = await p.evaluate(() => JSON.parse(localStorage.getItem('ss.tops.usuario-prueba') || '[]'));
+    ok(fotos.length === 1 && fotos[0].a.length === 10 && fotos[0].a[0][1] === 'ROSALÍA', 'se guarda el top 10 de hoy, con id y nombre', fotos);
+    const hoyD = fotos[0].d, top = fotos[0].a;
+    // Tres semanas antes, con otro orden (y uno que no estaba); y otra foto de la misma semana pasada, que manda la última.
+    const atras = (k, orden) => ({ d: hoyD - 7 * k, a: orden.map((i) => (i < 0 ? ['fuera', 'Otro'] : top[i])) });
+    const sembradas = [atras(3, [4, 3, 2, 1, 0, 5, 6, 7, 8, 9]), atras(2, [0, 1, 2, 3, -1, 5, 6, 7, 8, 9]), { ...atras(1, [9, 8, 7, 6, 5, 4, 3, 2, 1, 0]), d: hoyD - 8 }, atras(1, [1, 0, 2, 3, 4, 5, 6, 7, 8, 9]), fotos[0]];
+    await p.evaluate((x) => localStorage.setItem('ss.tops.usuario-prueba', JSON.stringify(x)), sembradas);
+    await p.reload();
+    await esperarInicio(p);
+    await p.waitForFunction(() => !document.querySelector('#evo-cuerpo[hidden]'));
+    const semanas = (d) => Math.floor((d + 3) / 7), puntos = [...new Map(sembradas.map((f) => [semanas(f.d), f])).values()].sort((x, y) => x.d - y.d);
+    const evoE = puntos.map((f) => top.slice(0, 5).map(([id]) => { const i = f.a.findIndex(([x]) => x === id); return i < 0 ? '—' : `nº ${i + 1}`; }));
+    const evo = await p.$$eval('#evo-tabla tbody tr', (n) => n.map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent)));
+    ok(JSON.stringify(evo) === JSON.stringify(evoE) && (await p.$$('#evo-graf .serie')).length === 5, 'tu top del mes, semana a semana: el puesto de tus 5 de ahora', [evo, evoE]);
+    ok((await txt(p, '#evo-p')).startsWith(`El puesto de tus 5 de ahora en tu top del mes, en las últimas ${puntos.length} semanas`), 'y cuántas semanas', await txt(p, '#evo-p'));
+    ok((await p.$$eval('#evo-ley li', (n) => n.map((x) => x.textContent))).join() === top.slice(0, 5).map((x) => x[1]).join(), 'la leyenda, con tus 5 de ahora');
     await p.evaluate(() => { document.activeElement.blur(); scrollTo(0, 0); });
     await captura(p, 'artistas-escritorio', { completa: true });
 
@@ -1609,14 +1627,14 @@ const ESCENARIOS = {
     await esperarInicio(p);
     ok((await txt(p, '#hero .nm')) === 'Arctic Monkeys' && (await txt(p, '#hero p')) === 'Tu nº 1 en el último año.', '1 año: su nº 1, sin comparar', await txt(p, '#hero p'));
     ok((await p.$$('#cartel .mv')).length === 0 && (await txt(p, '#cartel-sub')).startsWith('Tu año entero'), '1 año: sin flechas, y dice por qué');
-    ok(['short_term', 'medium_term', 'long_term'].every((r) => cuenta(S, `/me/top/artists?time_range=${r}`) === 1), 'cambiar de periodo no repite peticiones');
+    ok(['short_term', 'medium_term', 'long_term'].every((r) => cuenta(S, `/me/top/artists?time_range=${r}`) === 2), 'cambiar de periodo no repite peticiones (una por top y por carga)');
 
     await p.click('header nav a[data-tab="inicio"]');
     await esperarInicio(p);
     ok((await p.$$eval('.sec-head a', (n) => n.map((a) => a.getAttribute('href')).join())) === '#artistas,#canciones,#artistas', 'Inicio enlaza ya a Artistas y Canciones');
     await p.click('#resto .sec-head a');
     await esperarInicio(p);
-    ok((await txt(p, 'h1')) === 'Tus artistas' && cuenta(S, '/me/top/artists?time_range=long_term') === 1, '«Ver los 50» lleva a Artistas sin repetir peticiones');
+    ok((await txt(p, 'h1')) === 'Tus artistas' && cuenta(S, '/me/top/artists?time_range=long_term') === 2, '«Ver los 50» lleva a Artistas sin repetir peticiones');
     ok(errs.length === 0, 'sin errores de consola', errs);
     await ctx.close();
   },

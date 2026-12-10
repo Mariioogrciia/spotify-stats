@@ -310,8 +310,8 @@ footer.autor .redes a:focus-visible { outline: 2px solid var(--ink); outline-off
 .leyenda { list-style: none; padding: 0; margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; }
 .leyenda li { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .leyenda i { width: 14px; height: 4px; border-radius: 2px; flex: none; }
-#carrera .serie { transition: opacity .15s; }
-#carrera svg:has(.serie:hover) .serie:not(:hover) { opacity: .2; }
+#carrera .serie, #evo-graf .serie { transition: opacity .15s; }
+:is(#carrera, #evo-graf) svg:has(.serie:hover) .serie:not(:hover) { opacity: .2; }
 #desc .como-t { margin-top: 22px; }
 .two.solo { grid-template-columns: minmax(0, 1fr); }
 /* Biblioteca: sin historial, la invitación a subirlo para cruzarlo con lo que añades. */
