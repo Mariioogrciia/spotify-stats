@@ -1883,13 +1883,33 @@ const ESCENARIOS = {
       const S = escenario({ recientes: 'sesiones', progreso: P });
       const { ctx, p, errs } = await abrir(b, S, { hash: '#historial', reloj: AHORA_FIJO });
       await esperarHistorial(p);
-      ok((await p.$$eval('.explica li', (n) => n.length)) === 4 && /más de 50 canciones/.test(await txt(p, '.explica')) && /solo en este navegador/.test(await txt(p, '.explica')),
+      ok((await p.$$eval('.explica li', (n) => n.length)) === 5 && /30 segundos/.test(await txt(p, '.explica')) && /más de 50 canciones/.test(await txt(p, '.explica')) && /solo en este navegador/.test(await txt(p, '.explica')),
         'Historial explica el diario: las 50, lo que se pierde y que es de este navegador');
       await p.waitForFunction(() => document.querySelector('#hero-min'));
       const antes = await txt(p, '#hero-min');
       ok(antes === n$((msDiario + P) / 60000), 'los minutos del diario más lo que va de la canción', [antes, n$((msDiario + P) / 60000)]);
       await p.waitForFunction((t) => document.querySelector('#hero-min')?.textContent !== t, antes, { timeout: 15000 }).catch(() => {});
       ok((await txt(p, '#hero-min')) === n$((msDiario + P + 30000) / 60000), 'y suben solos mientras suena', [antes, await txt(p, '#hero-min')]);
+      ok(errs.length === 0, 'sin errores de consola', errs);
+      await ctx.close();
+    }
+    {
+      // Saltar una canción con la app abierta: Spotify no la apunta, pero el diario sí y el % de saltadas lo cuenta.
+      const S = escenario({ recientes: 'sesiones', progreso: 5000 });
+      const { ctx, p, errs } = await abrir(b, S, { hash: '#historial', reloj: AHORA_FIJO });
+      await esperarHistorial(p);
+      const saltadas = () => p.$$eval('#stats .stat', (n) => n.find((x) => x.querySelector('.l').textContent === 'Saltadas')?.querySelector('.v').textContent);
+      ok((await saltadas()) === '0 %', 'sin saltar nada, 0 % de saltadas', await saltadas());
+      S.item = CANC[3]; S.progreso = 2000;
+      await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      await p.waitForFunction(() => [...document.querySelectorAll('#stats .stat')].some((x) => x.textContent.includes('Saltadas') && !x.textContent.includes('0 %')), null, { timeout: 10000 }).catch(() => {});
+      ok((await saltadas()) === '2 %', 'al pasar la canción a los pocos segundos, cuenta como saltada (1 de 51)', await saltadas());
+      const diario = await p.evaluate(() => new Promise((ok) => {
+        const r = indexedDB.open('escuchas');
+        r.onsuccess = () => { const db = r.result; const st = db.transaction(db.objectStoreNames[0]).objectStore(db.objectStoreNames[0]); const all = st.getAll(); all.onsuccess = () => ok(all.result.find((x) => x && x.e)?.e ?? []); };
+        r.onerror = () => ok([]);
+      }));
+      ok(diario.length === 51 && diario.filter((x) => x.m !== undefined).length === 1 && diario.find((x) => x.m !== undefined).m < 30000, 'se guarda en el diario con lo que sonó', [diario.length, diario.filter((x) => x.m !== undefined)]);
       ok(errs.length === 0, 'sin errores de consola', errs);
       await ctx.close();
     }

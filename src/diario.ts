@@ -4,6 +4,7 @@
 // historial: cuándo acabó, cuánto dura, canción, artista e id.
 import { getRecent, type PlayHistory } from './api';
 import { borrarDiario, cargarDiario, DIARIO, guardarDiario, juntar, type Apunte, type Guardado } from './history';
+import type { Oida } from './envivo';
 import { fresco, state } from './store';
 
 /** Las 50 últimas, compartidas con la pestaña Recientes (una sola petición si van a la vez). */
@@ -28,7 +29,9 @@ export function apuntar(cuenta: string, items: PlayHistory[]): Promise<number> {
     if (!cuenta || !nuevos.length) return 0;
     const ya = await cargarDiario(cuenta);
     const vistos = new Set(ya.map((x) => x.f));
-    const anadir = nuevos.filter((x) => !vistos.has(x.f) && (vistos.add(x.f), true));
+    // Una saltada que guardó la app y que Spotify también trae (con su propia hora) no se apunta dos veces.
+    const saltadas = ya.filter((x) => x.m !== undefined);
+    const anadir = nuevos.filter((x) => !vistos.has(x.f) && !saltadas.some((y) => y.id === x.id && Math.abs(y.f - x.f) < 60_000) && (vistos.add(x.f), true));
     if (!anadir.length) return 0;
     await guardarDiario(cuenta, [...ya, ...anadir].sort((x, y) => x.f - y.f));
     version++;
@@ -37,6 +40,25 @@ export function apuntar(cuenta: string, items: PlayHistory[]): Promise<number> {
   });
   cola = tarea.catch(() => 0);
   return tarea;
+}
+
+/**
+ * Guarda en el diario una canción que pasaste antes de los 30 s con la app abierta. Spotify no las apunta en
+ * recently-played, y sin ellas el % de saltadas del Historial se quedaría en cero.
+ */
+export function apuntarSaltada(o: Oida) {
+  const cuenta = cuentaActual(), t = o.t;
+  if (!cuenta || !t.name || !t.artists?.[0]?.name) return;
+  const x: Apunte = { f: Math.round(o.ini + o.ms), d: t.duration_ms, n: t.name, a: t.artists[0].name, id: t.id ?? '', m: Math.round(o.ms) };
+  const tarea = cola.then(async () => {
+    const ya = await cargarDiario(cuenta);
+    if (ya.some((y) => y.f === x.f)) return 0;
+    await guardarDiario(cuenta, [...ya, x].sort((p, q) => p.f - q.f));
+    version++;
+    dispatchEvent(new CustomEvent('diario', { detail: cuenta }));
+    return 1;
+  });
+  cola = tarea.catch(() => 0);
 }
 
 let ultima = -Infinity;
@@ -66,7 +88,9 @@ export function seguirApuntando() {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') apuntarRecientes(); });
   let t1 = 0, t2 = 0;
   addEventListener('envivo', (e) => {
-    if (!(e as CustomEvent<{ acabo: boolean }>).detail.acabo) return;
+    const { acabo, saltada } = (e as CustomEvent<{ acabo: boolean; saltada: Oida | null }>).detail;
+    if (saltada) apuntarSaltada(saltada);
+    if (!acabo) return;
     clearTimeout(t1); clearTimeout(t2);
     t1 = window.setTimeout(() => apuntarRecientes(true), 20_000);
     t2 = window.setTimeout(() => apuntarRecientes(true), 90_000);
@@ -83,7 +107,7 @@ export interface ConDiario { g: Guardado | null; delDiario: number; desdeDiario:
 export function conDiario(base: Guardado | null, apuntes: Apunte[]): ConDiario {
   const fin = base && base.t.length ? Math.max(base.t[base.t.length - 1], base.pt.length ? base.pt[base.pt.length - 1] : 0) : -1;
   const musica = apuntes.map((x, i) => {
-    const ms = Math.max(0, Math.min(x.d, i ? x.f - apuntes[i - 1].f : Infinity));
+    const ms = x.m ?? Math.max(0, Math.min(x.d, i ? x.f - apuntes[i - 1].f : Infinity));
     return { t: Math.round(x.f / 1000), ms: Math.min(Math.round(ms), 2 ** 32 - 1), cancion: x.n, artista: x.a, id: x.id, fuente: DIARIO, x: 0 };
   }).filter((e) => e.t > fin);
   if (!musica.length) return { g: base, delDiario: 0, desdeDiario: 0 };

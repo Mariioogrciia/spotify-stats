@@ -212,8 +212,8 @@ async function consultar() {
         actual = p;
         pintarEstado();
       }
-      // Se vuelve a mirar al acabar la canción (o cada 15 s, por si la cambian a mano).
-      if (sonando) luego = Math.min(15_000, Math.max(2_000, p.ms - pos + 1_000));
+      // Se vuelve a mirar al acabar la canción (o cada 8 s, por si la cambian a mano: así se ven también las saltadas).
+      if (sonando) luego = Math.min(8_000, Math.max(2_000, p.ms - pos + 1_000));
       else if (fuente.deMemoria) luego = 30_000;
     } else {
       const a = await cargarAntes(modo !== 'ultimo');

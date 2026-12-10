@@ -247,7 +247,8 @@ export const guardarHistorial = (cuenta: string, g: Guardado) => operar<IDBValid
 export const borrarHistorial = (cuenta: string) => operar<undefined>('readwrite', (s) => s.delete(cuenta));
 
 /** Una escucha del diario: cuándo acabó (ms), cuánto dura la canción, título, artista e id. */
-export interface Apunte { f: number; d: number; n: string; a: string; id: string }
+/** Una escucha del diario: cuándo acabó, cuánto dura, canción, artista e id; `m`, cuánto sonó si se sabe (las saltadas). */
+export interface Apunte { f: number; d: number; n: string; a: string; id: string; m?: number }
 const claveDiario = (cuenta: string) => `diario:${cuenta}`;
 export async function cargarDiario(cuenta: string): Promise<Apunte[]> {
   const x = await operar<{ v: 1; e: Apunte[] } | undefined>('readonly', (s) => s.get(claveDiario(cuenta)));

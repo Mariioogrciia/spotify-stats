@@ -52,6 +52,7 @@ const EXPLICA = explicacion('De dónde sale tu historial', [
   'Si entre una vez y otra escuchas <strong>más de 50 canciones</strong>, las de en medio no llegan al diario. Para recuperarlas (y poner al día «Cómo escuchas», que solo sale de la descarga), vuelve a pedir tu descarga de datos y súbela con «Actualizar datos».',
   'El diario vive <strong>solo en este navegador</strong>: no pasa a tus otros dispositivos y se pierde si borras los datos del navegador o le das a «Borrar mi historial».',
   'Lo que suena ahora <strong>se suma en directo</strong> a tus minutos, sin recargar la página.',
+  '<strong>Saltadas</strong> son las que pasas antes de 30 segundos. Spotify no las da en tus últimas escuchas, así que el diario solo cuenta las que saltas <strong>con la app abierta</strong> (si pasas varias muy seguidas, alguna se puede escapar). La descarga de datos sí las trae todas.',
 ]);
 
 // ---- Fechas en cristiano ----
@@ -354,10 +355,7 @@ function pintarAnio(vista: HTMLElement, h: Historial, ver: Ver) {
   contarEnDirecto(vista);
   q('wr-h').textContent = r.anio === null ? 'Tu Wrapped de toda tu vida' : `Tu Wrapped de ${r.anio}`;
   q('wr-abrir').onclick = () => abrirWrapped(r, h, q('wr-abrir'));
-  q('stats').innerHTML = ([
-    ['Reproducciones', num(r.reproducciones)], ['Canciones distintas', num(r.canciones)], ['Artistas distintos', num(r.artistas)],
-    ['Saltadas', `${r.entradas ? Math.round((r.saltadas / r.entradas) * 100) : 0} %`],
-  ] as const).map(([l, v]) => `<div class="stat"><span class="l">${l}</span><span class="v">${v}</span></div>`).join('');
+  q('stats').innerHTML = cifras(r);
   pintarCartel(vista, r, h, vigente, ver.art);
   pintarCuando(vista, r);
   pintarComo(vista, r, h);
@@ -404,6 +402,12 @@ function pintarHero(el: HTMLElement, r: Resumen, h: Historial) {
   });
 }
 
+/** Reproducciones, canciones y artistas distintos y el % de saltadas. */
+const cifras = (r: Resumen) => ([
+  ['Reproducciones', num(r.reproducciones)], ['Canciones distintas', num(r.canciones)], ['Artistas distintos', num(r.artistas)],
+  ['Saltadas', `${r.entradas ? Math.round((r.saltadas / r.entradas) * 100) : 0} %`],
+] as const).map(([l, v]) => `<div class="stat"><span class="l">${l}</span><span class="v">${v}</span></div>`).join('');
+
 /** El diario ha apuntado algo con la pestaña abierta: se vuelve a leer y se repinta solo la cifra de minutos. */
 async function ponerAlDia(vista: HTMLElement, cuenta: string) {
   const v = versionDiario();
@@ -412,7 +416,11 @@ async function ponerAlDia(vista: HTMLElement, cuenta: string) {
   cargado = montar(cuenta, cargado.base, apuntes, v);
   const h = cargado.h, hero = vista.querySelector<HTMLElement>('#hero');
   if (!h || !hero || (anioElegido !== null && !h.anios.includes(anioElegido))) { pintar(vista, cuenta); return; }
-  pintarHero(hero, resumir(h, anioElegido), h);
+  const r = resumir(h, anioElegido);
+  pintarHero(hero, r, h);
+  // Las cifras de debajo también: una canción saltada se nota enseguida en el % de saltadas.
+  const stats = vista.querySelector<HTMLElement>('#stats');
+  if (stats) stats.innerHTML = cifras(r);
   ajustarTextos(hero);
   contarEnDirecto(vista);
 }

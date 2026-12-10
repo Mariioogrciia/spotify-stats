@@ -3,10 +3,14 @@
 // hasta recargar. «Sonando ahora» le cuenta aquí lo que ve cada vez que pregunta a Spotify; las pestañas suman lo
 // que aún no está apuntado: la canción de ahora, hasta donde va, y las que acabaron y Spotify aún no ha apuntado.
 import type { Track } from './api';
+import { UMBRAL } from './history';
 
 interface Vista { t: Track; ini: number; pos: number; medido: number; sonando: boolean }
-/** Una canción que se vio sonar: desde cuándo (hora del reloj) y cuánto sonó. */
-export interface Oida { t: Track; ini: number; ms: number; vivo: boolean }
+/**
+ * Una canción que se vio sonar: desde cuándo (hora del reloj) y cuánto sonó. `saltada`: la pasaste a otra antes de
+ * los 30 s. Spotify no apunta esas en recently-played, así que solo se saben si la app está abierta.
+ */
+export interface Oida { t: Track; ini: number; ms: number; vivo: boolean; saltada?: boolean }
 
 let actual: Vista | null = null;
 let pasadas: Oida[] = [];
@@ -18,24 +22,28 @@ const transcurrido = (v: Vista) => Math.max(0, Math.min(v.t.duration_ms, v.sonan
 /**
  * Lo que «Sonando ahora» acaba de ver: una canción (no un episodio ni un anuncio) con su progreso, o nada.
  * Avisa con el evento `envivo` cuando empieza o acaba una canción, o se pausa o se reanuda; `acabo` si una
- * canción ha dejado de sonar (entonces Spotify la apuntará en recently-played).
+ * canción ha dejado de sonar (entonces Spotify la apuntará en recently-played) y `saltada` si la pasaste a otra
+ * antes de los 30 s (esa no la apuntará: la guarda el diario).
  */
 export function alSonar(t: Track | null, pos: number, sonando: boolean) {
   const ahora = Date.now();
   const antes = actual;
   // La misma canción vuelve a empezar si su progreso va muy por detrás de lo que llevaba (la repites).
   const misma = !!antes && !!t && clave(antes.t) === clave(t) && pos + 10_000 >= transcurrido(antes) - 20_000;
-  let acabo = false;
+  let acabo = false, saltada: Oida | null = null;
   if (antes && !misma) {
     // Lo que sonó: hasta donde se vio ir y, si ya suena otra, no más allá de cuando empezó la siguiente.
     let ms = transcurrido(antes);
     if (t) ms = Math.min(ms, Math.max(0, ahora - pos - antes.ini));
-    if (ms >= 1000) pasadas = [...pasadas, { t: antes.t, ini: antes.ini, ms, vivo: false }].filter((p) => ahora - p.ini < 6 * 36e5).slice(-50);
+    // Saltada: ya suena otra y esta no llegó a los 30 s (ni acabó, si dura menos).
+    const o: Oida = { t: antes.t, ini: antes.ini, ms, vivo: false, saltada: !!t && ms < UMBRAL && ms < antes.t.duration_ms - 2000 };
+    if (o.saltada) saltada = o;
+    if (ms >= 1000 || o.saltada) pasadas = [...pasadas, o].filter((p) => ahora - p.ini < 6 * 36e5).slice(-50);
     acabo = true;
   }
   actual = t ? { t, ini: misma ? antes!.ini : ahora - pos, pos, medido: performance.now(), sonando } : null;
   if (acabo || (!antes && t) || (misma && antes!.sonando !== sonando)) {
-    dispatchEvent(new CustomEvent('envivo', { detail: { acabo } }));
+    dispatchEvent(new CustomEvent('envivo', { detail: { acabo, saltada } }));
   }
 }
 
