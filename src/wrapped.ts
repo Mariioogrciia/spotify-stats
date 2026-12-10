@@ -5,8 +5,6 @@ import { fichaArtista, fichaCancion, type Ficha } from './fichas';
 import { DIAS, num } from './graficos';
 import { resumir, type Historial, type Resumen } from './history';
 import logoBlanco from './assets/spotify-logo-blanco.svg';
-import logoNegro from './assets/spotify-logo-negro.svg';
-import { coloresDe } from './color';
 import { esc, icon, pickImage } from './ui';
 import { FUERA } from './views/piezas';
 
@@ -23,20 +21,6 @@ const hueco = (cls: string, icono: 'mic' | 'note') => `<span class="wr-img ${cls
 const abrir = `<a class="wr-abrir" ${FUERA} hidden>ABRIR SPOTIFY ${icon('out')}</a>`;
 /** Una cifra que llena el ancho (o el alto, según el estilo): el cuerpo lo pone `llenar()` al enseñarla. */
 const cifra = (n: string, extra = '') => `<p class="wr-fig wr-llena${extra}">${esc(n)}</p>`;
-
-/** Las 24 horas en un reloj: un radio por hora, más largo cuanta más música. */
-function reloj(porHora: number[], max: number, pico: number): string {
-  const rayos = porHora.map((v, hr) => {
-    const ang = (hr / 24) * Math.PI * 2 - Math.PI / 2, r0 = 40, r1 = r0 + Math.max(4, (v / max) * 54);
-    const p = (r: number) => `${(100 + Math.cos(ang) * r).toFixed(1)} ${(100 + Math.sin(ang) * r).toFixed(1)}`;
-    return `<path d="M${p(r0)}L${p(r1)}"${hr === pico ? ' class="pico"' : ''}/>`;
-  }).join('');
-  const marca = (hr: number, t: string) => {
-    const ang = (hr / 24) * Math.PI * 2 - Math.PI / 2;
-    return `<text x="${(100 + Math.cos(ang) * 28).toFixed(1)}" y="${(100 + Math.sin(ang) * 28 + 3).toFixed(1)}">${t}</text>`;
-  };
-  return `<svg class="wr-reloj" viewBox="0 0 200 200" aria-hidden="true">${rayos}${marca(0, '0')}${marca(6, '6')}${marca(12, '12')}${marca(18, '18')}</svg>`;
-}
 
 /** Las historias que se pueden contar con lo que hay: cada una solo si tiene datos. */
 function historias(r: Resumen, h: Historial): Historia[] {
@@ -83,7 +67,7 @@ function historias(r: Resumen, h: Historial): Historia[] {
     xs.push({
       tono: 'fondo', tipo: 'lista',
       html: `<h2 class="wr-frase">Tu cartel</h2><ol class="wr-top">${top.map((x, i) =>
-        `<li><span class="wr-n">${i + 1}</span>${hueco(`wr-mini wr-a${i}`, 'mic')}<b>${esc(g.artistas[x.a])}</b><span class="wr-v">${num(x.ms / 60000)} min</span></li>`).join('')}</ol>`,
+        `<li style="--k:${i}"><span class="wr-n">${i + 1}</span>${hueco(`wr-mini wr-a${i}`, 'mic')}<b>${esc(g.artistas[x.a])}</b><span class="wr-v">${num(x.ms / 60000)} min</span></li>`).join('')}</ol>`,
       fichas: top.map((x, i) => ({ sel: `.wr-a${i}`, f: fa(x.a, x.c) })),
     });
   }
@@ -101,7 +85,7 @@ function historias(r: Resumen, h: Historial): Historia[] {
     xs.push({
       tono: 'fondo', tipo: 'lista',
       html: `<h2 class="wr-frase">Lo que más pusiste</h2><ol class="wr-top">${top.map((x, i) =>
-        `<li><span class="wr-n">${i + 1}</span>${hueco(`wr-mini wr-c${i}`, 'note')}<b>${esc(g.canciones[x.c])}<small>${esc(autor(x.c))}</small></b><span class="wr-v">${veces(x.veces)}</span></li>`).join('')}</ol>`,
+        `<li style="--k:${i}"><span class="wr-n">${i + 1}</span>${hueco(`wr-mini wr-c${i}`, 'note')}<b>${esc(g.canciones[x.c])}<small>${esc(autor(x.c))}</small></b><span class="wr-v">${veces(x.veces)}</span></li>`).join('')}</ol>`,
       fichas: top.map((x, i) => ({ sel: `.wr-c${i}`, f: fc(x.c) })),
     });
   }
@@ -119,7 +103,6 @@ function historias(r: Resumen, h: Historial): Historia[] {
       <div class="wr-graf" role="img" aria-label="Minutos por hora del día">
         <div class="wr-horas">${porHora.map((v, hr) => `<i${hr === picoH ? ' class="pico"' : ''} style="--k:${hr};--v:${Math.max(0.02, v / maxH).toFixed(3)}"></i>`).join('')}</div>
         <p class="wr-ejes" aria-hidden="true"><span>0 h</span><span>6 h</span><span>12 h</span><span>18 h</span><span>24 h</span></p>
-        ${reloj(porHora, maxH, picoH)}
       </div>
       <p class="wr-t">Es la hora en la que más música suena en tu semana.</p>` });
   }
@@ -143,24 +126,17 @@ function historias(r: Resumen, h: Historial): Historia[] {
       fichas: [{ sel: '.wr-big', f: fa(a, c) }],
     });
   }
-  xs.push({ tono: 'tinta', tipo: 'cartel', html: cartelHtml(r, h) });
+  xs.push({ tono: 'fondo', tipo: 'cartel', html: cartelHtml(r, h) });
   return xs;
 }
 
-/** La última: el resumen en un cartel, con los botones para guardarlo o compartirlo. */
+/** La última: el cartel tal cual se guarda (la imagen se dibuja al llegar), con los botones para guardarlo o compartirlo. */
 function cartelHtml(r: Resumen, h: Historial): string {
   const g = h.g;
-  const fila = (n: number, t: string) => `<li><span class="wr-n">${n}</span><span class="wr-q">${esc(t)}</span></li>`;
+  const alt = `Cartel de ${r.anio === null ? 'toda tu vida' : r.anio}: ${num(r.ms / 60000)} minutos de música. Artistas: ${
+    r.topArtistas.slice(0, 5).map((x) => g.artistas[x.a]).join(', ')}. Canciones: ${r.topCanciones.slice(0, 5).map((x) => g.canciones[x.c]).join(', ')}.`;
   return `<h2 class="wr-frase">${r.anio === null ? 'Toda tu vida' : `Tu ${r.anio}`}, en un cartel</h2>
-    <div class="wr-cartel">
-      <p class="wr-c-marca">Escuchas<i></i></p>
-      <p class="wr-c-anio">${r.anio === null ? 'Mi historia' : `Mi ${r.anio}`}</p>
-      <p class="wr-fig wr-llena">${num(r.ms / 60000)}</p><p class="wr-u">minutos de música</p>
-      <div class="wr-cols">
-        <div><h3>Artistas</h3><ol>${r.topArtistas.slice(0, 5).map((x, i) => fila(i + 1, g.artistas[x.a])).join('')}</ol></div>
-        <div><h3>Canciones</h3><ol>${r.topCanciones.slice(0, 5).map((x, i) => fila(i + 1, g.canciones[x.c])).join('')}</ol></div>
-      </div>
-    </div>
+    <img class="wr-cartel" alt="${esc(alt)}" width="1080" height="1920">
     <div class="wr-acciones">
       <button class="btn wr-btn" type="button" data-wr="guardar">${icon('subir', 'ico wr-bajar')} GUARDAR IMAGEN</button>
       <button class="btn wr-btn-line" type="button" data-wr="compartir" hidden>${icon('out')} COMPARTIR</button>
@@ -187,6 +163,47 @@ function llenar(sec: HTMLElement) {
   }
 }
 
+
+const quieto = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const CURVA = 'cubic-bezier(.7, 0, .2, 1)';
+
+/** Pasar de historia: la nueva entra barriendo desde el lado hacia el que vas y la vieja se aparta y se apaga.
+ *  La vieja ya está oculta para los lectores de pantalla; solo se sigue viendo hasta que acaba el barrido. */
+function cambio(vieja: HTMLElement, nueva: HTMLElement, adelante: boolean): Animation[] {
+  vieja.classList.add('wr-sale');
+  vieja.setAttribute('aria-hidden', 'true');
+  nueva.style.zIndex = '1';
+  const t = { duration: 640, easing: CURVA };
+  const sale = vieja.animate([{ transform: 'none', filter: 'brightness(1)' }, { transform: `translateX(${adelante ? -30 : 30}%)`, filter: 'brightness(.5)' }], t);
+  const entra = nueva.animate([{ clipPath: adelante ? 'inset(0 0 0 100%)' : 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], t);
+  const fin = () => { vieja.classList.remove('wr-sale'); vieja.removeAttribute('aria-hidden'); nueva.style.zIndex = ''; };
+  entra.onfinish = fin;
+  entra.oncancel = fin;
+  return [sale, entra];
+}
+
+/** La cifra grande da vueltas como un marcador de estación y se va quedando quieta, cifra a cifra.
+ *  El texto de verdad no cambia: lo que gira va por encima (`data-rueda`, ver wrapped.css). */
+function rueda(el: HTMLElement) {
+  if (quieto()) return;
+  const fin = [...(el.textContent ?? '')], digitos = fin.filter((c) => /\d/.test(c)).length;
+  const ESPERA = 420, CADA = 130, t0 = performance.now();
+  let tic = -1;
+  const vuelta = (t: number) => {
+    const pasado = t - t0;
+    if (el.closest<HTMLElement>('.wr-s')?.hidden || pasado > ESPERA + digitos * CADA) { delete el.dataset.rueda; return; }
+    const ahora = Math.floor(pasado / 55);
+    if (ahora !== tic) {
+      tic = ahora;
+      let n = 0;
+      el.dataset.rueda = fin.map((c) => (/\d/.test(c) && pasado < ESPERA + n++ * CADA ? String(Math.floor(Math.random() * 10)) : c)).join('');
+    }
+    requestAnimationFrame(vuelta);
+  };
+  requestAnimationFrame(vuelta);
+}
+
+
 let abierto: HTMLDialogElement | null = null;
 
 /** Abre el Wrapped de lo que se está mirando en el Historial (un año o todo). Al cerrar, el foco vuelve a `origen`. */
@@ -195,9 +212,7 @@ export function abrirWrapped(r: Resumen, h: Historial, origen: HTMLElement) {
   const xs = historias(r, h);
   const titulo = r.anio === null ? 'Tu Wrapped de toda tu vida' : `Tu Wrapped de ${r.anio}`;
   const d = document.createElement('dialog');
-  // Prototipo: tres estilos para elegir (?wr=a|b|c en la dirección).
-  const estilo = /^[abc]$/.test(new URLSearchParams(location.search).get('wr') ?? '') ? new URLSearchParams(location.search).get('wr')! : 'a';
-  d.className = `wr wr-estilo-${estilo}`;
+  d.className = 'wr';
   d.setAttribute('aria-label', titulo);
   d.innerHTML = `
     <div class="wr-barras" aria-hidden="true">${xs.map(() => '<i><b></b></i>').join('')}</div>
@@ -221,28 +236,28 @@ export function abrirWrapped(r: Resumen, h: Historial, origen: HTMLElement) {
       im.alt = ''; im.src = src; im.width = im.height = el.classList.contains('wr-big') ? 320 : 64;
       im.referrerPolicy = 'no-referrer';
       im.addEventListener('load', () => { el.replaceChildren(im); el.classList.add('con-foto'); }, { once: true });
-      // El fondo, del color de la foto (lo permite Spotify): en la historia de la foto y, la del nº 1, en todo el Wrapped.
-      if (el.classList.contains('wr-big')) {
-        void coloresDe(src).then((c) => {
-          ss[i].style.setProperty('--foto-bg', c.bg);
-          ss[i].style.setProperty('--foto-tint', c.tint);
-          if (!d.style.getPropertyValue('--wr-tono')) { d.style.setProperty('--wr-tono', c.bg); d.style.setProperty('--wr-tono-tint', c.tint); }
-          if (actual === i) pintarChrome();
-        });
-      }
     }).catch(() => {});
   }));
 
   let actual = -1;
   /** Las barras y botones, del color del texto de la historia que se ve. */
   const pintarChrome = () => { if (actual >= 0) d.style.setProperty('--wr-fg', getComputedStyle(ss[actual]).color); };
+  let paso: Animation[] = [];
   const ir = (i: number) => {
     if (i < 0 || i >= ss.length || i === actual) return;
-    if (actual >= 0) ss[actual].hidden = true;
+    paso.forEach((a) => a.finish());
+    const antes = actual, nueva = ss[i];
     actual = i;
-    ss[i].hidden = false;
-    llenar(ss[i]);
+    nueva.hidden = false;
+    llenar(nueva);
     pintarChrome();
+    if (antes >= 0) {
+      const vieja = ss[antes];
+      vieja.hidden = true;
+      if (!quieto()) paso = cambio(vieja, nueva, i > antes);
+    }
+    nueva.querySelectorAll<HTMLElement>('.wr-tipo-cifra > .wr-fig').forEach(rueda);
+    if (i === ss.length - 1) pintarCartel();
     barras.forEach((b, k) => b.classList.toggle('hecha', k <= i));
     d.querySelector<HTMLButtonElement>('.wr-atras')!.disabled = i === 0;
     d.querySelector<HTMLButtonElement>('.wr-sigue')!.disabled = i === ss.length - 1;
@@ -251,7 +266,15 @@ export function abrirWrapped(r: Resumen, h: Historial, origen: HTMLElement) {
   const alCambiar = () => { if (actual >= 0) llenar(ss[actual]); };
   addEventListener('resize', alCambiar);
   void document.fonts.ready.then(alCambiar);
-  d.addEventListener('close', () => { removeEventListener('resize', alCambiar); d.remove(); if (abierto === d) abierto = null; origen.focus(); });
+  // El cartel se dibuja una vez, al llegar a él (o al guardarlo), y la misma imagen sirve para verlo, guardarlo y compartirlo.
+  let cartel: Promise<Blob> | null = null, verCartel = '';
+  const hacerCartel = () => (cartel ??= imagenCartel(r, h));
+  const pintarCartel = () => {
+    const im = d.querySelector<HTMLImageElement>('img.wr-cartel');
+    if (!im || verCartel) return;
+    void hacerCartel().then((b) => { verCartel = URL.createObjectURL(b); im.src = verCartel; }).catch(() => {});
+  };
+  d.addEventListener('close', () => { if (verCartel) URL.revokeObjectURL(verCartel); removeEventListener('resize', alCambiar); d.remove(); if (abierto === d) abierto = null; origen.focus(); });
   d.querySelector('.wr-cerrar')!.addEventListener('click', cerrar);
   d.querySelector('.wr-atras')!.addEventListener('click', () => ir(actual - 1));
   d.querySelector('.wr-sigue')!.addEventListener('click', () => ir(actual + 1));
@@ -274,7 +297,7 @@ export function abrirWrapped(r: Resumen, h: Historial, origen: HTMLElement) {
   compartir.hidden = !(navigator.canShare?.({ files: [prueba] }));
   d.querySelector('[data-wr="guardar"]')!.addEventListener('click', async () => {
     try {
-      const blob = await imagenCartel(r, h);
+      const blob = await hacerCartel();
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = nombre;
@@ -285,7 +308,7 @@ export function abrirWrapped(r: Resumen, h: Historial, origen: HTMLElement) {
   });
   compartir.addEventListener('click', async () => {
     try {
-      const blob = await imagenCartel(r, h);
+      const blob = await hacerCartel();
       await navigator.share({ files: [new File([blob], nombre, { type: 'image/png' })], title: titulo });
     } catch (e) {
       if ((e as DOMException)?.name !== 'AbortError') estado.textContent = 'No se ha podido compartir. Prueba a guardar la imagen.';
@@ -297,15 +320,15 @@ export function abrirWrapped(r: Resumen, h: Historial, origen: HTMLElement) {
   d.querySelector<HTMLButtonElement>('.wr-sigue')!.focus();
 }
 
-/** El cartel como imagen vertical (1080 × 1920, para historias): un cartel de concierto, solo texto, en los colores de la paleta.
- *  Arriba tu año y tus minutos; en medio tus artistas como en el cartel de un festival; abajo tus canciones. */
+/** El cartel como imagen vertical (1080 × 1920, para historias), con la rejilla de las historias: tus minutos de pie a la
+ *  izquierda, en el color de la paleta, y a la derecha una ficha con filetes: tu año, tus artistas y tus canciones. Solo texto. */
 async function imagenCartel(r: Resumen, h: Historial): Promise<Blob> {
   const g = h.g, css = getComputedStyle(document.documentElement);
-  const color = (v: string) => css.getPropertyValue(v).trim();
-  const fondo = color('--paper'), texto = color('--on-paper');
-  // El rojo de los puntos y los números, solo si se lee bien sobre el papel; si no, el del texto.
-  const acento = contraste(color('--red'), fondo) >= 3 ? color('--red') : texto;
-  const W = 1080, H = 1920, M = 80, ANCHO = W - 2 * M;
+  const fondo = '#0d0d10', texto = '#f4f2ee';
+  const papel = css.getPropertyValue('--paper').trim();
+  // El color de la paleta para la cifra, solo si se lee bien sobre el negro; si no, el del texto.
+  const acento = papel && contraste(papel, fondo) >= 3 ? papel : texto;
+  const W = 1080, H = 1920, M = 72;
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
   const x = cv.getContext('2d')!;
@@ -319,88 +342,64 @@ async function imagenCartel(r: Resumen, h: Historial): Promise<Blob> {
     while (t.length > 1 && x.measureText(t).width > ancho) t = t.slice(0, -2) + '…';
     return t;
   };
-  /** El cuerpo más grande (hasta `max`) con el que `s` cabe en `ancho`. */
-  const cabe = (s: string, ancho: number, max: number, min = 40, peso = 900) => {
-    let px = max;
-    x.font = display(px, peso);
-    while (px > min && x.measureText(s).width > ancho) { px -= 4; x.font = display(px, peso); }
-    return px;
-  };
-  const punto = (cx: number, cy: number, rad: number) => { x.fillStyle = acento; x.beginPath(); x.arc(cx, cy, rad, 0, Math.PI * 2); x.fill(); };
-  const filete = (y: number) => { x.fillStyle = texto; x.fillRect(M, y, ANCHO, 6); };
 
   x.fillStyle = fondo; x.fillRect(0, 0, W, H);
   x.textBaseline = 'alphabetic';
-  // La marca, como en la cabecera de la app: el nombre y su punto.
-  x.fillStyle = texto; x.font = display(60);
-  x.fillText('ESCUCHAS', M, M + 52);
-  punto(M + x.measureText('ESCUCHAS').width + 14, M + 44, 8);
 
-  x.fillStyle = texto;
-  const anio = r.anio === null ? 'MI HISTORIA' : `MI ${r.anio}`;
-  x.font = display(cabe(anio, ANCHO, 170));
-  x.fillText(anio, M - 4, 300);
-  const mins = num(r.ms / 60000);
-  x.font = display(cabe(mins, ANCHO + 8, 400));
-  x.fillText(mins, M - 6, 640);
-  x.font = display(64);
-  x.fillText('MINUTOS DE MÚSICA', M, 720);
-  filete(760);
+  // La cifra, de pie: se lee de abajo arriba y ocupa todo el alto que puede sin pasarse de la columna.
+  const COL = 400, mins = num(r.ms / 60000);
+  let px = 550;
+  x.font = display(px);
+  while (px > 120 && x.measureText(mins).width > H - 2 * M) { px -= 6; x.font = display(px); }
+  x.save();
+  x.translate(M + px * 0.72, H - M);
+  x.rotate(-Math.PI / 2);
+  x.fillStyle = acento;
+  x.fillText(mins, 0, 0);
+  x.restore();
 
-  // Los artistas, como el cartel de un festival: el nº 1 a lo grande y los demás en filas que bajan, con puntos.
-  const arts = r.topArtistas.slice(0, 5).map((a) => g.artistas[a.a].toUpperCase());
-  let y = 788;
-  x.textAlign = 'center';
-  const fila = (nombres: string[], max: number) => {
-    if (!nombres.length) return;
-    const sep = 56;
-    let px = max, total = 0;
-    for (;; px -= 4) {
-      x.font = display(px);
-      total = nombres.reduce((s, n) => s + x.measureText(n).width, 0) + sep * (nombres.length - 1);
-      if (total <= ANCHO || px <= 44) break;
-    }
-    y += px * 0.92;
-    let cx = W / 2 - Math.min(total, ANCHO) / 2;
-    x.textAlign = 'left';
-    nombres.forEach((n, i) => {
-      const t = corta(n, ANCHO / nombres.length);
-      x.fillStyle = texto; x.fillText(t, cx, y);
-      cx += x.measureText(t).width;
-      if (i < nombres.length - 1) { punto(cx + sep / 2, y - px * 0.36, px * 0.09); cx += sep; }
-    });
-    y += px * 0.14;
-  };
-  fila(arts.slice(0, 1), 220);
-  y += 12;
-  fila(arts.slice(1, 3), 110);
-  fila(arts.slice(3, 5), 80);
-  y = Math.max(y + 34, 1230);
+  // La ficha, a la derecha.
+  const X = M + COL + 36, ANCHO = W - M - X;
+  const filete = (y: number, grueso = 3) => { x.fillStyle = texto; x.fillRect(X, y, ANCHO, grueso); };
+  x.fillStyle = texto; x.font = display(56);
+  x.fillText('ESCUCHAS', X, M + 46);
+  x.beginPath(); x.arc(X + x.measureText('ESCUCHAS').width + 12, M + 40, 7, 0, Math.PI * 2); x.fill();
+
+  let y = 214;
   filete(y);
+  x.font = sans(64); x.fillText(corta(r.anio === null ? 'Mi historia' : `Mi ${r.anio}`, ANCHO), X, y + 76);
+  y += 120;
+  filete(y);
+  x.font = sans(34); x.fillText('minutos de música', X, y + 50);
+  y += 96;
 
-  // Las canciones, en lista: número y título.
-  y += 82;
-  x.textAlign = 'left';
-  x.fillStyle = texto; x.font = display(64);
-  x.fillText('CANCIONES', M, y);
-  y += 22;
-  r.topCanciones.slice(0, 5).forEach((c, i) => {
-    y += 58;
-    x.fillStyle = acento; x.font = display(56); x.fillText(String(i + 1), M, y + 2);
-    x.fillStyle = texto; x.font = sans(40); x.fillText(corta(g.canciones[c.c], ANCHO - 70), M + 62, y);
-  });
+  const lista = (titulo: string, filas: string[]) => {
+    filete(y);
+    x.fillStyle = texto; x.font = sans(28); x.fillText(titulo, X, y + 44);
+    y += 62;
+    filas.forEach((f, i) => {
+      x.fillStyle = 'rgb(244 242 238 / .28)'; x.fillRect(X, y, ANCHO, 1.5);
+      x.fillStyle = acento; x.font = display(54); x.fillText(String(i + 1), X, y + 58);
+      x.fillStyle = texto; x.font = sans(32); x.fillText(corta(f, ANCHO - 62), X + 62, y + 50);
+      y += 72;
+    });
+    y += 30;
+  };
+  lista('Artistas', r.topArtistas.slice(0, 5).map((a) => g.artistas[a.a]));
+  lista('Canciones', r.topCanciones.slice(0, 5).map((c) => g.canciones[c.c]));
 
-  if (r.racha || r.diaRecord) {
-    x.fillStyle = texto; x.font = sans(34, 600);
-    const partes = [r.racha ? `${num(r.racha.dias)} días seguidos` : '', r.diaRecord ? `récord: ${num(r.diaRecord.ms / 60000)} min en un día` : ''].filter(Boolean);
-    x.fillText(corta(partes.join(' · '), ANCHO), M, H - M - 86);
+  const datos = [r.racha ? `${num(r.racha.dias)} días seguidos con música` : '', r.diaRecord ? `Récord: ${num(r.diaRecord.ms / 60000)} min en un día` : ''].filter(Boolean);
+  if (datos.length) {
+    filete(y);
+    x.fillStyle = texto; x.font = sans(28, 600);
+    datos.forEach((t, i) => x.fillText(corta(t, ANCHO), X, y + 46 + i * 42));
   }
-  // Datos de Spotify, con su logo entero y monocromo (el verde solo va sobre blanco o negro).
-  x.fillStyle = texto; x.font = sans(32, 600); x.fillText('Datos de', M, H - M - 8);
-  const claro = luminancia(texto) > 0.4;
-  const logo = await cargarImagen(claro ? logoBlanco : logoNegro);
-  const lw = 230, lh = (logo.naturalHeight / logo.naturalWidth) * lw || 63;
-  x.drawImage(logo, M + 150, H - M - 8 - lh * 0.78, lw, lh);
+  // Datos de Spotify, con su logo entero (sobre negro puede ir el blanco).
+  filete(H - M - 100, 1.5);
+  x.fillStyle = texto; x.font = sans(28, 600); x.fillText('Datos de', X, H - M - 12);
+  const logo = await cargarImagen(logoBlanco);
+  const lw = 200, lh = (logo.naturalHeight / logo.naturalWidth) * lw || 55;
+  x.drawImage(logo, X + 128, H - M - 12 - lh * 0.78, lw, lh);
   return new Promise((ok, mal) => cv.toBlob((b) => (b ? ok(b) : mal(new Error('Sin imagen'))), 'image/png'));
 }
 
