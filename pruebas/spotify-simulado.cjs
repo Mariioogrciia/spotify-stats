@@ -2903,9 +2903,11 @@ const ESCENARIOS = {
 
   // Pantalla ancha (1920×1080): cada pestaña, entera, para ver que el contenido llena el ancho sin huecos.
   async ancho(b) {
+    const RAIL = process.env.RAIL ?? '';
     for (const tab of ['inicio', 'artistas', 'canciones', 'recientes', 'biblioteca', 'historial']) {
       const S = escenario({ recientes: tab === 'historial' ? 'vacio' : 'sesiones' });
       const { ctx, p, errs } = await abrir(b, S, { w: 1920, h: 1080, hash: tab === 'inicio' ? '' : `#${tab}`, reloj: AHORA_FIJO });
+      if (RAIL) { await p.evaluate((x) => localStorage.setItem('ss.rail', x), RAIL); await p.reload(); }
       if (tab === 'historial') { await p.waitForSelector('.subir'); await subir(p, hist().zipAmpliado); await esperarHistorial(p); }
       else if (tab === 'biblioteca') await esperarBiblioteca(p);
       else if (tab === 'inicio') await esperarInicio(p);
@@ -2913,17 +2915,10 @@ const ESCENARIOS = {
       const d = await desborde(p);
       ok(d.scroll === 0 && d.fuera.length === 0, `nada se sale a 1920 (${tab})`, d);
       ok(excepciones(errs).length === 0, `sin excepciones (${tab})`, errs);
-      const ind = await p.evaluate(() => ({ vis: getComputedStyle(document.querySelector('.indice')).display, fichas: document.querySelectorAll('.ficha').length, arriba: [...document.querySelectorAll('.indice ol:not(.grupo ol) > li > a')].map((a) => a.textContent) }));
-      ok(ind.vis === 'block' && ind.fichas === 1 && ind.arriba.length <= 11, `índice corto con la ficha (${tab})`, ind);
-      await captura(p, `ancho-${tab}`, { completa: true });
-      if (tab === 'biblioteca') {
-        ok(!ind.arriba.includes('Mes a mes') && ind.arriba.includes('Lo que añades a tus playlists'), 'las filas del grupo no salen arriba', ind.arriba);
-        await p.click('.indice a[href="#an"]');
-        await p.waitForTimeout(1200);
-        const g = await p.evaluate(() => ({ abierto: !!document.querySelector('.indice .grupo.abierto'), hijas: [...document.querySelectorAll('.indice .grupo.abierto ol a')].filter((a) => a.offsetParent).length }));
-        ok(g.abierto && g.hijas >= 4, 'dentro de «Lo que añades», el grupo se abre con sus filas', g);
-        await captura(p, 'ancho-biblioteca-grupo');
-      }
+      const ind = await p.evaluate(() => ({ vis: getComputedStyle(document.querySelector('.indice')).display, fichas: document.querySelectorAll('.ficha').length, rail: document.querySelector('.rail')?.dataset.rail, txt: document.querySelector('.rail')?.textContent.replace(/\s+/g, ' ').trim().slice(0, 200) }));
+      ok(ind.vis === 'grid' && ind.fichas === 1 && ind.rail === (RAIL || 'mes'), `ficha a la izquierda (${tab})`, ind);
+      if ((RAIL || 'mes') === 'mes') ok(/Tu nº 1\s*ROSALÍA/.test(ind.txt) && /Tu canción\s*DtMF/.test(ind.txt) && /Hoy llevas/.test(ind.txt), `«Tu mes» con tu nº 1 y tu canción (${tab})`, ind.txt);
+      await captura(p, `ancho${RAIL}-${tab}`, { completa: true });
       await ctx.close();
     }
   },
