@@ -772,6 +772,21 @@ async function comprobarExtras(p, e, anio, nom) {
   ok(JSON.stringify(rec) === JSON.stringify(x.records), `${nom}: tus récords (día, maratón y bucle)`, [rec, x.records]);
   const podHidden = await p.$eval('#pod-card', (n) => n.hidden);
   ok(x.pod ? !podHidden && (await txt(p, '#pod-p')) === x.pod : podHidden, `${nom}: tus pódcast`, [podHidden, await txt(p, '#pod-p'), x.pod]);
+  if (anio !== null) return;
+  // Los logros, de todo el historial: unos cuantos, con lo que llevas o «Conseguido».
+  const logros = Object.fromEntries(await p.$$eval('#logros li', (n) => n.map((li) => [li.querySelector('b').textContent, li.querySelector('.llevas').textContent.trim()])));
+  const meta = (v, de, txtV) => (v >= de ? 'Conseguido' : txtV);
+  const racha = e.racha.n >= 2 ? e.racha.n : e.reproducciones ? 1 : 0, himno = e.topCan[0]?.veces ?? 0;
+  const logrosE = {
+    'Mil horas': meta(e.min / 60, 1000, `${n$(e.min / 60)} de 1000 horas`),
+    'Explorador': meta(e.artistas, 500, `${n$(e.artistas)} de 500 artistas`),
+    'Mil canciones': meta(e.canciones, 1000, `${n$(e.canciones)} de 1000 canciones`),
+    'Tu himno': meta(himno, 500, `La que más: ${n$(himno)} ${himno === 1 ? 'vez' : 'veces'}`),
+    'Un mes sin fallar': meta(racha, 30, `Tu racha: ${n$(racha)} ${racha === 1 ? 'día' : 'días'}`),
+  };
+  ok(Object.keys(logros).length === 12 && Object.entries(logrosE).every(([k, v]) => logros[k] === v), `${nom}: tus logros, con lo que llevas`, [logros, logrosE]);
+  const tienes = Object.values(logros).filter((v) => v === 'Conseguido').length;
+  ok((await txt(p, '#logros-p')) === `${tienes ? `Tienes ${tienes} de 12` : 'Aún ninguno de 12'}, con todo tu historial.`, `${nom}: cuántos logros tienes`, await txt(p, '#logros-p'));
 }
 
 /** Cómo escuchas, calculado con las mismas reglas que historial-simulado.cjs usa para escribir los ficheros. */
@@ -2473,7 +2488,7 @@ const ESCENARIOS = {
     ok(cuenta(S, '/me/playlists?limit=50') === 1 && cuenta(S, '/me/albums?limit=50') === 1 && cuenta(S, '/me/following?type=artist&limit=50') === 1, 'playlists, álbumes y seguidos, una petición cada uno');
     ok(['short_term', 'medium_term', 'long_term'].every((r) => cuenta(S, `/me/top/artists?time_range=${r}`) === 1), 'tus tres tops de artistas, una vez cada uno');
     const alt = await p.$$eval('.two', (n) => n.map((d) => [...d.children].map((c) => Math.round(c.getBoundingClientRect().height))));
-    ok(alt.length === 7 && alt.every((x) => x.length === 2 && x[0] === x[1]), 'tarjetas parejas a la misma altura', alt);
+    ok(alt.length === 8 && alt.every((x) => x.length === 2 && x[0] === x[1]), 'tarjetas parejas a la misma altura', alt);
     ok((await rotasDe(p)).length === 0, 'ninguna imagen rota', await rotasDe(p));
     const d = await desborde(p);
     ok(d.scroll <= 0 && !d.fuera.length, 'sin desborde', d);

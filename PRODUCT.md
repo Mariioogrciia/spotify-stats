@@ -34,6 +34,9 @@ Junta los datos en vivo de la API (tops por periodo, recientes, lo que suena) co
 - Diario de escuchas: cada vez que se abre la app (y al volver a ella, como mucho cada 5 min) se apuntan las 50 recientes en IndexedDB, aparte por cuenta. En Historial se juntan en memoria con la descarga (solo lo posterior a ella) o salen solas si aún no hay descarga. «Borrar» quita las dos cosas.
 - Wrapped: en Historial, del año elegido o de todo, en historias, y un cartel 1080×1920 solo de texto (con el logo de Spotify) para guardar o compartir.
 - Compatibilidad (#compatibilidad): la tarjeta de gustos (50 artistas con géneros y 30 canciones de 6 meses) va comprimida en el enlace; se compara por nombre en el navegador de quien lo abre. Si existe `VITE_URL_PUBLICA`, el enlace usa esa dirección (en la app nativa, sin ella, se comparte solo el código).
+- Historial, además: el año día a día (calendario), la carrera de tus 5 artistas (puesto en cada año o mes), descubrimientos (el primer año o mes no cuenta: todo es nuevo), récords (día, maratón y bucle), pódcast y 12 logros de todo el historial.
+- Biblioteca cruza lo que añades a tus playlists con el historial: cuánto vuelves a poner y lo que más pones sin tenerlo en ninguna playlist tuya.
+- Artistas: «Tu top del mes, semana a semana». Spotify solo da el top de ahora, así que la app apunta el top 10 del mes cada día en el navegador (`ss.tops.<usuario>`).
 - Se usa en ratos sueltos: por curiosidad, para comparar periodos y para enseñársela a los amigos.
 
 ## Capabilities and Constraints
