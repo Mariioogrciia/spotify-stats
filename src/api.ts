@@ -105,6 +105,8 @@ export const buscar = (q: string, tipo: 'artist' | 'track') =>
   api<{ artists?: Paging<Artist>; tracks?: Paging<Track> }>(`/search?q=${encodeURIComponent(q)}&type=${tipo}&limit=5`);
 export const getRecent = (limit = 50) => api<Paging<PlayHistory>>(`/me/player/recently-played?limit=${limit}`);
 export const getNowPlaying = () => api<NowPlaying>('/me/player/currently-playing?additional_types=track,episode');
+/** El estado del reproductor: a veces sigue dando la canción en pausa cuando currently-playing ya da 204. */
+export const getPlayer = () => api<NowPlaying>('/me/player?additional_types=track,episode');
 export const getQueue = () => api<Queue>('/me/player/queue');
 
 // Biblioteca. `next` es la dirección entera de la página siguiente, tal como la da Spotify.

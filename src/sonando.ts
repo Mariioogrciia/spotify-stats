@@ -3,7 +3,7 @@
 // (lo que sonó antes, y lo que se enseña cuando no suena nada).
 // Normas de Spotify: la portada no se recorta, no se tapa ni se anima; la barra de progreso es solo
 // informativa (sin tirador); siempre hay logo de Spotify y enlace para abrirlo.
-import { ApiError, getNowPlaying, getQueue, getRecent, type Episode, type Image, type Track } from './api';
+import { ApiError, getNowPlaying, getPlayer, getQueue, getRecent, type Episode, type NowPlaying, type Image, type Track } from './api';
 import logoBlanco from './assets/spotify-logo-blanco.svg';
 import { tienePermiso } from './auth';
 import { coloresDe, FONDO_SPOTIFY, type Colores } from './color';
@@ -23,6 +23,17 @@ function pieza(x: Track | Episode): Pieza {
     url: x.external_urls?.spotify || SPOTIFY, ms: x.duration_ms, imgs: x.album?.images ?? [],
   };
 }
+// Lo último que se vio sonando (o en pausa). En el móvil, al pausar y cambiar de app, Spotify deja enseguida de
+// dar la canción (204) y recently-played solo apunta las que acaban: sin esto se vería la anterior a la pausada.
+interface Recuerdo { p: Pieza; pos: number; sonaba: boolean; visto: number }
+const CLAVE = 'escuchas-pausada';
+function leerRecuerdo(): Recuerdo | null {
+  try { return JSON.parse(localStorage.getItem(CLAVE) ?? 'null') as Recuerdo | null; } catch { return null; }
+}
+function guardarRecuerdo(r: Recuerdo) {
+  try { localStorage.setItem(CLAVE, JSON.stringify(r)); } catch { /* sin sitio: da igual */ }
+}
+
 const masPequena = (imgs: Image[]) => [...imgs].sort((a, b) => (a.width ?? 0) - (b.width ?? 0))[0]?.url ?? '';
 
 // ---- Estado ----
@@ -35,6 +46,7 @@ let pos = 0, medido = 0;         // progreso en ms y cuándo se midió (performa
 let lista: { p: Pieza; der: string }[] = [];
 let listaEsCola = false;
 let colaOk = true;
+let playerOk = true;
 let antes: { p: Pieza; at: string }[] = [];
 let antesAt = -Infinity;
 let timer = 0, raf = 0, vivo = false, segundo = -1;
@@ -70,7 +82,7 @@ export function montarSonando(card: HTMLElement, bar: HTMLElement, opts: { alCad
   roots = [card, bar];
   modo = 'cargando'; actual = null; cuando = ''; sonando = false; lista = []; listaEsCola = false;
   antes = []; antesAt = -Infinity; segundo = -1;
-  colaOk = tienePermiso('user-read-playback-state');
+  colaOk = playerOk = tienePermiso('user-read-playback-state');
 
   card.innerHTML = completa();
   bar.innerHTML = `
@@ -147,16 +159,42 @@ async function consultar() {
   if (!vivo) return;
   let luego = 15_000;
   try {
-    const np = await getNowPlaying();
+    const vale = (x: NowPlaying | null) => !!x?.item && x.currently_playing_type !== 'ad';
+    let np = await getNowPlaying();
     if (!vivo) return;
-    if (np?.item && np.currently_playing_type !== 'ad') {
-      const p = pieza(np.item);
+    // Sin nada en currently-playing: el estado del reproductor a veces aún tiene la canción en pausa.
+    if (!np && playerOk) {
+      try { np = await getPlayer(); } catch (e) {
+        if (e instanceof ApiError && e.status === 401) throw e;
+        playerOk = false;
+      }
+      if (!vivo) return;
+    }
+    let fuente: { p: Pieza; sonando: boolean; pos: number; deMemoria: boolean } | null = null;
+    if (np && vale(np)) {
+      fuente = { p: pieza(np.item!), sonando: np.is_playing, pos: np.progress_ms ?? 0, deMemoria: false };
+      guardarRecuerdo({ p: fuente.p, pos: fuente.pos, sonaba: fuente.sonando, visto: Date.now() });
+    } else if (np?.currently_playing_type !== 'ad') {
+      // Ni eso: la última que se vio, en pausa, salvo que en recently-played haya algo que sonó después.
+      const r = leerRecuerdo();
+      if (r?.p) {
+        const a = await cargarAntes(modo !== 'ultimo' && modo !== 'ahora');
+        if (!vivo) return;
+        const ultima = a[0] ? Date.parse(a[0].at) : 0;
+        if (r.visto > ultima) {
+          const t = r.sonaba ? r.pos + (Date.now() - r.visto) : r.pos;
+          fuente = { p: r.p, sonando: false, pos: Math.max(0, Math.min(r.p.ms, t)), deMemoria: true };
+        }
+      }
+    }
+    if (fuente) {
+      const p = fuente.p;
       const cambio = modo !== 'ahora' || p.id !== actual?.id;
-      sonando = np.is_playing;
-      pos = np.progress_ms ?? 0;
+      sonando = fuente.sonando;
+      pos = fuente.pos;
       medido = performance.now();
       if (cambio) {
-        const cola = await cargarCola();
+        const cola = fuente.deMemoria ? [] : await cargarCola();
         listaEsCola = cola.length > 0;
         lista = listaEsCola
           ? cola.map((x) => ({ p: x, der: fmtClock(x.ms) }))
@@ -171,6 +209,7 @@ async function consultar() {
       }
       // Se vuelve a mirar al acabar la canción (o cada 15 s, por si la cambian a mano).
       if (sonando) luego = Math.min(15_000, Math.max(2_000, p.ms - pos + 1_000));
+      else if (fuente.deMemoria) luego = 30_000;
     } else {
       const a = await cargarAntes(modo !== 'ultimo');
       if (!vivo) return;

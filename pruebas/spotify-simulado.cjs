@@ -395,6 +395,10 @@ async function api(route, req, u, S) {
     if (S.ahora === 'anuncio') return r(200, { ...base, is_playing: true, progress_ms: 4000, currently_playing_type: 'ad', item: null });
     return r(200, { ...base, is_playing: S.ahora === 'sonando', progress_ms: S.progreso, currently_playing_type: 'track', item: S.item ?? AHORA });
   }
+  if (p === '/me/player') {
+    if (S.player === 'pausa') return r(200, { timestamp: Date.now(), is_playing: false, progress_ms: 61000, currently_playing_type: 'track', item: S.item ?? AHORA, device: { is_active: false } });
+    return r(204);
+  }
   if (p === '/me/player/queue') {
     if (S.cola === 403) return r(403, { error: { status: 403, message: 'Forbidden' } });
     return r(200, { currently_playing: S.item ?? AHORA, queue: S.cola === 'vacia' ? [] : COLA });
@@ -1052,6 +1056,34 @@ const ESCENARIOS = {
     ok((await txt(p, `${CARD} .np-el`)) === '1:35', 'tiempo parado en 1:35');
     ok((await txt(p, '[data-np="bar"] .np-artist')).startsWith('En pausa · Aitana'), 'la barra del móvil también lo dice');
     ok(errs.length === 0, 'sin errores de consola', errs);
+    await ctx.close();
+  },
+
+  // En el móvil: se pausa, se cambia de app y Spotify deja de dar la canción (204). Debe seguir la pausada.
+  async pausada204(b) {
+    const S = escenario({ ahora: 'sonando', progreso: 95000 });
+    const { ctx, p, errs } = await abrir(b, S, { w: 390 });
+    await esperarInicio(p);
+    ok((await txt(p, '[data-np="bar"] .np-title')) === 'SUPERESTRELLA', 'suena SUPERESTRELLA');
+    S.ahora = 'nada';
+    await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await p.waitForFunction(() => document.querySelector('[data-np="bar"] .np-artist')?.textContent?.startsWith('En pausa'), null, { timeout: 5000 }).catch(() => {});
+    ok((await txt(p, '[data-np="bar"] .np-title')) === 'SUPERESTRELLA', 'tras el 204 sigue la canción pausada', await txt(p, '[data-np="bar"] .np-title'));
+    ok((await txt(p, '[data-np="bar"] .np-artist')).startsWith('En pausa'), 'marcada «En pausa»', await txt(p, '[data-np="bar"] .np-artist'));
+    ok((await p.getAttribute('[data-np="bar"]', 'data-modo')) === 'ahora', 'modo ahora');
+    // Recargando la página (sin nada en Spotify) se acuerda.
+    await p.reload();
+    await esperarInicio(p);
+    await p.waitForFunction(() => document.querySelector('[data-np="bar"]')?.dataset.modo !== 'cargando');
+    ok((await txt(p, '[data-np="bar"] .np-title')) === 'SUPERESTRELLA', 'al recargar se acuerda de la pausada');
+    // /me/player aún la tiene: se usa con su progreso.
+    const S2 = escenario({ ahora: 'nada', player: 'pausa' });
+    const r2 = await abrir(b, S2);
+    await esperarInicio(r2.p);
+    await r2.p.waitForFunction((c) => document.querySelector(c)?.dataset.modo !== 'cargando', CARD);
+    ok((await txt(r2.p, `${CARD} .np-nota`)) === 'En pausa' && (await txt(r2.p, `${CARD} .np-el`)) === '1:01', 'usa /me/player cuando currently-playing da 204', await txt(r2.p, `${CARD} .np-el`));
+    ok(errs.length === 0 && r2.errs.length === 0, 'sin errores de consola', [...errs, ...r2.errs]);
+    await r2.ctx.close();
     await ctx.close();
   },
 
@@ -2442,6 +2474,31 @@ const ESCENARIOS = {
     ok(cuenta(S2, '/me/playlists') === 4, 'tres intentos con el fallo y uno al volver a probar', cuenta(S2, '/me/playlists'));
     ok(excepciones(r.errs).length === 0, 'sin excepciones', r.errs);
     await r.ctx.close();
+  },
+
+  // Los gráficos se adaptan si la ventana se estrecha (o se gira el móvil): ninguno se sale de su tarjeta.
+  async graficosEncogen(b) {
+    const S = escenario();
+    const { ctx, p, errs } = await abrir(b, S, { hash: '#biblioteca', reloj: AHORA_FIJO });
+    await esperarBiblioteca(p);
+    await p.waitForFunction(() => !document.querySelector('#an-stats[aria-busy], #an-gen[aria-busy], #an-art[aria-busy]'), null, { timeout: 15000 });
+    const salidos = () => p.$$eval('figure.chart svg', (n) => n.filter((svg) => {
+      const f = svg.closest('figure').getBoundingClientRect(), r = svg.getBoundingClientRect();
+      return r.width > 0 && (r.right > f.right + 1 || r.left < f.left - 1);
+    }).map((svg) => svg.getAttribute('aria-label')));
+    const total = await p.$$eval('figure.chart svg', (n) => n.length);
+    ok(total >= 2, 'hay gráficos en Biblioteca', total);
+    for (const [w, h] of [[1340, 900], [1100, 900], [820, 1000], [390, 844], [844, 390], [1440, 900]]) {
+      await p.setViewportSize({ width: w, height: h });
+      await p.waitForTimeout(250);
+      const fuera = await salidos();
+      ok(fuera.length === 0, `a ${w} px ningún gráfico se sale`, fuera);
+      const anchoPagina = await p.evaluate(() => document.documentElement.scrollWidth);
+      ok(anchoPagina <= w, `a ${w} px la página no se desborda a lo ancho`, anchoPagina);
+      if (process.env.FOTOS_GRAFICOS) { await p.$eval('#an', (n) => n.scrollIntoView()); await captura(p, `graficos-${w}`); }
+    }
+    ok(errs.length === 0, 'sin errores de consola', errs);
+    await ctx.close();
   },
 
   async bibliotecaAnadidas(b) {
