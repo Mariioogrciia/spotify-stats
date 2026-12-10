@@ -2,6 +2,8 @@
 // ampliado, el id de cada canción). Un artista se busca en tus tops ya pedidos, por una canción suya o por su nombre
 // exacto; una canción, por su id o por su título y su artista. Lo encontrado se recuerda 30 días en este navegador
 // para no volver a pedirlo. Lo que no aparece enlaza a una búsqueda en Spotify y se queda sin foto: nunca se pone otra.
+// Sin sesión (el Historial solo con el zip) o con la cuota de la API agotada, la portada de una canción con id se pide
+// al oEmbed público de Spotify, que no necesita cuenta. Los artistas no tienen equivalente: se quedan sin foto.
 import { buscar, getArtist, getTrack, type Artist, type Image, type Paging, type Track } from './api';
 import { guardado, once, RANGES } from './store';
 
@@ -54,6 +56,18 @@ async function porTurno<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 const cancion = (id: string) => once(`tr-${id}`, () => porTurno(() => getTrack(id)));
+
+/** La portada de una canción por el oEmbed de Spotify: solo la imagen (de i.scdn.co) y su enlace. Si falla, null. */
+const porOembed = (id: string) => once(`oe-${id}`, () => porTurno(async (): Promise<Ficha | null> => {
+  const url = `${SPOTIFY}track/${id}`;
+  const res = await fetch(`${SPOTIFY}oembed?url=${encodeURIComponent(url)}`);
+  if (!res.ok) return null;
+  const j = (await res.json()) as { thumbnail_url?: unknown; thumbnail_width?: unknown; thumbnail_height?: unknown };
+  const src = typeof j.thumbnail_url === 'string' ? j.thumbnail_url : '';
+  if (!/^https:\/\/i\.scdn\.co\//.test(src)) return null;
+  const lado = (v: unknown) => (typeof v === 'number' && v > 0 ? v : 300);
+  return { url, imgs: [{ url: src, width: lado(j.thumbnail_width), height: lado(j.thumbnail_height) }] };
+}).catch(() => null));
 const artista = (id: string) => once(`ar-${id}`, () => porTurno(() => getArtist(id)));
 
 async function enTusTops(nombre: string): Promise<Artist | null> {
@@ -103,8 +117,12 @@ export function fichaCancion(nombre: string, autor: string, id?: string): Promis
   return once(`f${k}`, async () => {
     const ya = recordado(k);
     if (ya) return ya;
-    const t = (id ? await cancion(id).catch(() => null) : null) ?? (await buscarCancion(nombre, autor));
-    if (!t) return sinEncontrar;
+    const t = (id ? await cancion(id).catch(() => null) : null) ?? (await buscarCancion(nombre, autor).catch(() => null));
+    if (!t) {
+      const oe = id ? await porOembed(id) : null;
+      if (oe) recordar(k, oe);
+      return oe ?? sinEncontrar;
+    }
     const f = { url: t.external_urls?.spotify || sinEncontrar.url, imgs: t.album?.images };
     recordar(k, f);
     return f;

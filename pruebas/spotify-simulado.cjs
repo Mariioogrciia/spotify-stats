@@ -277,7 +277,7 @@ function escenario(o = {}) {
   return {
     me: 200, nombre: 'Mario', foto: 'ok', top: 'ok', ahora: 'sonando', item: null, progreso: 81000, cola: 'ok', recientes: 'ok', largo: false,
     refresh: 'ok', validos: new Set(['tok-1']), n: 2, api: [], cuentas: [], imagenes: 0, fuera: [], authorize: null, ritmo: 0,
-    retraso: null, sinRed: null, cancelar: false, invalidarTrasMe: false, fichas: 'ok', biblioteca: 'ok', bibFalla: {}, ...o,
+    retraso: null, sinRed: null, cancelar: false, invalidarTrasMe: false, fichas: 'ok', oembed: 'ok', biblioteca: 'ok', bibFalla: {}, ...o,
   };
 }
 
@@ -299,6 +299,7 @@ async function enrutar(route, S) {
   if (u.hostname === 'i.scdn.co') return imagen(route, u, S);
   if (u.hostname === 'accounts.spotify.com') return cuentas(route, req, u, S);
   if (u.hostname === 'api.spotify.com') return api(route, req, u, S);
+  if (u.hostname === 'open.spotify.com' && u.pathname === '/oembed') return oembed(route, u, S);
   S.fuera.push(req.url());
   return route.abort();
 }
@@ -310,6 +311,18 @@ const FOTOS_PERFIL = {
   no: [],
   rota: [{ url: 'https://i.scdn.co/image/ab6775700000ee85no-existe', width: 300, height: 300 }],
 };
+// El oEmbed público de Spotify: la portada de una canción, sin cuenta. `S.oembed`: 'ok', 'sinFoto' (sin thumbnail_url) o 'nada' (falla).
+function oembed(route, u, S) {
+  S.oembeds = (S.oembeds ?? 0) + 1;
+  if (S.oembed === 'nada') return route.abort();
+  const id = (u.searchParams.get('url') ?? '').split('/track/')[1];
+  const t = CANC.find((x) => x.id === id);
+  if (!t) return route.fulfill({ status: 404, headers: CORS, body: '' });
+  const im = t.album.images[0];
+  const cuerpo = { type: 'rich', version: '1.0', provider_name: 'Spotify', title: t.name, html: '<iframe></iframe>', width: 456, height: 152,
+    ...(S.oembed === 'sinFoto' || !im ? {} : { thumbnail_url: im.url, thumbnail_width: 300, thumbnail_height: 300 }) };
+  return route.fulfill({ status: 200, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify(cuerpo) });
+}
 function imagen(route, u, S) {
   S.imagenes++;
   if (u.pathname.endsWith('perfil-simulado')) return route.fulfill({ status: 200, headers: { ...CORS, 'content-type': 'image/svg+xml' }, body: PERFIL_SVG });
@@ -2409,9 +2422,32 @@ const ESCENARIOS = {
     await ctx.close();
   },
 
+  async historialSinCuenta(b) {
+    // Sin entrar con Spotify: el Historial solo con el zip, con las portadas de las canciones por el oEmbed.
+    const h = hist();
+    const S = escenario({ recientes: 'vacio' });
+    const { ctx, p, errs } = await abrir(b, S, { hash: '#historial', dsf: 2, sesion: false });
+    await p.waitForSelector('.subir');
+    await subir(p, h.zipAmpliado);
+    await esperarHistorial(p);
+    const e = HIST.esperado(HIST.plano(h.amp), h.ampPods);
+    ok((await txt(p, '#hero .fig')) === n$(e.min), 'sin cuenta, las cifras salen igual');
+    ok(S.api.length === 0, 'ni una petición a la API de Spotify', S.api.map((x) => x.p).slice(0, 5));
+    const conPortada = new Set(CANC.map((t) => t.name));
+    const him = await p.$$eval('#himnos li', (n) => n.map((li) => ({ nm: li.querySelector('b a').textContent, img: li.querySelector('img')?.src ?? '', sin: !!li.querySelector('.sin-foto'), url: li.querySelector('b a').href })));
+    ok(him.length === 5 && him.every((x) => (conPortada.has(x.nm) ? x.img.startsWith('https://i.scdn.co/') : x.sin) && x.url.startsWith('https://open.spotify.com/track/')),
+      'los himnos, con la portada del oEmbed (o el hueco si no la tiene) y su enlace', him);
+    const tiles = await p.$$eval('#t1 li, #t2 li', (n) => n.map((li) => !!li.querySelector('.sin-foto')));
+    ok(tiles.length === 9 && tiles.every(Boolean), 'los artistas, sin foto: el oEmbed no da la suya y no se pone otra');
+    ok(S.oembeds > 0 && S.fuera.length === 0, 'las portadas salen del oEmbed y nada más sale fuera', [S.oembeds, S.fuera.slice(0, 3)]);
+    await captura(p, 'historial-sin-cuenta-escritorio');
+    ok(excepciones(errs).length === 0, 'sin excepciones', errs);
+    await ctx.close();
+  },
+
   async historialSinApi(b) {
     const h = hist();
-    const S = escenario({ ahora: 'nada', fichas: 'cuota', recientes: 'vacio' });
+    const S = escenario({ ahora: 'nada', fichas: 'cuota', recientes: 'vacio', oembed: 'nada' });
     const { ctx, p, errs } = await abrir(b, S, { hash: '#historial', dsf: 2, paleta: 'noche' });
     await p.waitForSelector('.subir');
     await subir(p, h.zipAmpliado);

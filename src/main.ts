@@ -72,7 +72,7 @@ function entrar(error?: unknown) {
   ajustarTextos(app);
 }
 
-/** El Historial sin cuenta: subes tu zip y ves lo que sale, sin entrar con Spotify (y sin fotos). */
+/** El Historial sin cuenta: subes tu zip y ves lo que sale, sin entrar con Spotify (con las portadas de las canciones por el oEmbed de Spotify; los artistas, sin foto). */
 function soloZip() {
   app.innerHTML = `
     <header class="top"><a class="brand" href="#">Escuchas</a><span class="spacer"></span>
