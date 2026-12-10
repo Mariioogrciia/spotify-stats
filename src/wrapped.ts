@@ -20,7 +20,9 @@ const hueco = (cls: string, icono: 'mic' | 'note') => `<span class="wr-img ${cls
 /** Todo lo de Spotify enlaza a Spotify: el enlace sale cuando se sabe adónde. */
 const abrir = `<a class="wr-abrir" ${FUERA} hidden>ABRIR SPOTIFY ${icon('out')}</a>`;
 /** Una cifra que llena el ancho (o el alto, según el estilo): el cuerpo lo pone `llenar()` al enseñarla. */
-const cifra = (n: string, extra = '') => `<p class="wr-fig wr-llena${extra}">${esc(n)}</p>`;
+/** Cada letra en su caja, para poder voltearla (el texto sigue siendo el mismo). */
+const letras = (t: string) => [...t].map((c, k) => (c === ' ' ? ' ' : `<span class="wr-ch" style="--k:${k}">${esc(c)}</span>`)).join('');
+const cifra = (n: string, extra = '') => `<p class="wr-fig wr-llena${extra}">${letras(n)}</p>`;
 
 /** Las historias que se pueden contar con lo que hay: cada una solo si tiene datos. */
 function historias(r: Resumen, h: Historial): Historia[] {
@@ -33,7 +35,7 @@ function historias(r: Resumen, h: Historial): Historia[] {
     <p class="wr-marca">Escuchas<i></i></p>
     <h2 class="wr-titulo"><span class="wr-l">${r.anio === null ? 'Toda' : 'Tu'}</span>${r.anio === null
       ? '<span class="wr-l">tu</span><span class="wr-l wr-fig wr-llena">vida</span>'
-      : `<span class="wr-l wr-fig wr-llena">${r.anio}</span>`}<span class="wr-l">en música</span></h2>
+      : `<span class="wr-l wr-fig wr-llena">${letras(String(r.anio))}</span>`}<span class="wr-l">en música</span></h2>
     <p class="wr-t">Del ${esc(fecha(r.desde))} al ${esc(fecha(r.hasta))}.</p>
     <p class="wr-pista" aria-hidden="true">Toca para seguir ${icon('atras', 'ico wr-flecha')}</p>` });
 
@@ -57,7 +59,7 @@ function historias(r: Resumen, h: Historial): Historia[] {
   if (a1) {
     xs.push({
       tono: 'papel', tipo: 'foto',
-      html: `<h2 class="wr-frase">Quien más sonó</h2>${hueco('wr-big', 'mic')}<p class="wr-nm wr-llena">${esc(g.artistas[a1.a])}</p>${abrir}
+      html: `<h2 class="wr-frase">Quien más sonó</h2>${hueco('wr-big', 'mic')}<p class="wr-nm wr-llena">${letras(g.artistas[a1.a])}</p>${abrir}
         <p class="wr-t">${num(a1.ms / 60000)} minutos: el ${num((a1.ms / r.ms) * 100)} % de todo lo que escuchaste.</p>`,
       fichas: [{ sel: '.wr-big', f: fa(a1.a, a1.c) }],
     });
@@ -75,7 +77,7 @@ function historias(r: Resumen, h: Historial): Historia[] {
   if (c1) {
     xs.push({
       tono: 'tinta', tipo: 'foto',
-      html: `<h2 class="wr-frase">Tu himno</h2>${hueco('wr-big', 'note')}<p class="wr-nm wr-llena">${esc(g.canciones[c1.c])}</p>${abrir}
+      html: `<h2 class="wr-frase">Tu himno</h2>${hueco('wr-big', 'note')}<p class="wr-nm wr-llena">${letras(g.canciones[c1.c])}</p>${abrir}
         <p class="wr-t">De ${esc(autor(c1.c))}. La pusiste ${veces(c1.veces)}.</p>`,
       fichas: [{ sel: '.wr-big', f: fc(c1.c) }],
     });
@@ -121,7 +123,7 @@ function historias(r: Resumen, h: Historial): Historia[] {
     const { cuantos, a, c, ms } = r.nuevos;
     xs.push({
       tono: 'papel', tipo: 'foto',
-      html: `<h2 class="wr-frase">Tu descubrimiento</h2>${hueco('wr-big', 'mic')}<p class="wr-nm wr-llena">${esc(g.artistas[a])}</p>${abrir}
+      html: `<h2 class="wr-frase">Tu descubrimiento</h2>${hueco('wr-big', 'mic')}<p class="wr-nm wr-llena">${letras(g.artistas[a])}</p>${abrir}
         <p class="wr-t">Antes de ${r.anio} no te había sonado nunca y le diste ${num(ms / 60000)} minutos. Ese año descubriste ${num(cuantos)} ${cuantos === 1 ? 'artista' : 'artistas'}.</p>`,
       fichas: [{ sel: '.wr-big', f: fa(a, c) }],
     });
@@ -151,11 +153,13 @@ function llenar(sec: HTMLElement) {
     if (!modo || modo === 'no') { el.style.fontSize = ''; continue; }
     const max = parseFloat(cs.getPropertyValue('--llenar-max')) || 400, min = parseFloat(cs.getPropertyValue('--llenar-min')) || 28;
     el.classList.remove('wr-parte');
+    el.classList.add('wr-midiendo');
     // Con un cuerpo enorme el texto siempre desborda, y scroll* da lo que mide sin contar animaciones.
     el.style.fontSize = '1000px';
     const alto = modo === 'alto';
     const mide = alto ? el.scrollHeight : el.scrollWidth;
     const hueco = alto ? el.clientHeight : el.clientWidth;
+    el.classList.remove('wr-midiendo');
     if (!hueco || !mide) { el.style.fontSize = ''; continue; }
     const px = Math.floor((1000 * hueco) / mide);
     el.style.fontSize = `${Math.max(min, Math.min(max, px))}px`;
@@ -167,19 +171,62 @@ function llenar(sec: HTMLElement) {
 const quieto = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const CURVA = 'cubic-bezier(.7, 0, .2, 1)';
 
-/** Pasar de historia: la nueva entra barriendo desde el lado hacia el que vas y la vieja se aparta y se apaga.
- *  La vieja ya está oculta para los lectores de pantalla; solo se sigue viendo hasta que acaba el barrido. */
-function cambio(vieja: HTMLElement, nueva: HTMLElement, adelante: boolean): Animation[] {
+/** Pasar de historia. Con fotos o portadas en pantalla (que no se pueden deformar), la nueva entra barriendo desde
+ *  el lado hacia el que vas. Si no las hay, en 3D: en el estilo «marcador» la nueva cae como la solapa de un panel
+ *  de estación; en «profundidad» las dos giran como las caras de un cubo. La vieja ya está oculta para los lectores
+ *  de pantalla; solo se sigue viendo hasta que acaba. */
+function cambio(vieja: HTMLElement, nueva: HTMLElement, adelante: boolean, fx: string): Animation[] {
   vieja.classList.add('wr-sale');
   vieja.setAttribute('aria-hidden', 'true');
   nueva.style.zIndex = '1';
-  const t = { duration: 640, easing: CURVA };
-  const sale = vieja.animate([{ transform: 'none', filter: 'brightness(1)' }, { transform: `translateX(${adelante ? -30 : 30}%)`, filter: 'brightness(.5)' }], t);
-  const entra = nueva.animate([{ clipPath: adelante ? 'inset(0 0 0 100%)' : 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], t);
-  const fin = () => { vieja.classList.remove('wr-sale'); vieja.removeAttribute('aria-hidden'); nueva.style.zIndex = ''; };
+  const fin = () => { vieja.classList.remove('wr-sale'); vieja.removeAttribute('aria-hidden'); nueva.style.zIndex = ''; vieja.style.zIndex = ''; };
+  const conFotos = [vieja, nueva].some((x) => x.querySelector('.wr-img'));
+  let sale: Animation, entra: Animation;
+  if (!conFotos && fx === 'a') {
+    const t = { duration: 760, easing: 'cubic-bezier(.3, 1.25, .4, 1)' };
+    sale = vieja.animate([{ transform: 'none', filter: 'brightness(1)' }, { transform: 'perspective(1200px) translateZ(-120px)', filter: 'brightness(.35)' }], { duration: 760, easing: CURVA });
+    entra = nueva.animate([
+      { transform: `perspective(1200px) rotateX(${adelante ? 96 : -96}deg)`, transformOrigin: adelante ? '50% 0' : '50% 100%', filter: 'brightness(.6)' },
+      { transform: 'perspective(1200px) rotateX(0)', transformOrigin: adelante ? '50% 0' : '50% 100%', filter: 'brightness(1)' }], t);
+  } else if (!conFotos && fx === 'b') {
+    const t = { duration: 820, easing: CURVA }, g = adelante ? 1 : -1;
+    vieja.style.zIndex = '1';
+    sale = vieja.animate([
+      { transform: 'perspective(1100px) translateZ(0) rotateY(0)', transformOrigin: adelante ? '100% 50%' : '0 50%', filter: 'brightness(1)' },
+      { transform: `perspective(1100px) translateX(${-g * 100}%) rotateY(${-g * 90}deg)`, transformOrigin: adelante ? '100% 50%' : '0 50%', filter: 'brightness(.4)' }], t);
+    entra = nueva.animate([
+      { transform: `perspective(1100px) translateX(${g * 100}%) rotateY(${g * 90}deg)`, transformOrigin: adelante ? '0 50%' : '100% 50%', filter: 'brightness(.4)' },
+      { transform: 'perspective(1100px) translateX(0) rotateY(0)', transformOrigin: adelante ? '0 50%' : '100% 50%', filter: 'brightness(1)' }], t);
+  } else {
+    const t = { duration: 640, easing: CURVA };
+    sale = vieja.animate([{ transform: 'none', filter: 'brightness(1)' }, { transform: `translateX(${adelante ? -30 : 30}%)`, filter: 'brightness(.5)' }], t);
+    entra = nueva.animate([{ clipPath: adelante ? 'inset(0 0 0 100%)' : 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], t);
+  }
   entra.onfinish = fin;
   entra.oncancel = fin;
   return [sale, entra];
+}
+
+/** Estilo «marcador»: cada cifra voltea en 3D unas cuantas veces, como la solapa de un panel de estación, y se para.
+ *  Lo que se ve al voltear va por encima (`data-r`); el texto de verdad no cambia. */
+function solapas(el: HTMLElement) {
+  if (quieto()) return;
+  const sec = el.closest<HTMLElement>('.wr-s')!;
+  [...el.querySelectorAll<HTMLElement>('.wr-ch')].forEach((ch, k) => {
+    const fin = ch.textContent ?? '', digito = /\d/.test(fin);
+    let vueltas = digito ? 2 + k : 1;
+    const media = (a: string, b: string, ms: number, easing: string) => ch.animate([{ transform: a }, { transform: b }], { duration: ms, easing });
+    const vuelta = () => {
+      if (sec.hidden) { delete ch.dataset.r; return; }
+      media('rotateX(0)', 'rotateX(90deg)', 70, 'ease-in').onfinish = () => {
+        vueltas--;
+        if (vueltas > 0) ch.dataset.r = String(Math.floor(Math.random() * 10)); else delete ch.dataset.r;
+        media('rotateX(-90deg)', 'rotateX(0)', vueltas > 0 ? 80 : 260, vueltas > 0 ? 'ease-out' : 'cubic-bezier(.3, 1.6, .5, 1)').onfinish = () => { if (vueltas > 0) vuelta(); };
+      };
+    };
+    if (digito) ch.dataset.r = String(Math.floor(Math.random() * 10));
+    setTimeout(vuelta, 300 + k * 60);
+  });
 }
 
 /** La cifra grande da vueltas como un marcador de estación y se va quedando quieta, cifra a cifra.
@@ -212,7 +259,9 @@ export function abrirWrapped(r: Resumen, h: Historial, origen: HTMLElement) {
   const xs = historias(r, h);
   const titulo = r.anio === null ? 'Tu Wrapped de toda tu vida' : `Tu Wrapped de ${r.anio}`;
   const d = document.createElement('dialog');
-  d.className = 'wr';
+  // Prototipo: dos estilos de efectos 3D para elegir (?fx=a «marcador», ?fx=b «profundidad»).
+  const fx = new URLSearchParams(location.search).get('fx') === 'b' ? 'b' : 'a';
+  d.className = `wr wr-fx-${fx}`;
   d.setAttribute('aria-label', titulo);
   d.innerHTML = `
     <div class="wr-barras" aria-hidden="true">${xs.map(() => '<i><b></b></i>').join('')}</div>
@@ -254,9 +303,9 @@ export function abrirWrapped(r: Resumen, h: Historial, origen: HTMLElement) {
     if (antes >= 0) {
       const vieja = ss[antes];
       vieja.hidden = true;
-      if (!quieto()) paso = cambio(vieja, nueva, i > antes);
+      if (!quieto()) paso = cambio(vieja, nueva, i > antes, fx);
     }
-    nueva.querySelectorAll<HTMLElement>('.wr-tipo-cifra > .wr-fig').forEach(rueda);
+    nueva.querySelectorAll<HTMLElement>('.wr-tipo-cifra > .wr-fig').forEach(fx === 'a' ? solapas : rueda);
     if (i === ss.length - 1) pintarCartel();
     barras.forEach((b, k) => b.classList.toggle('hecha', k <= i));
     d.querySelector<HTMLButtonElement>('.wr-atras')!.disabled = i === 0;
@@ -274,7 +323,16 @@ export function abrirWrapped(r: Resumen, h: Historial, origen: HTMLElement) {
     if (!im || verCartel) return;
     void hacerCartel().then((b) => { verCartel = URL.createObjectURL(b); im.src = verCartel; }).catch(() => {});
   };
-  d.addEventListener('close', () => { if (verCartel) URL.revokeObjectURL(verCartel); removeEventListener('resize', alCambiar); d.remove(); if (abierto === d) abierto = null; origen.focus(); });
+  // Estilo «profundidad»: lo grande se inclina hacia donde mueves el ratón o el móvil.
+  const inclina = (x: number, y: number) => { d.style.setProperty('--ry', `${(x * 16).toFixed(1)}deg`); d.style.setProperty('--rx', `${(-y * 12).toFixed(1)}deg`); };
+  const alMover = (e: PointerEvent) => { const b = d.getBoundingClientRect(); inclina(((e.clientX - b.left) / b.width) * 2 - 1, ((e.clientY - b.top) / b.height) * 2 - 1); };
+  const alGirar = (e: DeviceOrientationEvent) => {
+    if (e.gamma === null) return;
+    const lim = (v: number) => Math.max(-1, Math.min(1, v));
+    inclina(lim(e.gamma / 25), lim(((e.beta ?? 45) - 45) / 25));
+  };
+  if (fx === 'b' && !quieto()) { d.addEventListener('pointermove', alMover); addEventListener('deviceorientation', alGirar); }
+  d.addEventListener('close', () => { removeEventListener('deviceorientation', alGirar); if (verCartel) URL.revokeObjectURL(verCartel); removeEventListener('resize', alCambiar); d.remove(); if (abierto === d) abierto = null; origen.focus(); });
   d.querySelector('.wr-cerrar')!.addEventListener('click', cerrar);
   d.querySelector('.wr-atras')!.addEventListener('click', () => ir(actual - 1));
   d.querySelector('.wr-sigue')!.addEventListener('click', () => ir(actual + 1));
