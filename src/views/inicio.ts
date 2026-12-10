@@ -34,6 +34,10 @@ export function pintarInicio(vista: HTMLElement, { alCaducar }: { alCaducar: () 
         <ol class="plist fill" id="new"></ol>
       </section>
     </div>
+    <section class="card wr-entrada compat-entrada" aria-labelledby="compat-h">
+      <div><h2 id="compat-h">¿Cuánto os parecéis?</h2><p>Manda tu tarjeta de gustos a un amigo y mirad vuestra compatibilidad musical.</p></div>
+      <a class="btn btn-ink" href="#compatibilidad">VER COMPATIBILIDAD</a>
+    </section>
     ${credito()}`;
 
   escucharPeriodo(vista, () => periodo(vista, alCaducar));

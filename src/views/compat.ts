@@ -1,0 +1,119 @@
+// Compatibilidad: comparte tu tarjeta de gustos en un enlace y, al abrir la de un amigo, cuánto os parecéis.
+// #compatibilidad sin más: tu tarjeta y dónde pegar la suya. #compatibilidad/<código>: la comparación.
+import { codificar, comparar, decodificar, frase, hacerTarjeta, type Tarjeta } from '../compat';
+import { esNativa } from '../nativo';
+import { state } from '../store';
+import { esc, icon, primerNombre } from '../ui';
+import { conAviso, credito, FUERA, siFalla, topArtistas, topCanciones } from './piezas';
+
+const SPOTIFY = 'https://open.spotify.com/';
+let turno = 0;
+
+/** Mi tarjeta, con los tops de 6 meses (los mismos que ya se piden en Inicio y Artistas). */
+async function miTarjeta(): Promise<Tarjeta> {
+  const [a, t] = await Promise.all([topArtistas('medium_term'), topCanciones('medium_term')]);
+  return hacerTarjeta(primerNombre(state.user) || 'Alguien', a?.items ?? [], t?.items ?? []);
+}
+
+/** La dirección para compartir: la pública si se ha configurado; en la web, esta misma; en la app, solo el código. */
+function enlaceDe(codigo: string): string | null {
+  const publica = import.meta.env.VITE_URL_PUBLICA as string | undefined;
+  if (publica) return `${publica.replace(/\/?$/, '/')}#compatibilidad/${codigo}`;
+  if (esNativa) return null;
+  return `${location.origin}${location.pathname}#compatibilidad/${codigo}`;
+}
+
+export function pintarCompat(vista: HTMLElement, { alCaducar }: { alCaducar: () => void }, codigo: string) {
+  const yo = ++turno;
+  vista.innerHTML = `
+    <div class="title-row"><div><h1>Compatibilidad</h1><p class="sub">Cuánto os parecéis tu amigo y tú, con los últimos 6 meses de cada uno.</p></div></div>
+    <div id="resultado" class="compat-res"></div>
+    <div class="two">
+      <section class="card compat-tarjeta" aria-labelledby="mia-h">
+        <div class="sec-head"><div><h2 id="mia-h">Tu tarjeta</h2><p>Mándasela a quien quieras. Al abrirla con su cuenta verá cuánto os parecéis; no se guarda en ningún servidor.</p></div></div>
+        <div><div class="actions"><button class="btn btn-ink" type="button" id="compartir" disabled>COMPARTIR MI TARJETA</button>
+          <button class="btn btn-line" type="button" id="copiar" disabled>COPIAR</button></div>
+        <p class="estado" id="mia-estado" role="status">Preparando tu tarjeta…</p></div>
+      </section>
+      <section class="card" aria-labelledby="otra-h">
+        <div class="sec-head"><div><h2 id="otra-h">La de tu amigo</h2><p>Pega aquí el enlace o el código que te ha mandado.</p></div></div>
+        <div><form class="compat-pegar" id="pegar">
+          <label class="sr" for="codigo">Enlace o código de la tarjeta</label>
+          <input id="codigo" name="codigo" type="text" autocomplete="off" spellcheck="false" placeholder="https://…#compatibilidad/z…">
+          <button class="btn btn-ink" type="submit">COMPARAR</button>
+        </form>
+        <p class="estado" id="pegar-estado" role="status"></p></div>
+      </section>
+    </div>
+    ${credito()}`;
+  const q = (id: string) => vista.querySelector<HTMLElement>(`#${id}`)!;
+  const vigente = () => yo === turno && vista.isConnected;
+
+  q('pegar').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const txt = (q('codigo') as HTMLInputElement).value;
+    const t = await decodificar(txt);
+    if (!t) { q('pegar-estado').textContent = 'Eso no parece una tarjeta de Escuchas. Copia el enlace entero que te han mandado.'; return; }
+    location.hash = `#compatibilidad/${txt.trim().replace(/^.*#compatibilidad\//, '')}`;
+  });
+
+  const mia = miTarjeta();
+  mia.then(async (t) => {
+    if (!vigente()) return;
+    const cod = await codificar(t), url = enlaceDe(cod);
+    const texto = url ?? cod;
+    const estado = q('mia-estado');
+    estado.textContent = t.a.length ? '' : 'Aún no hay tops de 6 meses en tu cuenta: tu tarjeta irá casi vacía.';
+    const compartir = q('compartir') as HTMLButtonElement, copiar = q('copiar') as HTMLButtonElement;
+    compartir.disabled = copiar.disabled = false;
+    const mensaje = `¿Cuánto nos parecemos en música? Ábrelo en Escuchas: ${texto}`;
+    if (!navigator.share) compartir.hidden = true;
+    compartir.addEventListener('click', () => {
+      navigator.share({ title: 'Mi tarjeta de Escuchas', text: mensaje }).catch(() => {});
+    });
+    copiar.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(texto); estado.textContent = url ? 'Enlace copiado.' : 'Código copiado: tu amigo lo pega en «La de tu amigo».'; }
+      catch { estado.textContent = texto; }
+    });
+  }).catch((e) => { if (vigente()) siFalla(e, alCaducar, () => conAviso(q('mia-estado'), e, () => pintarCompat(vista, { alCaducar }, codigo))); });
+
+  if (codigo) void resultado(q('resultado'), codigo, mia, vigente, alCaducar, () => pintarCompat(vista, { alCaducar }, codigo));
+}
+
+async function resultado(el: HTMLElement, codigo: string, mia: Promise<Tarjeta>, vigente: () => boolean, alCaducar: () => void, otraVez: () => void) {
+  el.innerHTML = '<section class="card hero hero-num" aria-busy="true"><div class="hero-text" aria-hidden="true"><span class="sk sk-nm"></span><span class="sk sk-l"></span></div></section>';
+  const suya = await decodificar(codigo);
+  if (!vigente()) return;
+  if (!suya) {
+    el.innerHTML = `<section class="card"><div class="aviso">${icon('alerta')}<b>Este enlace no se entiende</b><p>Puede que se haya cortado al copiarlo. Pide a tu amigo que te lo mande otra vez.</p></div></section>`;
+    return;
+  }
+  let yo: Tarjeta;
+  try { yo = await mia; } catch (e) { if (vigente()) siFalla(e, alCaducar, () => conAviso(el, e, otraVez)); return; }
+  if (!vigente()) return;
+  const c = comparar(yo, suya), n = esc(suya.n);
+  const misma = JSON.stringify(yo.a) === JSON.stringify(suya.a);
+  const art = (id: string, nombre: string) => `<a href="${esc(id ? `${SPOTIFY}artist/${id}` : `${SPOTIFY}search/${encodeURIComponent(nombre)}`)}" ${FUERA}>${esc(nombre)}</a>`;
+  const lista = (xs: { id: string; nombre: string }[]) => xs.length ? `<ol class="compat-lista">${xs.map((x) => `<li>${art(x.id, x.nombre)}</li>`).join('')}</ol>` : '<p class="vacio">Nada: os lo sabéis todo el uno del otro.</p>';
+  const p = c.puente;
+  el.innerHTML = `
+    <section class="card hero hero-num compat-hero" aria-label="Vuestra compatibilidad">
+      <div class="hero-text"><span class="fig" data-fit="140">${c.pct} %</span>
+        <p><strong>${esc(frase(c.pct))}.</strong> Tú y ${n}${misma ? ' (es tu propia tarjeta: claro que sois iguales)' : ''}.
+          ${c.artistas.length ? `Compartís ${c.artistas.length === 1 ? 'un artista' : `${c.artistas.length} artistas`} en vuestros tops` : 'No compartís ningún artista en vuestros tops'}${c.generos.length ? ` y os va ${esc(c.generos.slice(0, 2).join(' y '))}` : ''}.</p>
+        ${p ? `<p class="compat-puente">${icon('note')}<span>Vuestra canción puente: <a href="${esc(p.id ? `${SPOTIFY}track/${p.id}` : `${SPOTIFY}search/${encodeURIComponent(`${p.nombre} ${p.artista}`)}`)}" ${FUERA}><b>${esc(p.nombre)}</b></a>, de ${esc(p.artista)}${p.deLosDos ? ', en el top de los dos.' : `, de las que más pone ${n}.`}</span></p>` : ''}
+      </div>
+    </section>
+    <div class="two">
+      <section class="card">
+        <div class="sec-head"><div><h2>En común</h2><p>Los artistas que estáis los dos, por puesto.</p></div></div>
+        <div>${c.artistas.length ? `<ol class="setlist compat-comun">${c.artistas.slice(0, 10).map((x) => `<li><span class="n">${x.tuPuesto}</span><div><b>${art(x.id, x.nombre)}</b><span class="meta"><span>Tu nº ${x.tuPuesto} · Su nº ${x.suPuesto}</span></span></div></li>`).join('')}</ol>`
+          : '<p class="vacio">Ninguno todavía. Abajo tenéis por dónde empezar.</p>'}
+        ${c.generos.length ? `<h3 class="compat-h3">Géneros que compartís</h3><p class="compat-gen">${c.generos.map((g) => `<span>${esc(g)}</span>`).join('')}</p>` : ''}</div>
+      </section>
+      <section class="card">
+        <div class="sec-head"><div><h2>Para descubrir</h2><p>Lo que más escucha cada uno y el otro no tiene en su top.</p></div></div>
+        <div class="compat-dos"><div><h3 class="compat-h3">De ${n}, para ti</h3>${lista(c.paraTi)}</div><div><h3 class="compat-h3">Tuyo, para ${n}</h3>${lista(c.paraEl)}</div></div>
+      </section>
+    </div>`;
+}

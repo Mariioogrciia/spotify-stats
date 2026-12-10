@@ -17,6 +17,7 @@ import { ocultarTip } from './graficos';
 import { pintarArtistas } from './views/artistas';
 import { pintarBiblioteca } from './views/biblioteca';
 import { pintarCanciones } from './views/canciones';
+import { pintarCompat } from './views/compat';
 import { pintarEntrar } from './views/entrar';
 import { pintarHistorial } from './views/historial';
 import { pintarInicio } from './views/inicio';
@@ -28,6 +29,8 @@ let vista: HTMLElement | null = null;
 /** La pestaña y, en la Biblioteca, la playlist abierta (#biblioteca/<id>). */
 function leerHash(): { tab: Tab; sub: string } {
   const [h, ...resto] = location.hash.slice(1).split('/');
+  // Compatibilidad no es una pestaña de la barra: se llega desde Inicio o con el enlace de un amigo.
+  if (h === 'compatibilidad') return { tab: 'compatibilidad', sub: resto.join('/') };
   if (!TABS.some(([id]) => id === h)) return { tab: 'inicio', sub: '' };
   let sub = '';
   try { sub = h === 'biblioteca' ? decodeURIComponent(resto.join('/')) : ''; } catch { sub = ''; }
@@ -70,8 +73,9 @@ function pintarVista(enfocar: boolean) {
   else if (tab === 'canciones') pintarCanciones(vista, con);
   else if (tab === 'recientes') pintarRecientes(vista, con);
   else if (tab === 'biblioteca') pintarBiblioteca(vista, con, state.sub);
+  else if (tab === 'compatibilidad') pintarCompat(vista, con, state.sub);
   else pintarHistorial(vista);
-  const nombre = TABS.find(([id]) => id === tab)![1];
+  const nombre = TABS.find(([id]) => id === tab)?.[1] ?? 'Compatibilidad';
   document.title = tab === 'inicio' ? 'Escuchas' : `${nombre} · Escuchas`;
   if (enfocar) vista.focus({ preventScroll: true });
   ajustarTextos(vista);

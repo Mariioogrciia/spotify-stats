@@ -12,6 +12,7 @@ const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const zlib = require('zlib');
 
 const REPO = path.resolve(__dirname, '..');
 const IMG = path.join(REPO, 'design/maquetas/img');
@@ -2085,6 +2086,52 @@ const ESCENARIOS = {
       ok(errs.length === 0, `${nom}: sin errores de consola`, errs);
       await ctx.close();
     }
+  },
+
+  // Compatibilidad: la tarjeta de un amigo en un enlace, comparada con tus tops de 6 meses; y la tuya, para mandarla.
+  async compat(b) {
+    const nombres = ['Quevedo', 'Bad Bunny', 'Billie Eilish', 'Tame Impala', 'Kendrick Lamar', 'Arctic Monkeys'];
+    const amigo = {
+      v: 1, n: 'Lucía', g: ['urbano latino', 'pop', 'indie rock'],
+      a: [...nombres.map((nm) => [AR[nm].id, nm, AR[nm].genres.includes('urbano latino') ? [0] : AR[nm].genres.includes('pop') ? [1] : [2]]), ['amigo-1', 'Artista amigo 1', [1]]],
+      t: [[CANC[0].id, CANC[0].name, CANC[0].artists[0].name], ['amiga-1', 'Canción amiga', 'Artista amigo 1']],
+    };
+    const codigo = 'z' + zlib.deflateRawSync(Buffer.from(JSON.stringify(amigo))).toString('base64url');
+    const S = escenario({ recientes: 'vacio' });
+    const { ctx, p, errs } = await abrir(b, S, { hash: `#compatibilidad/${codigo}`, dsf: 2 });
+    await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: ORIGIN });
+    await p.waitForSelector('.compat-hero .fig');
+    ok(/^\d{1,3} %$/.test(await txt(p, '.compat-hero .fig')), 'la compatibilidad, en tanto por ciento', await txt(p, '.compat-hero .fig'));
+    ok((await txt(p, '.compat-hero .hero-text p')).includes('Tú y Lucía') && (await txt(p, '.compat-hero .hero-text p')).includes('Compartís 3 artistas'), 'con quién y cuántos artistas compartís', await txt(p, '.compat-hero .hero-text p'));
+    const comun = await p.$$eval('.compat-comun li', (n) => n.map((li) => `${li.querySelector('b').textContent} · ${li.querySelector('.meta').textContent}`));
+    ok(JSON.stringify(comun) === JSON.stringify(['Bad Bunny · Tu nº 1 · Su nº 2', 'Quevedo · Tu nº 4 · Su nº 1', 'Arctic Monkeys · Tu nº 5 · Su nº 6']), 'en común, por puesto de los dos', comun);
+    ok((await txt(p, '.compat-puente')).includes(CANC[0].name) && (await txt(p, '.compat-puente')).endsWith('en el top de los dos.'), 'la canción puente', await txt(p, '.compat-puente'));
+    const [paraTi, paraEl] = await p.$$eval('.compat-dos ol', (n) => n.map((ol) => [...ol.querySelectorAll('li')].map((li) => li.textContent)));
+    ok(JSON.stringify(paraTi) === JSON.stringify(['Billie Eilish', 'Tame Impala', 'Kendrick Lamar', 'Artista amigo 1']), 'de tu amigo, para ti', paraTi);
+    ok(JSON.stringify(paraEl) === JSON.stringify(['ROSALÍA', 'C. Tangana', 'Feid', 'KAROL G', 'Daft Punk']), 'tuyo, para tu amigo', paraEl);
+    ok(await p.$$eval('.compat-comun a, .compat-dos a', (n) => n.every((a) => a.href.startsWith('https://open.spotify.com/'))), 'todo enlaza a Spotify');
+    ok(cuenta(S, '/me/top/artists?time_range=medium_term') === 1, 'tu tarjeta sale de tus tops de 6 meses, pedidos una vez');
+    await captura(p, 'compatibilidad-escritorio', { completa: true });
+    // Tu tarjeta: el enlace copiado, abierto, te compara contigo mismo.
+    await p.waitForSelector('#copiar:not([disabled])');
+    await p.click('#copiar');
+    const tuyo = await p.evaluate(() => navigator.clipboard.readText());
+    ok(tuyo.startsWith(`${ORIGIN}/#compatibilidad/z`), 'copia el enlace de tu tarjeta', tuyo.slice(0, 60));
+    await p.fill('#codigo', tuyo);
+    await p.click('#pegar button');
+    await p.waitForFunction(() => document.querySelector('.compat-hero .fig')?.textContent === '100 %');
+    ok((await txt(p, '.compat-hero .hero-text p')).includes('es tu propia tarjeta'), 'con tu propia tarjeta, un 100 % y lo dice');
+    await p.fill('#codigo', 'esto no es nada');
+    await p.click('#pegar button');
+    ok((await txt(p, '#pegar-estado')).startsWith('Eso no parece una tarjeta'), 'un código que no vale, lo dice');
+    await p.goto(`${BASE}#compatibilidad/zroto`);
+    await p.waitForSelector('#resultado .aviso');
+    ok((await txt(p, '#resultado .aviso b')) === 'Este enlace no se entiende', 'un enlace cortado, lo dice');
+    await p.goto(`${BASE}#inicio`);
+    await p.waitForSelector('.compat-entrada a');
+    ok((await p.$eval('.compat-entrada a', (a) => a.getAttribute('href'))) === '#compatibilidad', 'desde Inicio se llega a la compatibilidad');
+    ok(errs.length === 0, 'sin errores de consola', errs);
+    await ctx.close();
   },
 
   async historialSoltar(b) {
