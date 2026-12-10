@@ -8,8 +8,8 @@ import { conAviso, credito, enlace, EXPLICITA, esqueletoHero, foto, fotosDeArtis
 
 /** Una sesión termina cuando pasan más de 30 minutos sin música. */
 const PAUSA = 30 * 60_000;
-/** Filas a la vista en cada sesión; el resto, con «Ver más». */
-const VISIBLES = 5;
+/** Filas a la vista en cada sesión (dos filas de tres en escritorio); el resto, con «Ver más». */
+const VISIBLES = 6;
 interface Escucha { t: Track; ini: number; fin: number; ms: number }
 interface Sesion { ini: number; fin: number; escuchas: Escucha[]; ms: number }
 
@@ -123,14 +123,26 @@ async function pintar(vista: HTMLElement, items: PlayHistory[]) {
 
 function tarjetaDia(dia: number, lista: Sesion[], extra: string) {
   const n = lista.reduce((k, s) => k + s.escuchas.length, 0), ms = lista.reduce((k, s) => k + s.ms, 0);
+  const ses = [...lista].reverse();
+  // Una sesión debajo de otra, de la última a la primera, con lo que duró la pausa entre medias.
+  const partes = ses.map((s, i) => (i ? `<p class="pausa"><span>Pausa de ${durText(ses[i - 1].ini - s.fin)}</span></p>` : '') + bloque(s));
   return `<section class="card day"><div class="sec-head"><div><h2>${esc(nombreDia(dia).titulo)}</h2><p>${cuantos(n, 'canción', 'canciones')} · ${durText(ms)} en ${cuantos(lista.length, 'sesión', 'sesiones')}</p></div></div>
-    <div class="sesiones">${[...lista].reverse().map(bloque).join('')}${extra}</div></section>`;
+    ${tira(dia, ses)}
+    <div class="sesiones">${partes.join('')}${extra}</div></section>`;
 }
 
-/** Una sesión: cuándo empezó, cuánto duró y sus canciones, de la última a la primera. */
+/** El día de 0 a 24 h con un trozo por sesión, para ver de un vistazo cuándo sonó música. */
+function tira(dia: number, ses: Sesion[]) {
+  const fin = diaSiguiente(dia), pct = (ms: number) => Math.max(0, Math.min(100, ((ms - dia) / (fin - dia)) * 100));
+  return `<div class="tira" aria-hidden="true"><div class="tira-barra">${ses.map((s) =>
+    `<i style="left:${pct(s.ini).toFixed(2)}%;width:${(pct(s.fin) - pct(s.ini)).toFixed(2)}%" title="${hora(s.ini)} – ${hora(s.fin)}"></i>`).join('')}</div>
+    <div class="tira-horas"><span>0 h</span><span>6 h</span><span>12 h</span><span>18 h</span><span>24 h</span></div></div>`;
+}
+
+/** Una sesión: de qué hora a qué hora, cuánto duró y sus canciones, de la última a la primera. */
 function bloque(s: Sesion) {
   const filas = [...s.escuchas].reverse(), mas = filas.length - VISIBLES;
-  return `<div class="ses"><div class="ses-h"><b>${hora(s.ini)}</b><span>${cuantos(s.escuchas.length, 'canción', 'canciones')} · ${durText(s.ms)}</span></div>
+  return `<div class="ses"><div class="ses-h"><b>${hora(s.ini)} – ${hora(s.fin)}</b><span>${cuantos(s.escuchas.length, 'canción', 'canciones')} · ${durText(s.ms)}</span></div>
     <ol class="setlist rec">${filas.map((e, k) => fila(e, k >= VISIBLES)).join('')}</ol>
     ${mas > 0 ? `<button class="more" type="button" aria-expanded="false">Ver ${mas} más ${icon('down')}</button>` : ''}</div>`;
 }

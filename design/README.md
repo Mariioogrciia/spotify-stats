@@ -11,7 +11,7 @@ Es el diseño elegido, «Panel de festival» con las fotos en grande, llevado a 
 | `inicio.html` | Tu nº 1 en grande, el resto de tu cartel, tus canciones y los nuevos del mes. |
 | `artistas.html` | Tu top con lo que sube y baja frente a tus últimos 6 meses, los que están en tus tres tops y tus géneros. |
 | `canciones.html` | Tu setlist con flechas, los artistas que más se repiten y tu top 50 en cifras. |
-| `recientes.html` | Tus 50 últimas escuchas en sesiones de hoy y de ayer, en columnas, con los minutos por hora de hoy. Al lado de ayer, una invitación a subir el historial. |
+| `recientes.html` | Tus 50 últimas escuchas en sesiones de hoy y de ayer, con los minutos por hora de hoy. En la app, cada día lleva una tira de 0 a 24 h con sus sesiones, y las sesiones van una debajo de otra (de qué hora a qué hora, canciones en tres columnas y la pausa entre medias). Al final, una invitación a subir el historial. |
 | `historial.html` | Lo que sale del historial que subes: minutos por año, tu cartel histórico, cuándo escuchas, tus himnos y curiosidades. |
 
 ### Las paletas

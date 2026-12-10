@@ -1560,10 +1560,15 @@ const ESCENARIOS = {
     const { ctx, p, errs } = await abrir(b, S, { hash: '#recientes', dsf: 2, reloj: AHORA_FIJO });
     await esperarInicio(p);
     ok((await txt(p, 'h1')) === 'Recientes' && (await p.title()) === 'Recientes · Escuchas', 'título y pestaña del navegador');
-    const dias = await p.$$eval('#dias .day', (n) => n.map((d) => ({ t: d.querySelector('h2').textContent, sub: d.querySelector('.sec-head p').textContent, ses: [...d.querySelectorAll('.ses-h b')].map((x) => x.textContent) })));
+    const dias = await p.$$eval('#dias .day', (n) => n.map((d) => ({ t: d.querySelector('h2').textContent, sub: d.querySelector('.sec-head p').textContent, ses: [...d.querySelectorAll('.ses-h b')].map((x) => x.textContent.split(' – ')[0]), rangos: [...d.querySelectorAll('.ses-h b')].map((x) => x.textContent), tira: d.querySelectorAll('.tira-barra i').length, pausas: [...d.querySelectorAll('.pausa')].map((x) => x.textContent) })));
     ok(dias.length === 2 && dias[0].t === 'Hoy' && dias[1].t === 'Ayer', 'Hoy y Ayer', dias.map((x) => x.t));
     ok(dias[0].ses.length === 3 && dias[0].ses[1] === '14:06' && dias[0].ses[2] === '07:58', 'hoy, tres sesiones, de la última a la primera', dias[0].ses);
     ok(dias[1].ses.join(',') === '23:02,18:47', 'ayer, dos sesiones', dias[1].ses);
+    ok(dias.every((d) => d.rangos.every((x) => /^\d\d:\d\d – \d\d:\d\d$/.test(x))), 'cada sesión dice de qué hora a qué hora', dias.map((d) => d.rangos));
+    ok(dias[0].tira === 3 && dias[1].tira === 2, 'la tira del día marca cada sesión', dias.map((d) => d.tira));
+    ok(dias[0].pausas.length === 2 && dias[0].pausas.every((x) => /^Pausa de /.test(x)), 'entre sesión y sesión, la pausa', dias[0].pausas);
+    const cols = await p.$eval('#dias .setlist.rec', (n) => getComputedStyle(n).gridTemplateColumns.split(' ').length);
+    ok(cols === 3, 'escritorio: canciones en tres columnas', cols);
     ok(dias[0].sub.startsWith('28 canciones ·') && dias[0].sub.endsWith('en 3 sesiones'), 'canciones y sesiones de hoy', dias[0].sub);
     ok(dias[1].sub.startsWith('22 canciones ·') && dias[1].sub.endsWith('en 2 sesiones'), 'y de ayer', dias[1].sub);
     // La canción pasada a los 40 s cuenta solo lo que sonó.
@@ -1592,7 +1597,7 @@ const ESCENARIOS = {
     const antes = await ses.locator('li:visible').count();
     await ses.locator('.more').click();
     const despues = await ses.locator('li:visible').count();
-    ok(antes === 5 && despues === 12 && (await ses.locator('.more').getAttribute('aria-expanded')) === 'true', '«Ver 7 más» enseña la sesión entera', [antes, despues]);
+    ok(antes === 6 && despues === 12 && (await ses.locator('.more').getAttribute('aria-expanded')) === 'true', '«Ver 6 más» enseña la sesión entera', [antes, despues]);
     ok(cuenta(S, '/me/player/recently-played?limit=50') === 1 && cuenta(S, '/artists/') <= 1 && cuenta(S, '/me/top') === 0,
       'una petición de recientes y, como mucho, la foto de un artista', [cuenta(S, '/me/player/recently-played?limit=50'), cuenta(S, '/artists/')]);
     ok(await p.$eval('#hero .hero-art', (n) => n.tagName === 'IMG' && n.complete && n.naturalWidth > 0), 'la foto del artista que más ha sonado');
@@ -1614,7 +1619,7 @@ const ESCENARIOS = {
     await esperarInicio(p);
     const d = await desborde(p);
     ok(d.scroll <= 0 && !d.fuera.length, 'móvil: sin desborde', d);
-    ok(await p.$eval('#dias .sesiones', (n) => getComputedStyle(n).gridTemplateColumns.split(' ').length === 1), 'móvil: una sesión debajo de otra');
+    ok(await p.$eval('#dias .setlist.rec', (n) => getComputedStyle(n).gridTemplateColumns.split(' ').length === 1), 'móvil: las canciones en una columna');
     await captura(p, 'recientes-movil', { completa: true });
     ok(errs.length === 0, 'sin errores de consola', errs);
     await ctx.close();
