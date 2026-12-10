@@ -4,6 +4,7 @@
 import { enlaceBusqueda, enlaceCancion, fichaArtista, fichaCancion, type Ficha } from '../fichas';
 import { cargarDiario, borrarDiario, conDiario, versionDiario } from '../diario';
 import { ajustarTextos } from '../fit';
+import { logros } from '../logros';
 import { abrirWrapped } from '../wrapped';
 import { barras, calendario, carrera, COLORES_SERIE, columnas, DIAS, leyendaCalor, mapaDeCalor, minutos, num, tabla } from '../graficos';
 import {
@@ -274,6 +275,10 @@ function pintarDatos(vista: HTMLElement, cuenta: string, h: Historial, mensaje: 
         <ul class="facts" id="records"></ul>
       </section>
     </div>
+    <section class="card" id="logros-card">
+      <div class="sec-head"><div><h2>Tus logros</h2><p id="logros-p"></p></div></div>
+      <ul class="logros" id="logros"></ul>
+    </section>
     <section class="card" id="pod-card" hidden>
       <div class="sec-head"><div><h2>Tus pódcast</h2><p id="pod-p"></p></div></div>
       <div id="pod"></div>
@@ -307,6 +312,7 @@ function pintarDatos(vista: HTMLElement, cuenta: string, h: Historial, mensaje: 
   });
 
   pintarBorrar(vista, cuenta);
+  pintarLogros(vista, h);
   pintarAnio(vista, h, ver);
 }
 
@@ -646,6 +652,18 @@ function pintarRecords(ul: HTMLElement, r: Resumen, h: Historial, vigente: () =>
   }
   if (xs.length) pintarLista(ul, xs, h, vigente);
   else ul.innerHTML = '<li class="vacio">Aún hay pocas escuchas para sacar récords.</li>';
+}
+
+/** Tus logros, de todo el historial (no cambian con el año): primero los que tienes, luego los que tienes más cerca. */
+function pintarLogros(vista: HTMLElement, h: Historial) {
+  const xs = logros(resumir(h, null)).map((x, i) => ({ ...x, i })).sort((a, b) => (b.hecho >= 1 ? 1 : 0) - (a.hecho >= 1 ? 1 : 0) || b.hecho - a.hecho || a.i - b.i);
+  const tienes = xs.filter((x) => x.hecho >= 1).length;
+  vista.querySelector('#logros-p')!.textContent = `${tienes ? `Tienes ${tienes} de ${xs.length}` : `Aún ninguno de ${xs.length}`}, con todo tu historial.`;
+  vista.querySelector('#logros')!.innerHTML = xs.map((x) => {
+    const si = x.hecho >= 1;
+    return `<li class="logro${si ? ' si' : ''}"><span class="badge" aria-hidden="true">${icon(x.icono)}</span><div><b>${esc(x.titulo)}</b><span>${esc(x.meta)}</span>
+      <span class="llevas">${si ? `${icon('check')} Conseguido` : esc(x.llevas)}</span>${si ? '' : `<span class="barra" aria-hidden="true"><i style="width:${(x.hecho * 100).toFixed(1)}%"></i></span>`}</div></li>`;
+  }).join('');
 }
 
 /** Los programas que más suenan: solo si hay pódcast. */
