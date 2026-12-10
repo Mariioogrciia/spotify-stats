@@ -2901,6 +2901,24 @@ const ESCENARIOS = {
     await ctx.close();
   },
 
+  // Pantalla ancha (1920×1080): cada pestaña, entera, para ver que el contenido llena el ancho sin huecos.
+  async ancho(b) {
+    for (const v of (process.env.ANCHO ?? ',a,b').split(',')) for (const tab of ['inicio', 'artistas', 'canciones', 'recientes', 'biblioteca', 'historial']) {
+      const S = escenario({ recientes: tab === 'historial' ? 'vacio' : 'sesiones' });
+      const { ctx, p, errs } = await abrir(b, S, { w: 1920, h: 1080, hash: tab === 'inicio' ? '' : `#${tab}`, reloj: AHORA_FIJO });
+      if (v) { await p.evaluate((x) => localStorage.setItem('ss.ancho', x), v); await p.reload(); }
+      if (tab === 'historial') { await p.waitForSelector('.subir'); await subir(p, hist().zipAmpliado); await esperarHistorial(p); }
+      else if (tab === 'biblioteca') await esperarBiblioteca(p);
+      else if (tab === 'inicio') await esperarInicio(p);
+      else { await p.waitForFunction(() => !document.querySelector('#vista [aria-busy="true"], #vista .sk'), null, { timeout: 20000 }); await p.evaluate(() => document.fonts.ready); await cargarImagenes(p); await p.waitForTimeout(400); }
+      const d = await desborde(p);
+      ok(d.scroll === 0 && d.fuera.length === 0, `nada se sale a 1920 (${v || 'actual'}, ${tab})`, d);
+      ok(excepciones(errs).length === 0, `sin excepciones (${v || 'actual'}, ${tab})`, errs);
+      await captura(p, `ancho${v}-${tab}`, { completa: true });
+      await ctx.close();
+    }
+  },
+
   async sinid(b) {
     const S = escenario();
     const { ctx, p, errs } = await abrir(b, S, { sesion: false, dsf: 2 });

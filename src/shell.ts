@@ -2,6 +2,7 @@
 import { clavePropia } from './auth';
 // (tarjeta en escritorio, barra en el móvil) y las pestañas de abajo del móvil.
 import type { User } from './api';
+import { montarIndice } from './ancho';
 import { pieAutor } from './autor';
 import { aplicarPaleta, paletaActual, PALETAS, type Paleta } from './paleta';
 import { TABS, type Tab } from './store';
@@ -42,6 +43,7 @@ export function pintarShell(app: HTMLElement, user: User, { salir }: { salir: ()
     </header>
     <main>
       <div class="layout">
+        <nav class="indice" aria-labelledby="indice-h" hidden><h2 id="indice-h">En esta página</h2><ol></ol><button class="arriba" type="button">${icon('up')} Volver arriba</button></nav>
         <div class="content" id="vista" tabindex="-1"></div>
         <aside data-np="card"></aside>
         ${pieAutor()}
@@ -53,6 +55,9 @@ export function pintarShell(app: HTMLElement, user: User, { salir }: { salir: ()
   const vista = app.querySelector<HTMLElement>('#vista')!;
   app.querySelectorAll<HTMLImageElement>('.avatar-foto').forEach((im) => im.addEventListener('error', () => im.remove(), { once: true, signal }));
   app.querySelector('.saltar')!.addEventListener('click', () => vista.focus(), { signal });
+  const indice = app.querySelector<HTMLElement>('.indice')!;
+  montarIndice(vista, indice, signal);
+  indice.querySelector('.arriba')!.addEventListener('click', () => { scrollTo({ top: 0, behavior: 'smooth' }); vista.focus({ preventScroll: true }); }, { signal });
 
   // Menú de la cuenta: quién eres, la paleta y cerrar sesión.
   const wrap = app.querySelector<HTMLElement>('.cuenta-wrap')!;
