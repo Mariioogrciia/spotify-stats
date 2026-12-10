@@ -8,6 +8,9 @@ body { background: var(--bg); color: var(--text); font: 16px/1.45 var(--sans); f
 ::selection { background: var(--paper); color: var(--ink); }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
 a { color: inherit; }
+/* Sin la espera del doble toque al pulsar; los títulos de sección, sin una palabra sola en la última línea. */
+a, button, label, summary, input { touch-action: manipulation; }
+h2, h3 { text-wrap: balance; }
 .ico { width: 20px; height: 20px; flex: none; }
 img { display: block; }
 

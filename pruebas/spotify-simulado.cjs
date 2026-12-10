@@ -671,6 +671,10 @@ function curiosidades(e, anio) {
     const { nombre, inicio } = e.primera;
     xs.push([nombre, anio === null ? `Tu primera canción del historial: ${fechaM(inicio)}, a las ${horaM(inicio)}.` : `Tu primera canción de ${anio}: ${fechaM(inicio, false)}, a las ${horaM(inicio)}.`]);
   }
+  if (e.talDia) {
+    const { hace, dia, nombre, veces: v, ms } = e.talDia, min = ms / 60000;
+    xs.push([nombre, `Tal día como hoy, hace ${hace === 1 ? 'un año' : `${hace} años`} (${fechaDia(dia)}): la pusiste ${v === 1 ? 'una vez' : `${n$(v)} veces`}, con ${min > 0 && min < 1 ? 'menos de 1 min' : `${n$(min)} min`} de música ese día.`]);
+  }
   return xs;
 }
 
@@ -1795,7 +1799,7 @@ const ESCENARIOS = {
     const him = await p.$$eval('#himnos li', (n) => n.map((li) => ({ nm: li.querySelector('b a').textContent, img: !!li.querySelector('img'), sin: !!li.querySelector('.sin-foto'), url: li.querySelector('b a').href })));
     ok(him.every((x) => (conPortada.has(x.nm) ? x.img : x.sin) && x.url.startsWith('https://open.spotify.com/track/')), 'los himnos, con su portada (o el hueco si no tiene) y su enlace', him);
     const media = await p.$$eval('#facts li', (n) => n.map((li) => (li.querySelector('.badge') ? 'icono' : li.querySelector('img') ? 'foto' : li.querySelector('.sin-foto') ? 'sin' : '?')));
-    ok(media.join(',') === 'icono,icono,foto,foto,foto', 'las curiosidades: iconos, y la foto o la portada de quien sale', media);
+    ok(media.join(',') === `icono,icono,foto,foto,foto${e.talDia ? ',foto' : ''}`, 'las curiosidades: iconos, y la foto o la portada de quien sale', media);
     ok(cuenta(S, '/search') === 0 && cuenta(S, '/me/top') === 0, 'con el id de cada canción no hace falta buscar nada (ni pedir los tops)', [cuenta(S, '/search'), cuenta(S, '/me/top')]);
     const g = await leerGuardado(p);
     ok(g && g.n === h.amp.length && g.pods === h.ampPods.length, 'guardado en este navegador: toda la música y los pódcast', g && [g.n, g.pods]);
@@ -2020,7 +2024,7 @@ const ESCENARIOS = {
     await subir(p, h.zipAmpliado);
     await esperarHistorial(p);
     const e = HIST.esperado(HIST.plano(h.amp), h.ampPods);
-    ok((await txt(p, '#hero .fig')) === n$(e.min) && (await p.$$('#facts li')).length === 5, 'sin Spotify, las cifras y las curiosidades salen igual');
+    ok((await txt(p, '#hero .fig')) === n$(e.min) && (await p.$$('#facts li')).length === 5 + (e.talDia ? 1 : 0), 'sin Spotify, las cifras y las curiosidades salen igual');
     const tiles = await p.$$eval('#t1 li, #t2 li', (n) => n.map((li) => [!!li.querySelector('.sin-foto'), li.querySelector('a').href]));
     ok(tiles.length === 9 && tiles.every(([s, u]) => s && u.startsWith('https://open.spotify.com/search/')), 'el cartel, con el hueco sin foto y enlazando a la búsqueda en Spotify', tiles.slice(0, 2));
     const him = await p.$$eval('#himnos li', (n) => n.map((li) => [!!li.querySelector('.sin-foto'), li.querySelector('b a').href]));
@@ -2029,7 +2033,7 @@ const ESCENARIOS = {
       const r = x.getBoundingClientRect(), i = x.querySelector('svg').getBoundingClientRect();
       return [getComputedStyle(x).display, Math.round(i.left + i.width / 2 - (r.left + r.width / 2)), Math.round(i.top + i.height / 2 - (r.top + r.height / 2))];
     }));
-    ok(huecos.length === 3 && huecos.every(([d, x, y]) => d === 'grid' && Math.abs(x) <= 1 && Math.abs(y) <= 1), 'en las curiosidades, el icono del hueco sin foto va centrado', huecos);
+    ok(huecos.length === 3 + (e.talDia ? 1 : 0) && huecos.every(([d, x, y]) => d === 'grid' && Math.abs(x) <= 1 && Math.abs(y) <= 1), 'en las curiosidades, el icono del hueco sin foto va centrado', huecos);
     const pedidas = S.api.filter((x) => x.p.startsWith('/tracks/') || x.p === '/search' || x.p.startsWith('/artists/')).map((x) => x.p + x.q);
     ok(pedidas.length > 0 && new Set(pedidas).size === pedidas.length, 'la cuota agotada no se reintenta', pedidas.length);
     const d = await desborde(p);

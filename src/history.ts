@@ -405,3 +405,31 @@ export function resumir(h: Historial, anio: number | null): Resumen {
     racha: racha && racha.dias >= 2 ? racha : null,
   };
 }
+
+/** Lo que más pusiste tal día como hoy en el año más reciente que lo tenga (antes de este): cuántos años hace. */
+export interface TalDia { hace: number; dia: number; c: number; veces: number; ms: number }
+
+export function talDiaComoHoy(h: Historial, hoy = new Date()): TalDia | null {
+  const { g, dia } = h, mes = hoy.getMonth(), d = hoy.getDate();
+  // Las escuchas van en orden, así que `dia` no baja: se busca el primer índice de ese día.
+  const desde = (x: number) => {
+    let lo = 0, hi = dia.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (dia[m] < x) lo = m + 1; else hi = m; }
+    return lo;
+  };
+  for (let y = hoy.getFullYear() - 1; y >= (h.anios[h.anios.length - 1] ?? y); y--) {
+    const f = new Date(Date.UTC(y, mes, d));
+    if (f.getUTCDate() !== d) continue; // un 29 de febrero que ese año no existe
+    const x = f.getTime() / 864e5, veces = new Map<number, number>(), msDe = new Map<number, number>();
+    let ms = 0;
+    for (let i = desde(x); i < dia.length && dia[i] === x; i++) {
+      ms += g.ms[i];
+      msDe.set(g.c[i], (msDe.get(g.c[i]) ?? 0) + g.ms[i]);
+      if (g.ms[i] >= UMBRAL) veces.set(g.c[i], (veces.get(g.c[i]) ?? 0) + 1);
+    }
+    if (!veces.size) continue;
+    const [c, n] = [...veces].sort((a, b) => b[1] - a[1] || msDe.get(b[0])! - msDe.get(a[0])!)[0];
+    return { hace: hoy.getFullYear() - y, dia: x, c, veces: n, ms };
+  }
+  return null;
+}

@@ -304,7 +304,28 @@ function esperado(escuchas, pods, anio = null) {
     fiel: { nombre: nombreDe.get(fielK), en: fielN, de: porPeriodo.size },
     masSaltada: cancionDe.get(masSaltada)?.nombre, vecesSaltada, saltadaEnTop: topCan.slice(0, 100).some((x) => x.clave === masSaltada),
     primera: p && { nombre: p.nombre, inicio: seg(p.t) - p.ms }, desde: seg(xs[0].t) - xs[0].ms, hasta: seg(xs[xs.length - 1].t),
+    talDia: anio === null ? talDia(xs, Date.now()) : null,
   };
+}
+
+/** Tal día como hoy (en Madrid): lo que más pusiste ese día en el año más reciente anterior al de hoy que tenga algo. */
+function talDia(xs, hoyMs) {
+  const hoy = madrid(hoyMs);
+  for (let y = hoy.y - 1; y >= xs[0].l.y; y--) {
+    if (new Date(Date.UTC(y, hoy.m, hoy.d)).getUTCDate() !== hoy.d) continue;
+    const del = xs.filter((e) => e.l.y === y && e.l.m === hoy.m && e.l.d === hoy.d);
+    const veces = new Map(), msC = new Map(), nombre = new Map();
+    for (const e of del) {
+      const k = `${e.artista.toLowerCase()}|${e.nombre.toLowerCase()}`;
+      msC.set(k, (msC.get(k) ?? 0) + e.ms);
+      if (!nombre.has(k)) nombre.set(k, e.nombre);
+      if (e.ms >= 30000) veces.set(k, (veces.get(k) ?? 0) + 1);
+    }
+    if (!veces.size) continue;
+    const [k, n] = [...veces].sort((a, b) => b[1] - a[1] || msC.get(b[0]) - msC.get(a[0]))[0];
+    return { hace: hoy.y - y, dia: Date.UTC(y, hoy.m, hoy.d) / 864e5, nombre: nombre.get(k), veces: n, ms: del.reduce((s, e) => s + e.ms, 0) };
+  }
+  return null;
 }
 
 const plano = (xs) => xs.map((e) => ({ t: e.t, ms: e.ms, nombre: e.c.nombre, artista: e.c.artista }));

@@ -5,7 +5,7 @@ import { enlaceBusqueda, enlaceCancion, fichaArtista, fichaCancion, type Ficha }
 import { ajustarTextos } from '../fit';
 import { columnas, DIAS, leyendaCalor, mapaDeCalor, minutos, num, tabla } from '../graficos';
 import {
-  borrarHistorial, cargarHistorial, guardarHistorial, juntar, leerSubida, preparar, resumir, type Guardado, type Historial,
+  borrarHistorial, cargarHistorial, guardarHistorial, juntar, leerSubida, preparar, resumir, talDiaComoHoy, type Guardado, type Historial,
   type Lectura, type Resumen,
 } from '../history';
 import { state } from '../store';
@@ -428,6 +428,15 @@ function pintarCuriosidades(ul: HTMLElement, r: Resumen, h: Historial, vigente: 
     xs.push({
       cancion: c, titulo: g.canciones[c],
       texto: r.anio === null ? `Tu primera canción del historial: ${fecha(t)}, a las ${hora(t)}.` : `Tu primera canción de ${r.anio}: ${fecha(t, false)}, a las ${hora(t)}.`,
+    });
+  }
+  // Tal día como hoy: solo mirando todo el historial (en un año suelto no tiene sentido).
+  const td = r.anio === null ? talDiaComoHoy(h) : null;
+  if (td) {
+    const { hace, dia, c, veces, ms } = td;
+    xs.push({
+      cancion: c, titulo: g.canciones[c],
+      texto: `Tal día como hoy, hace ${hace === 1 ? 'un año' : `${hace} años`} (${fechaDia(dia)}): la pusiste ${veces === 1 ? 'una vez' : `${num(veces)} veces`}, con ${minutos(ms / 60000)} de música ese día.`,
     });
   }
   const enlace = (x: Curiosidad) =>
