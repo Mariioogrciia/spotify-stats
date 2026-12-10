@@ -9,7 +9,7 @@ export const TABS: [Tab, string, string][] = [
   ['recientes', 'Recientes', 'clock'], ['historial', 'Historial', 'chart'],
 ];
 /** Pestañas ya montadas con el diseño nuevo. Las demás enseñan lo que traerán. */
-export const LISTAS = new Set<Tab>(['inicio']);
+export const LISTAS = new Set<Tab>(['inicio', 'artistas', 'canciones', 'recientes']);
 
 export const state = {
   tab: 'inicio' as Tab,
@@ -29,9 +29,20 @@ export const PERIODO: Record<TimeRange, { titulo: string; en: string; dias: numb
 };
 
 const cache = new Map<string, Promise<unknown>>();
+const pedido = new Map<string, number>();
 /** Pide una vez y guarda la promesa; si falla, se olvida para poder reintentar. */
 export function once<T>(key: string, fn: () => Promise<T>): Promise<T> {
-  if (!cache.has(key)) cache.set(key, fn().catch((e) => { cache.delete(key); throw e; }));
+  if (!cache.has(key)) {
+    pedido.set(key, performance.now());
+    cache.set(key, fn().catch((e) => { cache.delete(key); throw e; }));
+  }
   return cache.get(key) as Promise<T>;
 }
-export const clearCache = () => cache.clear();
+/** Lo que ya se pidió con `once` (aunque no haya llegado), sin pedirlo si no se ha pedido. */
+export const guardado = <T>(key: string) => cache.get(key) as Promise<T> | undefined;
+/** Como `once`, pero lo vuelve a pedir si lo guardado tiene más de `ms` (lo que cambia mientras escuchas). */
+export function fresco<T>(key: string, ms: number, fn: () => Promise<T>): Promise<T> {
+  if (performance.now() - (pedido.get(key) ?? Infinity) > ms) cache.delete(key);
+  return once(key, fn);
+}
+export const clearCache = () => { cache.clear(); pedido.clear(); };

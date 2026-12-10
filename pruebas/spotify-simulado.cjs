@@ -7,6 +7,7 @@
 //   VITE_SPOTIFY_CLIENT_ID=prueba npm run build && npm run preview     (en otra terminal)
 //   node pruebas/spotify-simulado.cjs [carpeta de capturas] [escenario,escenario…]
 // El escenario «sinid» va aparte: con un build sin VITE_SPOTIFY_CLIENT_ID.
+// Las pruebas de Recientes fijan la fecha del navegador (AHORA_FIJO) para que «Hoy» y «Ayer» salgan siempre igual.
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
@@ -28,16 +29,32 @@ const D = window.DEMO;
 const SCOPES = 'user-read-private user-top-read user-read-recently-played user-read-currently-playing user-read-playback-state';
 const scdn = (rel) => 'https://i.scdn.co/image/' + path.basename(rel);
 const idDe = (url) => url.split('/').pop();
+// Géneros y fechas de disco de prueba, con la forma en que los da Spotify (géneros en minúscula, fecha AAAA-MM-DD).
+const GENEROS = {
+  'ROSALÍA': ['pop', 'flamenco urbano'], 'Bad Bunny': ['reggaeton', 'trap latino', 'urbano latino'],
+  'Quevedo': ['urbano latino', 'trap latino', 'reggaeton'], 'C. Tangana': ['flamenco urbano', 'latin pop'],
+  'KAROL G': ['reggaeton', 'urbano latino', 'latin pop'], 'Bizarrap': ['urbano latino', 'trap argentino'],
+  'Feid': ['reggaeton', 'urbano latino'], 'Rauw Alejandro': ['reggaeton', 'urbano latino', 'latin pop'],
+  'Myke Towers': ['reggaeton', 'trap latino', 'urbano latino'], 'Aitana': ['latin pop', 'pop'],
+  'Arctic Monkeys': ['indie rock', 'garage rock'], 'Tame Impala': ['psychedelic rock', 'indie rock'],
+  'Dua Lipa': ['pop', 'dance pop'], 'The Weeknd': ['pop', 'r&b'], 'Frank Ocean': ['r&b', 'alternative r&b'],
+  'Daft Punk': ['french house', 'electronic'], 'Billie Eilish': ['pop', 'art pop'], 'Kendrick Lamar': ['hip hop', 'west coast hip hop'],
+};
+const FECHAS = {
+  'DtMF': '2025-01-05', 'Columbia': '2023-07-07', 'La Perla': '2025-11-07', 'Mala Mujer': '2017-06-02',
+  'Si Antes Te Hubiera Conocido': '2024-06-21', 'LUNA': '2023-09-29', 'I Wanna Be Yours': '2013-09-09',
+  'Te Imagino': '2026-02-20', 'SUPERESTRELLA': '2023-04-27', 'BIRDS OF A FEATHER': '2024-05-17',
+};
 const ARTISTAS = D.artists.map((a) => ({
-  id: idDe(a.url), name: a.name, type: 'artist', uri: `spotify:artist:${idDe(a.url)}`, genres: [],
+  id: idDe(a.url), name: a.name, type: 'artist', uri: `spotify:artist:${idDe(a.url)}`, genres: GENEROS[a.name] ?? [],
   images: [{ url: scdn(a.img), width: 640, height: 640 }, { url: scdn(a.img320), width: 320, height: 320 }],
   external_urls: { spotify: a.url },
 }));
 const AR = Object.fromEntries(ARTISTAS.map((a) => [a.name, a]));
 const cancion = (t) => ({
   type: 'track', id: idDe(t.url), name: t.name, duration_ms: t.ms, explicit: !!t.explicit, uri: `spotify:track:${idDe(t.url)}`,
-  artists: t.artists.split(', ').map((n) => ({ id: AR[n]?.id ?? null, name: n, type: 'artist' })),
-  album: { name: t.name, images: [{ url: scdn(t.cover), width: 640, height: 640 }, { url: scdn(t.cover300), width: 300, height: 300 }, { url: scdn(t.cover64), width: 64, height: 64 }] },
+  artists: t.artists.split(/,\s+/).map((n) => ({ id: AR[n]?.id ?? null, name: n, type: 'artist' })),
+  album: { name: t.name, release_date: FECHAS[t.name] ?? '2020-01-01', release_date_precision: 'day', images: [{ url: scdn(t.cover), width: 640, height: 640 }, { url: scdn(t.cover300), width: 300, height: 300 }, { url: scdn(t.cover64), width: 64, height: 64 }] },
   external_urls: { spotify: t.url },
 });
 const CANC = D.tracks.map(cancion);
@@ -54,9 +71,50 @@ const TOP_CAN = {
   long_term: [6, 3, 0, 2, 1, 9, 4, 5, 7, 8].map((i) => CANC[i]),
 };
 const COLA = [1, 5, 0, 3, 9, 2, 6, 4, 7, 1, 5, 0, 3, 9].map((i) => CANC[i]);
+// Tops de 50: lo de las maquetas y, detrás, relleno de prueba SIN foto (nunca la foto de nadie con un nombre inventado).
+// Las canciones de relleno van a nombre de artistas reales para probar «Repetidos», y se llaman «Canción de prueba».
+const RELLENO_ART = Array.from({ length: 40 }, (_, i) => ({
+  id: `prueba-${i + 1}`, name: `Artista de prueba ${i + 1}`, type: 'artist', genres: i % 3 ? ['pop'] : ['indie rock'], images: [],
+  external_urls: { spotify: `https://open.spotify.com/artist/prueba-${i + 1}` },
+}));
+const REPITEN = ['Bad Bunny', 'Bad Bunny', 'Bad Bunny', 'ROSALÍA', 'ROSALÍA', 'Quevedo', 'Feid', 'KAROL G'];
+const RELLENO_CAN = Array.from({ length: 40 }, (_, i) => {
+  const quien = REPITEN[i] ? AR[REPITEN[i]] : RELLENO_ART[i];
+  return {
+    type: 'track', id: `cancion-prueba-${i + 1}`, name: `Canción de prueba ${i + 11}`, duration_ms: 150000 + i * 2711, explicit: i % 4 === 0,
+    artists: [{ id: quien.id, name: quien.name, type: 'artist' }],
+    album: { name: 'Disco de prueba', release_date: String(1979 + i), release_date_precision: 'year', images: [] },
+    external_urls: { spotify: `https://open.spotify.com/track/cancion-prueba-${i + 1}` },
+  };
+});
+const hasta50 = (lista, relleno, giro) => [...lista, ...(giro ? [...relleno].reverse() : relleno)].slice(0, 50);
+
 const recientes = (n) => Array.from({ length: n }, (_, i) => ({
   track: CANC[(i * 3 + 1) % 10], played_at: new Date(Date.now() - (4 + i * 3.7) * 60000 - 20000).toISOString(), context: null,
 }));
+// Dos días de escuchas, como en la maqueta de Recientes: sesiones con más de media hora entre medias, una canción
+// que se pasa a los 40 s y la última sesión acabando justo antes de AHORA_FIJO. played_at es la hora en que acabó.
+const AHORA_FIJO = '2026-12-09T22:51:00+01:00';
+function sesiones50() {
+  let semilla = 11;
+  const azar = () => { semilla |= 0; semilla = (semilla + 0x6D2B79F5) | 0; let t = Math.imul(semilla ^ (semilla >>> 15), 1 | semilla); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const PESO = [9, 6, 6, 5, 4, 5, 3, 3, 4, 3];
+  const elegir = () => { let r = azar() * PESO.reduce((p, q) => p + q); for (let i = 0; i < PESO.length; i++) { r -= PESO[i]; if (r < 0) return CANC[i]; } return CANC[0]; };
+  const plan = [['2026-12-08T18:47:00+01:00', 13], ['2026-12-08T23:02:00+01:00', 9], ['2026-12-09T07:58:00+01:00', 10], ['2026-12-09T14:06:00+01:00', 6], [null, 12]];
+  const out = [];
+  for (const [ini, n] of plan) {
+    const canciones = [];
+    let antes;
+    for (let k = 0; k < n; k++) { let c = elegir(); if (c === antes) c = elegir(); canciones.push(c); antes = c; }
+    const huecos = canciones.map(() => Math.round(azar() * 8000));
+    // La 4.ª de la sesión de las 7:58 se pasa a los 40 s.
+    const dura = canciones.map((c, k) => (ini === '2026-12-09T07:58:00+01:00' && k === 3 ? 40000 : c.duration_ms));
+    const total = dura.reduce((a, d, k) => a + d + huecos[k], 0);
+    let at = ini ? Date.parse(ini) : Date.parse(AHORA_FIJO) - 61000 - total;
+    canciones.forEach((c, k) => { at += dura[k]; out.push({ track: c, played_at: new Date(at).toISOString(), context: null }); at += huecos[k]; });
+  }
+  return out.reverse();
+}
 const EPISODIO = {
   type: 'episode', id: 'episodio-prueba', name: 'Episodio 112: lo que más suena este invierno', duration_ms: 3120000, explicit: false,
   images: [], show: { name: 'Programa de prueba', images: [] }, external_urls: { spotify: 'https://open.spotify.com/episode/episodio-prueba' },
@@ -170,7 +228,9 @@ async function api(route, req, u, S) {
     if (art && S.top === 'cuota') return r(429, { error: { status: 429, message: 'Quota exceeded', reason: 'QUOTA_EXCEEDED' } });
     if (art && S.top === 'ritmo' && S.ritmo++ === 0) return r(429, { error: { status: 429, message: 'API rate limit exceeded' } }, { 'retry-after': '1' });
     if (S.top === 'vacio') return r(200, pagina([]));
+    if (!art && S.topCanciones === 'cuota') return r(429, { error: { status: 429, message: 'Quota exceeded', reason: 'QUOTA_EXCEEDED' } });
     let items = (art ? TOP_ART : TOP_CAN)[rango];
+    if (S.cincuenta) items = hasta50(items, art ? RELLENO_ART : RELLENO_CAN, rango !== 'short_term');
     if (S.largo) items = art ? [...LARGOS, ...items.slice(2)] : [CANCION_LARGA, ...items.slice(1)];
     return r(200, pagina(items.slice(0, Number(q.get('limit') || 20))));
   }
@@ -187,7 +247,14 @@ async function api(route, req, u, S) {
   }
   if (p === '/me/player/recently-played') {
     const lim = Number(q.get('limit') || 20);
-    return r(200, { href: 'https://api.spotify.com/v1/me/player/recently-played', items: S.recientes === 'vacio' ? [] : recientes(lim), limit: lim, next: null, cursors: null });
+    if (S.recientes === 500) return r(500, { error: { status: 500, message: 'Server error' } });
+    const items = S.recientes === 'vacio' ? [] : S.recientes === 'sesiones' ? sesiones50().slice(0, lim) : recientes(lim);
+    return r(200, { href: 'https://api.spotify.com/v1/me/player/recently-played', items, limit: lim, next: null, cursors: null });
+  }
+  if (p.startsWith('/artists/')) {
+    const id = decodeURIComponent(p.split('/')[2] || '');
+    const a = [...ARTISTAS, ...LARGOS, ...RELLENO_ART].find((x) => x.id === id);
+    return a ? r(200, a) : r(404, { error: { status: 404, message: 'Non existing id' } });
   }
   return r(404, { error: { status: 404, message: 'Service not found' } });
 }
@@ -200,7 +267,7 @@ function ok(cond, msg, extra) {
   if (!cond) console.log(`  ✗ ${msg}`, extra === undefined ? '' : JSON.stringify(extra).slice(0, 400));
 }
 
-async function abrir(b, S, { w = 1440, h = 900, sesion = true, paleta, hash = '', movil = false, oscuro = false, scope = SCOPES, caducado = false, dsf = 1 } = {}) {
+async function abrir(b, S, { w = 1440, h = 900, sesion = true, paleta, hash = '', movil = false, oscuro = false, scope = SCOPES, caducado = false, dsf = 1, reloj } = {}) {
   if (!sesion) { S.validos = new Set(); S.n = 1; }
   const token = { access_token: 'tok-1', refresh_token: 'ref-1', expires_at: caducado ? Date.now() - 1000 : Date.now() + 3.6e6, scope };
   const ctx = await b.newContext({
@@ -210,6 +277,8 @@ async function abrir(b, S, { w = 1440, h = 900, sesion = true, paleta, hash = ''
   });
   await ctx.route('**/*', (route) => enrutar(route, S));
   const p = await ctx.newPage();
+  // La fecha del navegador, fija (los temporizadores siguen corriendo): para que «Hoy» y «Ayer» no dependan de la hora.
+  if (reloj) await p.clock.setFixedTime(new Date(reloj));
   p.setDefaultTimeout(10000);
   const errs = [];
   p.on('pageerror', (e) => errs.push(`pageerror: ${e.message}`));
@@ -229,7 +298,7 @@ async function cargarImagenes(p) {
 }
 
 async function esperarInicio(p) {
-  await p.waitForSelector('#hero .nm, #hero .aviso');
+  await p.waitForSelector('#hero .nm, #hero .fig, #hero .aviso');
   await p.waitForFunction(() => !document.querySelector('[aria-busy="true"]'));
   await p.waitForFunction(() => document.querySelector('[data-np="card"]')?.dataset.modo !== 'cargando');
   await p.evaluate(() => document.fonts.ready);
@@ -253,6 +322,17 @@ const desborde = (p) => p.evaluate(() => {
     if (r.width && (r.right > w + 1 || r.left < -1) && getComputedStyle(el).position !== 'fixed' && el.id !== 'sim-etiqueta' && !recortado(el)) {
       fuera.push(`${el.tagName.toLowerCase()}.${String(el.className).split(' ').join('.')} ${Math.round(r.left)}→${Math.round(r.right)}`);
     }
+  }
+  // El texto que se sale de su caja (una palabra larguísima que no se parte) también ensancha la página.
+  const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+    const el = n.parentElement;
+    if (!n.textContent.trim() || !el || el.closest('#sim-etiqueta')) continue;
+    const rg = document.createRange();
+    rg.selectNodeContents(n);
+    const r = rg.getBoundingClientRect();
+    const corta = getComputedStyle(el).overflowX !== 'visible' || recortado(el);
+    if (r.width && (r.right > w + 1 || r.left < -1) && !corta) fuera.push(`texto «${n.textContent.trim().slice(0, 40)}» en ${el.tagName.toLowerCase()} ${Math.round(r.left)}→${Math.round(r.right)}`);
   }
   return { scroll: document.documentElement.scrollWidth - w, fuera: fuera.slice(0, 6) };
 });
@@ -301,6 +381,7 @@ async function captura(p, nombre, { completa = false } = {}) {
   await p.evaluate(() => Promise.all(document.getAnimations()
     .filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity)
     .map((a) => a.finished.catch(() => {}))));
+  if (completa) await p.evaluate(() => new Promise((r) => { scrollTo(0, 0); requestAnimationFrame(() => requestAnimationFrame(r)); }));
   await etiquetar(p);
   await p.screenshot({ path: path.join(OUT, `${nombre}.jpg`), type: 'jpeg', quality: 86, fullPage: completa });
 }
@@ -407,7 +488,7 @@ const ESCENARIOS = {
         ok((await txt(p, '#tracks li .d')) === '3:57', 'duración 3:57');
         const nuevos = await p.$$eval('#new li', (n) => n.map((x) => `${x.querySelector('b').textContent}/${x.querySelector('b + span').textContent}`));
         ok(nuevos.join(' | ') === 'Bizarrap/nº 6 este mes | Aitana/nº 10 este mes | Tame Impala/nº 12 este mes | Billie Eilish/nº 17 este mes | Kendrick Lamar/nº 18 este mes', 'nuevos del mes', nuevos);
-        ok(!(await p.$('.sec-head a')), 'sin enlaces a pestañas que aún no están');
+        ok((await p.$$eval('.sec-head a', (n) => n.map((a) => a.getAttribute('href')).join())) === '#artistas,#canciones,#artistas', 'enlaces a Artistas y Canciones');
         // «Sonando ahora»
         ok((await p.getAttribute(CARD, 'data-modo')) === 'ahora', 'tarjeta en modo «ahora»');
         ok((await txt(p, `${CARD} .np-p-title`)) === 'SUPERESTRELLA' && (await txt(p, `${CARD} .np-p-artist`)) === 'Aitana', 'suena SUPERESTRELLA de Aitana');
@@ -834,22 +915,312 @@ const ESCENARIOS = {
     await ctx.close();
   },
 
+  async artistas(b) {
+    const S = escenario();
+    const { ctx, p, errs } = await abrir(b, S, { hash: '#artistas', dsf: 2 });
+    await esperarInicio(p);
+    ok((await txt(p, 'h1')) === 'Tus artistas' && (await p.title()) === 'Artistas · Escuchas', 'título y pestaña del navegador');
+    ok((await p.getAttribute('header nav a[data-tab="artistas"]', 'aria-current')) === 'page', 'pestaña marcada');
+    ok((await txt(p, '#sub')).startsWith('Top 18 · Tus últimas 4 semanas'), 'subtítulo: cuántos y qué periodo', await txt(p, '#sub'));
+    ok((await txt(p, '#hero .nm')) === 'ROSALÍA', 'el nº 1 del mes, en grande');
+    ok((await txt(p, '#hero p')) === 'Tu nº 1 en las últimas 4 semanas. Ha subido 1 puesto frente a tus últimos 6 meses.', 'cuánto ha subido el nº 1', await txt(p, '#hero p'));
+    const r3 = await p.$$eval('#hero .ranks3 li', (n) => n.map((x) => x.textContent.trim()).join(' | '));
+    ok(r3 === '4 semanas nº 1 | 6 meses nº 2 | 1 año nº 3', 'sus puestos en los tres tops', r3);
+    const mov = await p.$$eval('#cartel .tiles li', (n) => n.map((li) => `${li.querySelector('.nm').textContent}:${li.querySelector('.mv .sr')?.textContent ?? '-'}`));
+    ok(mov.length === 17, 'el cartel, del 2 al 18', mov.length);
+    ok(mov[0] === 'Bad Bunny:Baja 1' && mov[1] === 'Quevedo:Sube 1' && mov[4] === 'Bizarrap:Sube 8', 'lo que sube y baja frente a 6 meses', mov.slice(0, 5));
+    ok(mov.filter((x) => x.endsWith('Nuevo en tu top')).length === 3 && mov.filter((x) => x.endsWith(':Igual')).length === 1, 'tres nuevos y uno igual', mov);
+    ok(await p.$eval('#ver', (n) => n.hidden), 'con 18 artistas no hay «Ver los 50»');
+    const fieles = await p.$$eval('#fieles li b', (n) => n.map((x) => x.textContent));
+    ok(fieles.join(',') === 'Bad Bunny,ROSALÍA,C. Tangana,Quevedo,Arctic Monkeys', 'siempre en tu cartel: los cinco más altos de los tres tops', fieles);
+    ok((await txt(p, '#fieles-n')) === '13 en total', 'cuántos están en los tres', await txt(p, '#fieles-n'));
+    ok((await txt(p, '#fieles li:first-child b + span')) === 'Mes nº 2 · 6 meses nº 1 · Año nº 2', 'sus tres puestos');
+    ok(await p.$$eval('#fieles li a', (n) => n.every((a) => a.title === a.querySelector('b').textContent)), 'cada fila lleva el nombre entero (por si se corta)');
+    const gen = await p.$$eval('#generos .hb li', (n) => n.map((li) => `${li.querySelector('.lab span').textContent}=${li.querySelector('.val').textContent}`));
+    ok(gen.join(',') === 'urbano latino=7,reggaeton=6,pop=5,latin pop=4,trap latino=3', 'tus géneros, tal como los da Spotify', gen);
+    ok((await txt(p, '#generos-sub')) === 'Cuántos de tus 18 artistas tocan cada uno.', 'el subtítulo de los géneros');
+    ok(['short_term', 'medium_term', 'long_term'].every((r) => cuenta(S, `/me/top/artists?time_range=${r}`) === 1) && cuenta(S, '/me/top/tracks') === 0,
+      'pide los tres tops de artistas, una vez cada uno, y ninguna canción');
+    const d = await desborde(p);
+    ok(d.scroll <= 0 && !d.fuera.length, 'sin desborde', d);
+    const par = await p.$$eval('.two .card', (n) => n.map((c) => Math.round(c.getBoundingClientRect().height)));
+    ok(par.length === 2 && Math.abs(par[0] - par[1]) <= 1, 'las dos tarjetas de abajo miden lo mismo', par);
+    const rayas = await p.$$eval('.two .card', (n) => n.map((c) => [...c.querySelectorAll('.fill > li, .fill .hb > li')].map((li) => Math.round(li.getBoundingClientRect().bottom))));
+    ok(rayas[0].length === 5 && rayas[0].every((y, i) => Math.abs(y - rayas[1][i]) <= 1), 'y sus cinco filas van a la par', rayas);
+    await p.focus('#generos .hb li');
+    await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const tipT = await p.$eval('.tip', (t) => {
+      const a = t.getBoundingClientRect(), b = document.activeElement.getBoundingClientRect();
+      return { on: t.classList.contains('on'), txt: t.textContent, encima: a.bottom <= b.top + 1 && a.bottom >= b.top - 40 && a.top >= 0 };
+    });
+    ok(tipT.on && tipT.txt === '7 artistasurbano latino' && tipT.encima, 'el tooltip de una barra sale con el teclado, encima de ella, aunque la página se desplace', tipT);
+    await p.mouse.wheel(0, -200);
+    await p.waitForTimeout(150);
+    ok(await p.$eval('.tip', (t) => t.classList.contains('on')), 'y al desplazarse sigue con su barra');
+    await p.evaluate(() => { document.activeElement.blur(); scrollTo(0, 0); });
+    await captura(p, 'artistas-escritorio', { completa: true });
+
+    await p.click('.seg button[data-range="medium_term"]');
+    await esperarInicio(p);
+    ok((await txt(p, '#hero .nm')) === 'Bad Bunny' && (await txt(p, '#hero p')).endsWith('Ha subido 1 puesto frente a tu último año.'), '6 meses: su nº 1 frente al año', await txt(p, '#hero p'));
+    ok((await txt(p, '#cartel-sub')) === 'Con lo que suben y bajan frente a tu último año.', '6 meses: se compara con el año');
+    ok((await p.$$('#cartel .mv.new')).length === 2, '6 meses: dos nuevos frente al año');
+    await p.click('.seg button[data-range="long_term"]');
+    await esperarInicio(p);
+    ok((await txt(p, '#hero .nm')) === 'Arctic Monkeys' && (await txt(p, '#hero p')) === 'Tu nº 1 en el último año.', '1 año: su nº 1, sin comparar', await txt(p, '#hero p'));
+    ok((await p.$$('#cartel .mv')).length === 0 && (await txt(p, '#cartel-sub')).startsWith('Tu año entero'), '1 año: sin flechas, y dice por qué');
+    ok(['short_term', 'medium_term', 'long_term'].every((r) => cuenta(S, `/me/top/artists?time_range=${r}`) === 1), 'cambiar de periodo no repite peticiones');
+
+    await p.click('header nav a[data-tab="inicio"]');
+    await esperarInicio(p);
+    ok((await p.$$eval('.sec-head a', (n) => n.map((a) => a.getAttribute('href')).join())) === '#artistas,#canciones,#artistas', 'Inicio enlaza ya a Artistas y Canciones');
+    await p.click('#resto .sec-head a');
+    await esperarInicio(p);
+    ok((await txt(p, 'h1')) === 'Tus artistas' && cuenta(S, '/me/top/artists?time_range=long_term') === 1, '«Ver los 50» lleva a Artistas sin repetir peticiones');
+    ok(errs.length === 0, 'sin errores de consola', errs);
+    await ctx.close();
+  },
+
+  async artistas50(b) {
+    const S = escenario({ cincuenta: true });
+    const { ctx, p, errs } = await abrir(b, S, { hash: '#artistas', paleta: 'noche', dsf: 2 });
+    await esperarInicio(p);
+    ok((await txt(p, '#sub')).startsWith('Top 50 ·'), 'top 50');
+    ok(await p.isVisible('#ver') && (await txt(p, '#ver')) === 'Ver los 50' && (await p.getAttribute('#ver', 'aria-expanded')) === 'false', 'botón «Ver los 50», cerrado');
+    ok(await p.$eval('#t4', (n) => n.hidden) && (await p.$$('#t3 li')).length === 8, 'del 11 al 18 a la vista y el resto escondido');
+    await p.focus('#ver');
+    await p.keyboard.press('Enter');
+    ok(!(await p.$eval('#t4', (n) => n.hidden)) && (await p.$$('#t4 li')).length === 32, 'con Enter salen los 32 que faltan');
+    ok((await p.getAttribute('#ver', 'aria-expanded')) === 'true' && (await txt(p, '#ver')) === 'Ver menos', 'el botón pasa a «Ver menos»');
+    ok((await txt(p, '#t4 li:last-child .rk')) === '50', 'el último es el 50');
+    ok((await p.$$('#t4 .sin-foto')).length === 32, 'los de prueba, sin foto, llevan el hueco (nunca una foto inventada)');
+    const d = await desborde(p);
+    ok(d.scroll <= 0 && !d.fuera.length, 'sin desborde con los 50', d);
+    await cargarImagenes(p);
+    await captura(p, 'artistas-50-noche', { completa: true });
+    await p.click('.seg button[data-range="medium_term"]');
+    await esperarInicio(p);
+    ok(!(await p.$eval('#t4', (n) => n.hidden)) && (await p.$$('#t4 li')).length === 32, 'al cambiar de periodo sigue abierto');
+    await p.click('#ver');
+    ok(await p.$eval('#t4', (n) => n.hidden) && (await p.getAttribute('#ver', 'aria-expanded')) === 'false', '«Ver menos» lo vuelve a esconder');
+    ok(errs.length === 0, 'sin errores de consola', errs);
+    await ctx.close();
+  },
+
+  async canciones(b) {
+    const S = escenario();
+    const { ctx, p, errs } = await abrir(b, S, { hash: '#canciones', dsf: 2 });
+    await esperarInicio(p);
+    ok((await txt(p, 'h1')) === 'Tus canciones' && (await p.title()) === 'Canciones · Escuchas', 'título y pestaña del navegador');
+    ok((await txt(p, '#hero .nm')) === 'DtMF', 'la nº 1, en grande');
+    ok((await txt(p, '#hero p')) === 'La que más has puesto en las últimas 4 semanas. De Bad Bunny · 3:57 · Explícita.', 'quién la canta, cuánto dura y si es explícita', await txt(p, '#hero p'));
+    const r3 = await p.$$eval('#hero .ranks3 li', (n) => n.map((x) => x.textContent.trim()).join(' | '));
+    ok(r3 === '4 semanas nº 1 | 6 meses nº 2 | 1 año nº 3', 'sus puestos en los tres tops', r3);
+    const mov = await p.$$eval('#setlist .tiles li', (n) => n.map((li) => `${li.querySelector('.nm').textContent}:${li.querySelector('.mv .sr')?.textContent ?? '-'}`));
+    ok(mov.length === 9 && mov[0] === 'Columbia:Sube 2' && mov[1] === 'La Perla:Baja 2', 'el setlist, de la 2 a la 10, con lo que se mueve', mov);
+    ok((await txt(p, '#setlist .tiles.big li:first-child .by')) === 'Quevedo', 'quién canta cada una');
+    ok(await p.$eval('#ver', (n) => n.hidden), 'con 10 canciones no hay «Ver las 50»');
+    ok((await txt(p, '#rep .vacio')) === 'Nadie repite: cada canción de tu top es de un artista distinto.', 'repetidos: nadie repite');
+    const durTexto = (ms) => { const m = Math.round(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
+    const cif = await p.$$eval('#cifras li', (n) => n.map((li) => `${li.querySelector('span').firstChild.textContent.trim()}=${li.querySelector('b').textContent}`));
+    const esperadas = [`Duración total=${durTexto(D.tracks.reduce((s, t) => s + t.ms, 0))}`, 'Artistas distintos=12',
+      `Explícitas=${D.tracks.filter((t) => t.explicit).length} de 10`, 'Estrenadas en 2026=1 de 10', 'La más antigua=2013'];
+    ok(cif.join('|') === esperadas.join('|'), 'tu top en cifras', cif);
+    ok((await txt(p, '#cifras .cual')) === 'I Wanna Be Yours · Arctic Monkeys' && (await p.getAttribute('#cifras .cual', 'href')).startsWith('https://open.spotify.com/track/'), 'la más antigua, con su enlace');
+    ok(['short_term', 'medium_term', 'long_term'].every((r) => cuenta(S, `/me/top/tracks?time_range=${r}`) === 1) && cuenta(S, '/me/top/artists') === 0 && cuenta(S, '/artists/') === 0,
+      'pide los tres tops de canciones y nada más');
+    const d = await desborde(p);
+    ok(d.scroll <= 0 && !d.fuera.length, 'sin desborde', d);
+    await captura(p, 'canciones-escritorio', { completa: true });
+    await p.click('.seg button[data-range="long_term"]');
+    await esperarInicio(p);
+    ok((await txt(p, '#hero .nm')) === 'I Wanna Be Yours' && (await p.$$('#setlist .mv')).length === 0, '1 año: su nº 1 y sin flechas');
+    ok(errs.length === 0, 'sin errores de consola', errs);
+    await ctx.close();
+  },
+
+  async canciones50(b) {
+    for (const [w, h, movil, nom] of [[1440, 900, false, 'escritorio'], [390, 844, true, 'movil']]) {
+      const S = escenario({ cincuenta: true });
+      const { ctx, p, errs } = await abrir(b, S, { hash: '#canciones', w, h, movil, dsf: 2, paleta: movil ? 'riso' : undefined });
+      await esperarInicio(p);
+      ok((await txt(p, '#ver')) === 'Ver las 50', `«Ver las 50» (${nom})`);
+      await p.click('#ver');
+      await cargarImagenes(p);
+      const filas = await p.$$eval('#t3 li', (n) => n.map((li) => li.querySelector('.n').textContent));
+      ok(filas.length === 40 && filas[0] === '11' && filas[39] === '50', `de la 11 a la 50, en filas (${nom})`, [filas.length, filas[0], filas[39]]);
+      const col = await p.$$eval('#t3 li', (n) => {
+        const a = n[0].getBoundingClientRect(), b = n[20].getBoundingClientRect(), c = n[1].getBoundingClientRect();
+        return { dos: b.left > a.right - 1 && Math.abs(b.top - a.top) < 2, abajo: c.top > a.top && Math.abs(c.left - a.left) < 2 };
+      });
+      ok(movil ? !col.dos && col.abajo : col.dos && col.abajo, movil ? 'en el móvil, una columna' : 'en dos columnas que se leen de arriba abajo', col);
+      const rep = await p.$$eval('#rep .hb li', (n) => n.map((li) => `${li.querySelector('.lab span:last-child').textContent}=${li.querySelector('.val').textContent}:${li.querySelector('img') ? 'foto' : 'sin'}`));
+      ok(rep.join(',') === 'Bad Bunny=4:foto,ROSALÍA=3:foto,Quevedo=2:foto,KAROL G=2:foto,Feid=2:foto', `repetidos, con la foto de cada uno (${nom})`, rep);
+      ok(cuenta(S, '/artists/') === 5 && cuenta(S, '/me/top/artists') === 0, 'las fotos se piden una a una, sin pedir los tops de artistas', cuenta(S, '/artists/'));
+      ok((await p.getAttribute('#rep .hb li a.lab', 'href')).startsWith('https://open.spotify.com/artist/'), 'cada artista enlaza a Spotify');
+      ok((await p.$$('#t3 .mv')).length > 0, 'las filas también dicen lo que se mueven');
+      const d = await desborde(p);
+      ok(d.scroll <= 0 && !d.fuera.length, `sin desborde con las 50 (${nom})`, d);
+      await captura(p, `canciones-50-${nom}`, { completa: true });
+      ok(errs.length === 0, `sin errores de consola (${nom})`, errs);
+      await ctx.close();
+    }
+  },
+
+  async recientes(b) {
+    const S = escenario({ recientes: 'sesiones' });
+    const { ctx, p, errs } = await abrir(b, S, { hash: '#recientes', dsf: 2, reloj: AHORA_FIJO });
+    await esperarInicio(p);
+    ok((await txt(p, 'h1')) === 'Recientes' && (await p.title()) === 'Recientes · Escuchas', 'título y pestaña del navegador');
+    const dias = await p.$$eval('#dias .day', (n) => n.map((d) => ({ t: d.querySelector('h2').textContent, sub: d.querySelector('.sec-head p').textContent, ses: [...d.querySelectorAll('.ses-h b')].map((x) => x.textContent) })));
+    ok(dias.length === 2 && dias[0].t === 'Hoy' && dias[1].t === 'Ayer', 'Hoy y Ayer', dias.map((x) => x.t));
+    ok(dias[0].ses.length === 3 && dias[0].ses[1] === '14:06' && dias[0].ses[2] === '07:58', 'hoy, tres sesiones, de la última a la primera', dias[0].ses);
+    ok(dias[1].ses.join(',') === '23:02,18:47', 'ayer, dos sesiones', dias[1].ses);
+    ok(dias[0].sub.startsWith('28 canciones ·') && dias[0].sub.endsWith('en 3 sesiones'), 'canciones y sesiones de hoy', dias[0].sub);
+    ok(dias[1].sub.startsWith('22 canciones ·') && dias[1].sub.endsWith('en 2 sesiones'), 'y de ayer', dias[1].sub);
+    // La canción pasada a los 40 s cuenta solo lo que sonó.
+    const durTexto = (ms) => { const m = Math.round(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
+    const todas = sesiones50().reverse(), fins = todas.map((x) => Date.parse(x.played_at));
+    const ms = todas.map((x, i) => Math.max(0, Math.min(x.track.duration_ms, i ? fins[i] - fins[i - 1] : Infinity)));
+    const ini = Date.parse('2026-12-09T07:58:00+01:00');
+    const de758 = todas.map((_, i) => i).filter((i) => fins[i] - ms[i] >= ini && fins[i] < ini + 3 * 36e5);
+    const sonado = de758.reduce((a, i) => a + ms[i], 0), entero = de758.reduce((a, i) => a + todas[i].track.duration_ms, 0);
+    const sub758 = await p.$eval('#dias .day:first-child .ses:last-child .ses-h span', (n) => n.textContent);
+    ok(de758.length === 10 && entero - sonado > 120000 && sub758 === `10 canciones · ${durTexto(sonado)}`, 'la canción que se pasó a los 40 s cuenta solo lo que sonó', [sub758, durTexto(sonado), durTexto(entero)]);
+    ok((await p.$$('#dias .day:last-child .ses-cta')).length === 1 && (await p.getAttribute('.ses-cta a', 'href')).startsWith('https://www.spotify.com/'),
+      'el último día acaba con «¿Y antes?» y lleva a pedir el historial');
+    const h = await txt(p, '#hero p');
+    ok(h.startsWith('De música hoy, en 28 canciones. Lo que más has puesto:'), 'el resumen de hoy', h);
+    ok((await p.$$('#hero svg g.col')).length === 24, '24 columnas, una por hora');
+    const horas = await p.$$eval('#hero details.tabla tbody tr', (n) => n.map((tr) => tr.querySelector('th').textContent));
+    ok(horas.includes('8:00') && horas.includes('14:00') && horas.includes('22:00') && !horas.includes('3:00'), 'la tabla, solo con las horas con música', horas);
+    const minTabla = await p.$$eval('#hero details.tabla tbody td', (n) => n.reduce((a, x) => a + parseInt(x.textContent, 10), 0));
+    ok(Math.abs(minTabla - Math.round(ms.filter((_, i) => fins[i] - ms[i] >= ini).reduce((a, x) => a + x, 0) / 60000)) <= 12, 'los minutos de la tabla suman lo de hoy', minTabla);
+    const ses = p.locator('#dias .day:first-child .ses').first();
+    const antes = await ses.locator('li:visible').count();
+    await ses.locator('.more').click();
+    const despues = await ses.locator('li:visible').count();
+    ok(antes === 5 && despues === 12 && (await ses.locator('.more').getAttribute('aria-expanded')) === 'true', '«Ver 7 más» enseña la sesión entera', [antes, despues]);
+    ok(cuenta(S, '/me/player/recently-played?limit=50') === 1 && cuenta(S, '/artists/') <= 1 && cuenta(S, '/me/top') === 0,
+      'una petición de recientes y, como mucho, la foto de un artista', [cuenta(S, '/me/player/recently-played?limit=50'), cuenta(S, '/artists/')]);
+    ok(await p.$eval('#hero .hero-art', (n) => n.tagName === 'IMG' && n.complete && n.naturalWidth > 0), 'la foto del artista que más ha sonado');
+    const d = await desborde(p);
+    ok(d.scroll <= 0 && !d.fuera.length, 'sin desborde', d);
+    await captura(p, 'recientes-escritorio', { completa: true });
+    await p.click('header nav a[data-tab="inicio"]');
+    await esperarInicio(p);
+    await p.click('header nav a[data-tab="recientes"]');
+    await esperarInicio(p);
+    ok(cuenta(S, '/me/player/recently-played?limit=50') === 1, 'al volver enseguida no se repite la petición');
+    ok(errs.length === 0, 'sin errores de consola', errs);
+    await ctx.close();
+  },
+
+  async recientesMovil(b) {
+    const S = escenario({ recientes: 'sesiones' });
+    const { ctx, p, errs } = await abrir(b, S, { hash: '#recientes', w: 390, h: 844, movil: true, dsf: 2, reloj: AHORA_FIJO, paleta: 'cobalto' });
+    await esperarInicio(p);
+    const d = await desborde(p);
+    ok(d.scroll <= 0 && !d.fuera.length, 'móvil: sin desborde', d);
+    ok(await p.$eval('#dias .sesiones', (n) => getComputedStyle(n).gridTemplateColumns.split(' ').length === 1), 'móvil: una sesión debajo de otra');
+    await captura(p, 'recientes-movil', { completa: true });
+    ok(errs.length === 0, 'sin errores de consola', errs);
+    await ctx.close();
+  },
+
+  async recientesVacio(b) {
+    const S = escenario({ recientes: 'vacio', ahora: 'nada' });
+    const { ctx, p, errs } = await abrir(b, S, { hash: '#recientes' });
+    await esperarInicio(p);
+    ok((await txt(p, '#hero .nm')) === 'Aún no hay escuchas' && (await p.$$('#dias .day')).length === 0, 'sin escuchas: lo dice y no pinta días');
+    ok(errs.length === 0, 'sin errores de consola', errs);
+    await ctx.close();
+  },
+
+  async recientesError(b) {
+    const S = escenario({ recientes: 500 });
+    const { ctx, p, errs } = await abrir(b, S, { hash: '#recientes' });
+    await esperarInicio(p);
+    ok((await txt(p, '#hero .aviso b')) === 'Spotify no responde', 'aviso de fallo de Spotify');
+    ok(cuenta(S, '/me/player/recently-played?limit=50') === 3, 'reintenta dos veces los fallos 5xx antes de avisar', cuenta(S, '/me/player/recently-played?limit=50'));
+    S.recientes = 'sesiones';
+    await p.click('#hero [data-action="reintentar"]');
+    await esperarInicio(p);
+    ok((await p.$$('#dias .day')).length >= 1, '«Volver a probar» lo arregla');
+    ok(excepciones(errs).length === 0, 'sin excepciones', errs);
+    await ctx.close();
+  },
+
+  async pestanasCuota(b) {
+    const S = escenario({ top: 'cuota', topCanciones: 'cuota' });
+    const { ctx, p, errs } = await abrir(b, S, { hash: '#artistas' });
+    await esperarInicio(p);
+    ok((await txt(p, '#hero .aviso b')) === 'Esto no está disponible ahora mismo' && await p.$eval('#cartel', (n) => n.hidden), 'Artistas: aviso de cuota y sin cartel');
+    ok((await p.$$('#generos .vacio')).length === 1 && (await p.$$('#fieles .aviso')).length === 1, 'géneros y «Siempre en tu cartel» no se quedan cargando');
+    await p.click('header nav a[data-tab="canciones"]');
+    await esperarInicio(p);
+    ok((await txt(p, '#hero .aviso b')) === 'Esto no está disponible ahora mismo' && await p.$eval('#setlist', (n) => n.hidden), 'Canciones: aviso de cuota y sin setlist');
+    ok(cuenta(S, '/me/top/tracks?time_range=short_term') === 1, 'la cuota agotada no se reintenta');
+    ok(excepciones(errs).length === 0, 'sin excepciones', errs);
+    await ctx.close();
+  },
+
+  async pestanasVacias(b) {
+    const S = escenario({ top: 'vacio' });
+    const { ctx, p, errs } = await abrir(b, S, { hash: '#artistas' });
+    await esperarInicio(p);
+    ok((await txt(p, '#hero .nm')) === 'Aún no hay cartel' && await p.$eval('#cartel', (n) => n.hidden), 'Artistas vacío: lo dice y no pinta el cartel');
+    ok((await txt(p, '#fieles .vacio')) === 'Aún no hay artistas en tus tres tops.' && (await txt(p, '#generos .vacio')) === 'Aún no hay artistas en tu top de este periodo.', 'ni «Siempre» ni géneros');
+    await p.click('header nav a[data-tab="canciones"]');
+    await esperarInicio(p);
+    ok((await txt(p, '#hero .nm')) === 'Aún no hay setlist' && (await txt(p, '#rep .vacio')).startsWith('Aún no hay') && (await txt(p, '#cifras .vacio')).startsWith('Aún no hay'), 'Canciones vacío');
+    ok(errs.length === 0, 'sin errores de consola', errs);
+    await ctx.close();
+  },
+
+  async pestanasLargos(b) {
+    for (const [w, h, movil, nom] of [[1440, 900, false, 'escritorio'], [1280, 720, false, '1280'], [390, 844, true, 'movil']]) {
+      const S = escenario({ largo: true });
+      const { ctx, p, errs } = await abrir(b, S, { hash: '#artistas', w, h, movil, dsf: 2 });
+      await esperarInicio(p);
+      let d = await desborde(p);
+      ok(d.scroll <= 0 && !d.fuera.length, `Artistas con nombres largos: sin desborde (${nom})`, d);
+      const lineas = await p.$$eval('#fieles li b', (n) => n.map((b) => Math.round(b.getBoundingClientRect().height / parseFloat(getComputedStyle(b).lineHeight))));
+      ok(lineas.length === 5 && lineas.every((x) => x <= 2), `«Siempre en tu cartel»: un nombre largo ocupa dos líneas como mucho (${nom})`, lineas);
+      if (movil) await captura(p, 'artistas-largos-movil', { completa: true });
+      if (!movil) ok((await sticky(p)).ok, `«Sonando ahora» sigue fijo (${nom})`);
+      await p.click(movil ? '.bottom-tabs a[data-tab="canciones"]' : 'header nav a[data-tab="canciones"]');
+      await esperarInicio(p);
+      d = await desborde(p);
+      ok(d.scroll <= 0 && !d.fuera.length, `Canciones con títulos largos: sin desborde (${nom})`, d);
+      if (movil) await captura(p, 'canciones-largos-movil', { completa: true });
+      await p.click(movil ? '.bottom-tabs a[data-tab="recientes"]' : 'header nav a[data-tab="recientes"]');
+      await esperarInicio(p);
+      d = await desborde(p);
+      ok(d.scroll <= 0 && !d.fuera.length, `Recientes: sin desborde (${nom})`, d);
+      ok(errs.length === 0, `sin errores de consola (${nom})`, errs);
+      await ctx.close();
+    }
+  },
+
   async pronto(b) {
     const S = escenario();
     const { ctx, p, errs } = await abrir(b, S, { dsf: 2 });
     await esperarInicio(p);
-    await p.click('header nav a[data-tab="artistas"]');
+    await p.click('header nav a[data-tab="historial"]');
     await p.waitForSelector('.pronto');
-    ok((await txt(p, 'h1')) === 'Tus artistas' && (await p.title()) === 'Artistas · Escuchas', 'Artistas: título y pestaña del navegador');
-    ok((await p.getAttribute('header nav a[data-tab="artistas"]', 'aria-current')) === 'page', 'pestaña marcada');
+    ok((await txt(p, 'h1')) === 'Tu historial' && (await p.title()) === 'Historial · Escuchas', 'Historial: título y pestaña del navegador');
+    ok((await p.getAttribute('header nav a[data-tab="historial"]', 'aria-current')) === 'page', 'pestaña marcada');
     ok(await p.evaluate(() => document.activeElement?.id === 'vista'), 'el foco va al contenido');
     ok((await p.getAttribute(CARD, 'data-modo')) === 'ahora', '«Sonando ahora» sigue en las otras pestañas');
     await captura(p, 'pronto-escritorio');
-    for (const [tab, h1] of [['canciones', 'Tus canciones'], ['recientes', 'Recientes'], ['historial', 'Tu historial']]) {
+    for (const [tab, h1] of [['artistas', 'Tus artistas'], ['canciones', 'Tus canciones'], ['recientes', 'Recientes']]) {
       await p.evaluate((t) => { location.hash = t; }, tab);
       await p.waitForFunction((t) => document.querySelector('h1')?.textContent === t, h1);
-      ok(true, `${tab}: «${h1}»`);
+      ok(!(await p.$('.pronto')), `${tab}: ya no dice «Llega en la próxima versión»`);
     }
+    await p.evaluate(() => { location.hash = 'historial'; });
+    await p.waitForSelector('.pronto');
     await p.click('.pronto a.btn');
     await p.waitForSelector('#hero .nm');
     ok(p.url().endsWith('#inicio') && (await p.title()) === 'Escuchas', 'IR A INICIO vuelve');

@@ -1,0 +1,170 @@
+// Artistas: tu cartel completo con lo que sube y baja, los que están en tus tres tops y tus géneros.
+import type { Artist, TimeRange } from '../api';
+import { ajustarTextos } from '../fit';
+import { barras } from '../graficos';
+import { PERIODO, RANGES, state } from '../store';
+import { cuantos, esc, fechasPeriodo, icon } from '../ui';
+import {
+  COMPARA, conAviso, credito, DE_COMPARA, enlace, escucharPeriodo, esqueletoFilas, esqueletoFotos, esqueletoHero, foto,
+  FRASE_MOVIMIENTO, FUERA, movimiento, puestoArtista, puestos3, segHtml, siFalla, tile, topArtistas, verTodo,
+} from './piezas';
+
+/** Hasta el 18 se ven siempre; del 19 al 50, con «Ver los 50». */
+const A_LA_VISTA = 18;
+let turno = 0;
+
+export function pintarArtistas(vista: HTMLElement, { alCaducar }: { alCaducar: () => void }) {
+  vista.innerHTML = `
+    <div class="title-row">
+      <div><h1>Tus artistas</h1><p class="sub" id="sub"></p></div>
+      ${segHtml()}
+    </div>
+    <section class="card hero" id="hero" aria-label="Tu nº 1"></section>
+    <section class="card" id="cartel">
+      <div class="sec-head"><div><h2>Tu cartel completo</h2><p id="cartel-sub"></p></div></div>
+      <ol class="tiles big" id="t1"></ol>
+      <ol class="tiles small" id="t2"></ol>
+      <ol class="tiles tiny" id="t3"></ol>
+      <ol class="tiles tiny" id="t4" hidden></ol>
+      <button class="more" type="button" id="ver" aria-controls="t4" aria-expanded="false" hidden></button>
+    </section>
+    <div class="two">
+      <section class="card">
+        <div class="sec-head"><div><h2>Siempre en tu cartel</h2><p>En tus tres tops a la vez.</p></div><span class="sec-n" id="fieles-n"></span></div>
+        <ol class="plist fill" id="fieles"></ol>
+      </section>
+      <section class="card">
+        <div class="sec-head"><div><h2>Tus géneros</h2><p id="generos-sub">Cuántos de tus artistas tocan cada uno.</p></div></div>
+        <div class="fill" id="generos"></div>
+      </section>
+    </div>
+    ${credito()}`;
+
+  const q = (id: string) => vista.querySelector<HTMLElement>(`#${id}`)!;
+  const ver = verTodo(q('ver') as HTMLButtonElement, q('t4'), 'los');
+  escucharPeriodo(vista, () => periodo(vista, alCaducar, ver));
+  periodo(vista, alCaducar, ver);
+  void fieles(vista, alCaducar);
+}
+
+/** Lo que depende del periodo: el nº 1, el cartel con lo que sube y baja y los géneros. */
+function periodo(vista: HTMLElement, alCaducar: () => void, ver: ReturnType<typeof verTodo>) {
+  const r = state.range, yo = ++turno;
+  const q = (id: string) => vista.querySelector<HTMLElement>(`#${id}`)!;
+  const hero = q('hero'), cartel = q('cartel'), generos = q('generos');
+  const vigente = () => yo === turno && hero.isConnected;
+  const fechas = `${PERIODO[r].titulo} · ${fechasPeriodo(PERIODO[r].dias)}`;
+  q('sub').textContent = fechas;
+  q('cartel-sub').textContent = FRASE_MOVIMIENTO[r];
+
+  hero.classList.remove('hero-vacio');
+  hero.setAttribute('aria-busy', 'true');
+  hero.innerHTML = esqueletoHero();
+  cartel.hidden = false;
+  cartel.setAttribute('aria-busy', 'true');
+  q('t1').innerHTML = esqueletoFotos(3);
+  q('t2').innerHTML = esqueletoFotos(6);
+  q('t3').innerHTML = esqueletoFotos(8);
+  q('t2').hidden = q('t3').hidden = false;
+  generos.setAttribute('aria-busy', 'true');
+  generos.innerHTML = '<span class="sk sk-fila" aria-hidden="true"></span>'.repeat(5);
+
+  // El top del periodo y los otros dos: para lo que sube y baja y para sus puestos en los tres.
+  Promise.all(RANGES.map(([x]) => topArtistas(x)))
+    .then(([c, m, l]) => {
+      if (!vigente()) return;
+      const tops: Record<TimeRange, Artist[]> = { short_term: c?.items ?? [], medium_term: m?.items ?? [], long_term: l?.items ?? [] };
+      const arts = tops[r];
+      if (arts.length) q('sub').textContent = `Top ${arts.length} · ${fechas}`;
+      pintarCartel(vista, tops, r, ver);
+      pintarGeneros(generos, q('generos-sub'), arts);
+    })
+    .catch((e) => { if (vigente()) siFalla(e, alCaducar, () => {
+      hero.removeAttribute('aria-busy');
+      cartel.removeAttribute('aria-busy');
+      generos.removeAttribute('aria-busy');
+      hero.classList.add('hero-vacio');
+      conAviso(hero, e, () => periodo(vista, alCaducar, ver));
+      cartel.hidden = true;
+      generos.innerHTML = '<p class="vacio">Sin datos de este periodo por ahora.</p>';
+    }); });
+}
+
+function pintarCartel(vista: HTMLElement, tops: Record<TimeRange, Artist[]>, r: TimeRange, ver: ReturnType<typeof verTodo>) {
+  const q = (id: string) => vista.querySelector<HTMLElement>(`#${id}`)!;
+  const hero = q('hero'), cartel = q('cartel');
+  hero.removeAttribute('aria-busy');
+  cartel.removeAttribute('aria-busy');
+  const arts = tops[r];
+  if (!arts.length) {
+    hero.classList.add('hero-vacio');
+    hero.innerHTML = `<div class="hero-text"><span class="nm">Aún no hay cartel</span>
+      <p>Spotify todavía no tiene tu top de este periodo. Escucha un poco más y vuelve en unos días.</p></div>`;
+    cartel.hidden = true;
+    return;
+  }
+  const otro = COMPARA[r];
+  const antes = (a: Artist) => (otro ? puestoArtista(a, tops[otro]) : undefined);
+
+  const a = arts[0], url = esc(enlace(a.external_urls)), j = antes(a);
+  let frase = '';
+  if (otro && j !== undefined) {
+    frase = j < 0 ? `Ni salía en el top de ${DE_COMPARA[r]}: entrada directa al nº 1.`
+      : j === 0 ? `También era tu nº 1 en ${DE_COMPARA[r]}.`
+        : `Ha subido ${cuantos(j, 'puesto', 'puestos')} frente a ${DE_COMPARA[r]}.`;
+  }
+  const p = Object.fromEntries(RANGES.map(([x]) => [x, puestoArtista(a, tops[x])])) as Record<TimeRange, number>;
+  hero.innerHTML = `${foto(a.images, 400, { cls: 'hero-art', alt: `Foto de ${a.name}`, lazy: false, icono: 'mic' })}
+    <div class="hero-text"><a class="nm" data-fit="128" href="${url}" ${FUERA} title="${esc(a.name)}">${esc(a.name)}</a>
+      <p><strong>Tu nº 1 ${PERIODO[r].en}.</strong>${frase ? ` ${esc(frase)}` : ''}</p>
+      ${puestos3(p)}
+      <div class="actions"><a class="btn btn-ink" href="${url}" ${FUERA}>ESCUCHAR EN SPOTIFY ${icon('out')}</a></div></div>`;
+
+  cartel.hidden = arts.length < 2;
+  const ficha = (x: Artist, i: number) => ({ url: enlace(x.external_urls), imgs: x.images, nombre: x.name, mov: movimiento(i, antes(x)), icono: 'mic' as const });
+  const trozo = (desde: number, hasta: number, tam: 'big' | 'small' | 'tiny') =>
+    arts.slice(desde, hasta).map((x, k) => tile(ficha(x, desde + k), desde + k, tam)).join('');
+  q('t1').innerHTML = trozo(1, 4, 'big');
+  q('t2').innerHTML = trozo(4, 10, 'small');
+  q('t3').innerHTML = trozo(10, A_LA_VISTA, 'tiny');
+  q('t4').innerHTML = trozo(A_LA_VISTA, 50, 'tiny');
+  q('t2').hidden = arts.length <= 4;
+  q('t3').hidden = arts.length <= 10;
+  ver(arts.length, arts.length > A_LA_VISTA);
+  ajustarTextos(vista);
+}
+
+/** Cuántos artistas de tu top tocan cada género: los cinco con más. Los géneros van tal como los da Spotify. */
+function pintarGeneros(cont: HTMLElement, sub: HTMLElement, arts: Artist[]) {
+  cont.removeAttribute('aria-busy');
+  const n = new Map<string, number>();
+  for (const a of arts) for (const g of new Set(a.genres ?? [])) n.set(g, (n.get(g) ?? 0) + 1);
+  const top = [...n].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0], 'es')).slice(0, 5);
+  sub.textContent = arts.length > 1 ? `Cuántos de tus ${arts.length} artistas tocan cada uno.` : 'Cuántos de tus artistas tocan cada uno.';
+  cont.innerHTML = top.length
+    ? barras(top.map(([nombre, valor]) => ({ nombre, valor })), (v) => cuantos(v, 'artista', 'artistas'))
+    : `<p class="vacio">${arts.length ? 'Spotify no da géneros para tus artistas de este periodo.' : 'Aún no hay artistas en tu top de este periodo.'}</p>`;
+}
+
+/** Siempre en tu cartel: los que están en los tres tops, ordenados por la suma de sus puestos. No depende del periodo. */
+async function fieles(vista: HTMLElement, alCaducar: () => void) {
+  const ol = vista.querySelector<HTMLElement>('#fieles')!, n = vista.querySelector<HTMLElement>('#fieles-n')!;
+  ol.setAttribute('aria-busy', 'true');
+  ol.innerHTML = esqueletoFilas();
+  try {
+    const [c, m, l] = (await Promise.all(RANGES.map(([x]) => topArtistas(x)))).map((d) => d?.items ?? []);
+    if (!ol.isConnected) return;
+    const todos = c.map((a) => ({ a, p: [c, m, l].map((lista) => puestoArtista(a, lista)) }))
+      .filter((x) => x.p.every((k) => k >= 0))
+      .sort((x, y) => x.p[0] + x.p[1] + x.p[2] - (y.p[0] + y.p[1] + y.p[2]));
+    n.textContent = todos.length > 5 ? `${todos.length} en total` : '';
+    ol.innerHTML = todos.length
+      ? todos.slice(0, 5).map(({ a, p }) => `<li><a href="${esc(enlace(a.external_urls))}" ${FUERA} title="${esc(a.name)}">${foto(a.images, 56, { icono: 'mic' })}<span><b>${esc(a.name)}</b><span>Mes nº ${p[0] + 1} · 6 meses nº ${p[1] + 1} · Año nº ${p[2] + 1}</span></span></a></li>`).join('')
+      : `<li class="vacio">${c.length && m.length && l.length ? 'Nadie está en tus tres tops a la vez: tu cartel cambia mucho.' : 'Aún no hay artistas en tus tres tops.'}</li>`;
+  } catch (e) {
+    if (!ol.isConnected) return;
+    siFalla(e, alCaducar, () => conAviso(ol, e, () => void fieles(vista, alCaducar), (h) => `<li class="li-aviso">${h}</li>`));
+  } finally {
+    ol.removeAttribute('aria-busy');
+  }
+}

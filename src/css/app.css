@@ -1,6 +1,8 @@
 /* Piezas que solo tiene la app de verdad: entrar, cargas, avisos, estados vacíos y los estados de «Sonando ahora».
    Va la última, después de base.css, sonando.css y panel.css. */
 
+/* El atributo hidden manda sobre el display de cualquier clase. */
+[hidden] { display: none !important; }
 .content:focus { outline: none; }
 /* «Saltar al contenido»: solo aparece al llegar con el teclado. */
 .saltar { position: fixed; z-index: 60; left: 12px; top: 12px; transform: translateY(-160%); background: var(--ink); color: var(--on-ink); border: 0; border-radius: 999px; padding: 10px 16px; font: 700 14px var(--sans); cursor: pointer; }
@@ -52,6 +54,8 @@
 .hero .sin-foto { width: 100%; border-radius: 8px; background: color-mix(in oklab, var(--on-paper) 12%, transparent); color: var(--on-paper-2); }
 .setlist .sin-foto { width: 48px; height: 48px; }
 .plist .sin-foto { width: 56px; height: 56px; }
+/* Un nombre larguísimo en una fila: se parte y ocupa como mucho dos líneas (el nombre entero, al pasar por encima). */
+.plist b { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 /* Un aviso o un vacío dentro de una lista ocupa toda la tarjeta, centrado. */
 .fill > :is(.vacio, .li-aviso) { grid-row: 1 / -1; grid-column: 1 / -1; align-self: center; border: 0; }
 .setlist > :is(.vacio, .li-aviso) { display: block; padding: 12px 0; }
@@ -72,6 +76,39 @@
 .vacio { align-self: center; color: var(--text-2); font-size: 15px; max-width: 46ch; }
 .hero.hero-vacio { grid-template-columns: minmax(0, 1fr); padding: 36px; }
 .hero-vacio .nm { font-size: 72px; white-space: normal; }
+
+/* ---- Artistas y Canciones: el resto del top, lo que se mueve y las cifras ---- */
+.card > .more { margin-top: 16px; }
+.setlist .d { display: inline-flex; align-items: center; gap: 10px; }
+/* De la 11 a la 50, en filas y en dos columnas que se leen de arriba abajo (una sola en pantallas estrechas). */
+.setlist.mas { margin-top: 22px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(var(--filas, 20), auto); grid-auto-flow: column; column-gap: 32px; }
+/* Las cinco filas de unas barras, a la par de las cinco de la tarjeta de al lado. */
+.two .fill:has(> .hb) { grid-template-rows: minmax(0, 1fr); }
+/* Con las dos tarjetas lado a lado, sus cabeceras comparten fila (subgrid): si un subtítulo ocupa dos líneas, la
+   lista de al lado también baja y las filas siguen a la par. */
+@supports (grid-template-rows: subgrid) {
+  @media (width > 1100px) {
+    .two { grid-template-rows: auto 1fr; row-gap: 0; }
+    .two > .card { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 0; }
+    .two > .card > .sec-head { align-self: start; }
+  }
+}
+.two .fill > .hb { grid-template-rows: repeat(5, minmax(0, 1fr)); }
+.hb a.lab { color: inherit; text-decoration: none; }
+.hb a.lab:hover span { text-decoration: underline; text-underline-offset: 3px; }
+.hb a.lab:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
+.hb .sin-foto { width: 32px; height: 32px; flex: none; }
+/* La canción más antigua, en pequeño bajo su rótulo: el año es la cifra. */
+.mini-stats li > span { min-width: 0; }
+.mini-stats .cual { display: block; margin-top: 2px; font-size: 13px; color: var(--text); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-stats .cual:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---- Recientes ---- */
+.dias { display: contents; }
+.dias > * { animation: up .5s cubic-bezier(.2, .8, .2, 1) both; }
+.setlist.rec .sin-foto { width: 44px; height: 44px; }
+.dia-sk .sk-l { margin-top: 0; height: 26px; }
+.dia-sk .sk-fila { height: 44px; margin-top: 12px; }
 
 /* ---- Pestañas que llegan en la próxima versión ---- */
 .pronto { display: grid; gap: 12px; justify-items: start; padding: 32px; }
@@ -124,6 +161,7 @@
 [data-np][data-sin-portada] .np-hueco { display: grid; }
 
 @media (max-width: 1100px) {
+  .setlist.mas { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-flow: row; }
   .entrar .hero { grid-template-columns: minmax(0, 1fr); }
   .entrar h1 { font-size: 88px; }
 }
@@ -140,4 +178,4 @@
   .pronto { padding: 20px; }
 }
 
-@media (prefers-reduced-motion: reduce) { .cuenta { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .cuenta, .dias > * { animation: none; } }

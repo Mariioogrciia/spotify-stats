@@ -1,0 +1,193 @@
+// Recientes: tus 50 últimas escuchas en sesiones, día a día, y la música del último día hora a hora.
+import { getRecent, type PlayHistory, type Track } from '../api';
+import { ajustarTextos } from '../fit';
+import { columnas, tabla } from '../graficos';
+import { fresco } from '../store';
+import { cuantos, durText, esc, fmtClock, icon } from '../ui';
+import { conAviso, credito, enlace, EXPLICITA, esqueletoHero, foto, fotosDeArtistas, FUERA, nombres, siFalla } from './piezas';
+
+/** Una sesión termina cuando pasan más de 30 minutos sin música. */
+const PAUSA = 30 * 60_000;
+/** Filas a la vista en cada sesión; el resto, con «Ver más». */
+const VISIBLES = 5;
+const HISTORIAL = 'https://www.spotify.com/es/account/privacy/';
+
+interface Escucha { t: Track; ini: number; fin: number; ms: number }
+interface Sesion { ini: number; fin: number; escuchas: Escucha[]; ms: number }
+
+// Lo reciente cambia mientras escuchas: se vuelve a pedir si lo guardado tiene más de un minuto.
+const recientes = () => fresco('rec-50', 60_000, () => getRecent(50));
+
+/**
+ * Spotify apunta cada escucha con una hora (played_at) y no dice cuánto se escuchó. Se toma como la hora en que
+ * acabó, como en el historial descargado. Cuenta lo que dura la canción o, si desde la anterior pasó menos, ese
+ * rato: es que la pasaste antes de que acabara.
+ */
+function aEscuchas(items: PlayHistory[]): Escucha[] {
+  const xs = items.map((h) => ({ t: h.track, fin: Date.parse(h.played_at) }))
+    .filter((x) => x.t && !Number.isNaN(x.fin))
+    .sort((a, b) => a.fin - b.fin);
+  return xs.map((x, i) => {
+    const ms = Math.max(0, Math.min(x.t.duration_ms, i ? x.fin - xs[i - 1].fin : Infinity));
+    return { t: x.t, fin: x.fin, ini: x.fin - ms, ms };
+  });
+}
+
+function aSesiones(xs: Escucha[]): Sesion[] {
+  const out: Sesion[] = [];
+  for (const e of xs) {
+    const s = out[out.length - 1];
+    if (s && e.ini - s.fin <= PAUSA) { s.escuchas.push(e); s.fin = e.fin; s.ms += e.ms; }
+    else out.push({ ini: e.ini, fin: e.fin, escuchas: [e], ms: e.ms });
+  }
+  return out;
+}
+
+const inicioDia = (ms: number) => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); };
+/** El día siguiente empieza 24 h después, salvo el de los cambios de hora: por eso se calcula con la fecha. */
+const diaSiguiente = (dia: number) => inicioDia(dia + 36 * 36e5);
+const hora = (ms: number) => new Date(ms).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+
+/** «Hoy», «Ayer» o «Lunes 7 de diciembre»; y cómo se dice dentro de una frase. */
+function nombreDia(dia: number): { titulo: string; en: string } {
+  const n = Math.round((inicioDia(Date.now()) - dia) / 864e5);
+  if (n === 0) return { titulo: 'Hoy', en: 'hoy' };
+  if (n === 1) return { titulo: 'Ayer', en: 'ayer' };
+  const f = new Date(dia).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' }).replace(',', '');
+  return { titulo: f[0].toUpperCase() + f.slice(1), en: `el ${f}` };
+}
+
+export function pintarRecientes(vista: HTMLElement, { alCaducar }: { alCaducar: () => void }) {
+  vista.innerHTML = `
+    <div class="title-row">
+      <div><h1>Recientes</h1><p class="sub" id="sub">Tus últimas escuchas, agrupadas en sesiones.</p></div>
+    </div>
+    <section class="card hero" id="hero" aria-label="Tu último día con música"></section>
+    <div class="dias" id="dias"></div>
+    ${credito()}`;
+  const dias = vista.querySelector<HTMLElement>('#dias')!;
+  dias.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('.ses .more');
+    if (!b) return;
+    const ol = b.previousElementSibling as HTMLElement;
+    const abrir = b.getAttribute('aria-expanded') !== 'true';
+    ol.querySelectorAll('li').forEach((li, k) => { if (k >= VISIBLES) li.hidden = !abrir; });
+    b.setAttribute('aria-expanded', String(abrir));
+    b.innerHTML = abrir ? `Ver menos ${icon('less')}` : `Ver ${ol.children.length - VISIBLES} más ${icon('down')}`;
+  });
+  cargar(vista, alCaducar);
+}
+
+function cargar(vista: HTMLElement, alCaducar: () => void) {
+  const hero = vista.querySelector<HTMLElement>('#hero')!, dias = vista.querySelector<HTMLElement>('#dias')!;
+  hero.classList.remove('hero-vacio');
+  hero.setAttribute('aria-busy', 'true');
+  hero.innerHTML = esqueletoHero();
+  dias.innerHTML = `<section class="card dia-sk" aria-hidden="true"><span class="sk sk-l corta"></span>${'<span class="sk sk-fila"></span>'.repeat(5)}</section>`;
+  recientes()
+    .then((d) => { if (hero.isConnected) void pintar(vista, d?.items ?? []); })
+    .catch((e) => { if (hero.isConnected) siFalla(e, alCaducar, () => {
+      hero.removeAttribute('aria-busy');
+      hero.classList.add('hero-vacio');
+      conAviso(hero, e, () => cargar(vista, alCaducar));
+      dias.innerHTML = '';
+    }); });
+}
+
+async function pintar(vista: HTMLElement, items: PlayHistory[]) {
+  const hero = vista.querySelector<HTMLElement>('#hero')!, dias = vista.querySelector<HTMLElement>('#dias')!;
+  const xs = aEscuchas(items);
+  if (!xs.length) {
+    hero.removeAttribute('aria-busy');
+    hero.classList.add('hero-vacio');
+    hero.innerHTML = `<div class="hero-text"><span class="nm">Aún no hay escuchas</span>
+      <p>Spotify no tiene nada reciente tuyo. Pon algo de música y vuelve en un rato: a veces tarda en apuntarlo.</p></div>`;
+    dias.innerHTML = '';
+    return;
+  }
+  vista.querySelector('#sub')!.textContent = `Tus ${xs.length} últimas escuchas, agrupadas en sesiones. Spotify a veces tarda un rato en apuntar las últimas.`;
+
+  // Sesiones por el día en que empezaron, del día más reciente al más antiguo.
+  const porDia = new Map<number, Sesion[]>();
+  for (const s of aSesiones(xs)) {
+    const d = inicioDia(s.ini);
+    porDia.set(d, [...(porDia.get(d) ?? []), s]);
+  }
+  const orden = [...porDia].sort((a, b) => b[0] - a[0]);
+
+  const cta = `<div class="ses-cta"><b>¿Y antes?</b><p>Spotify solo da tus 50 últimas escuchas. Para verlo todo, pide tu historial ampliado: tarda hasta 30 días en llegar y pronto podrás subirlo aquí.</p><a class="btn btn-ink" href="${HISTORIAL}" ${FUERA}>PEDIR MI HISTORIAL ${icon('out')}</a></div>`;
+  dias.innerHTML = orden.map(([d, lista], i) => tarjetaDia(d, lista, i === orden.length - 1 ? cta : '')).join('');
+
+  const [dia, lista] = orden[0];
+  await pintarHero(hero, dia, lista);
+  ajustarTextos(vista);
+}
+
+function tarjetaDia(dia: number, lista: Sesion[], extra: string) {
+  const n = lista.reduce((k, s) => k + s.escuchas.length, 0), ms = lista.reduce((k, s) => k + s.ms, 0);
+  return `<section class="card day"><div class="sec-head"><div><h2>${esc(nombreDia(dia).titulo)}</h2><p>${cuantos(n, 'canción', 'canciones')} · ${durText(ms)} en ${cuantos(lista.length, 'sesión', 'sesiones')}</p></div></div>
+    <div class="sesiones">${[...lista].reverse().map(bloque).join('')}${extra}</div></section>`;
+}
+
+/** Una sesión: cuándo empezó, cuánto duró y sus canciones, de la última a la primera. */
+function bloque(s: Sesion) {
+  const filas = [...s.escuchas].reverse(), mas = filas.length - VISIBLES;
+  return `<div class="ses"><div class="ses-h"><b>${hora(s.ini)}</b><span>${cuantos(s.escuchas.length, 'canción', 'canciones')} · ${durText(s.ms)}</span></div>
+    <ol class="setlist rec">${filas.map((e, k) => fila(e, k >= VISIBLES)).join('')}</ol>
+    ${mas > 0 ? `<button class="more" type="button" aria-expanded="false">Ver ${mas} más ${icon('down')}</button>` : ''}</div>`;
+}
+
+const fila = (e: Escucha, oculta: boolean) =>
+  `<li${oculta ? ' hidden' : ''}>${foto(e.t.album?.images, 44)}<div><b><a href="${esc(enlace(e.t.external_urls))}" ${FUERA} title="${esc(e.t.name)}">${esc(e.t.name)}</a></b><span class="meta"><span class="t">${hora(e.ini)} ·</span>${
+    e.t.explicit ? EXPLICITA : ''}<span title="${esc(nombres(e.t))}">${esc(nombres(e.t))}</span></span></div><span class="d">${fmtClock(e.t.duration_ms)}</span></li>`;
+
+/** El último día con música: cuánta, quién más ha sonado y cómo se reparte por horas. */
+async function pintarHero(hero: HTMLElement, dia: number, lista: Sesion[]) {
+  const xs = lista.flatMap((s) => s.escuchas);
+  const { en } = nombreDia(dia);
+  const ms = xs.reduce((s, e) => s + e.ms, 0);
+
+  // Quién más ha sonado (por su artista principal); si empatan, el más reciente.
+  const veces = new Map<string, { a: Track['artists'][number]; n: number; ultima: number }>();
+  for (const e of xs) {
+    const a = e.t.artists[0];
+    if (!a) continue;
+    const clave = a.id ?? a.name, v = veces.get(clave);
+    if (v) { v.n++; v.ultima = e.fin; } else veces.set(clave, { a, n: 1, ultima: e.fin });
+  }
+  const top = [...veces.values()].sort((x, y) => y.n - x.n || y.ultima - x.ultima)[0];
+
+  // Minutos de cada hora de ese día, repartiendo cada escucha entre las horas que toca.
+  const porHora = Array<number>(24).fill(0), fin = diaSiguiente(dia);
+  for (const e of xs) {
+    for (let a = Math.max(e.ini, dia), b = Math.min(e.fin, fin); a < b;) {
+      const d = new Date(a);
+      d.setMinutes(0, 0, 0);
+      const corte = Math.min(b, d.getTime() + 36e5);
+      porHora[new Date(a).getHours()] += (corte - a) / 6e4;
+      a = corte;
+    }
+  }
+  const hMax = porHora.indexOf(Math.max(...porHora));
+
+  const fotos = top?.a.id ? await fotosDeArtistas([top.a.id], 400) : new Map<string, string>();
+  if (!hero.isConnected) return;
+  const src = top?.a.id ? fotos.get(top.a.id) : undefined;
+  const img = src
+    ? `<img class="hero-art" src="${esc(src)}" alt="Foto de ${esc(top!.a.name)}" width="400" height="400">`
+    : `<span class="sin-foto hero-art" aria-hidden="true">${icon('mic')}</span>`;
+  const quien = !top ? ''
+    : top.n > 1 ? ` Lo que más has puesto: <strong>${esc(top.a.name)}</strong>, ${cuantos(top.n, 'vez', 'veces')}.`
+      : ` Lo último que sonó: <strong>${esc(top.a.name)}</strong>.`;
+  const titulo = `Minutos por hora, ${en}`;
+  hero.removeAttribute('aria-busy');
+  hero.innerHTML = `${img}
+    <div class="hero-text"><span class="fig" data-fit="96">${durText(ms)}</span>
+      <p><strong>De música ${esc(en)}</strong>, en ${cuantos(xs.length, 'canción', 'canciones')}.${quien}</p>
+      <figure class="chart"><div class="horas"></div><figcaption>${esc(titulo)}. Cada canción cuenta lo que sonó: entera o hasta que la pasaste.</figcaption>
+      ${tabla(titulo, ['Hora', 'Minutos'], porHora.flatMap((m, h) => (m > 0 ? [[`${h}:00`, `${Math.round(m)} min`]] : [])))}</figure></div>`;
+  columnas(hero.querySelector<HTMLElement>('.horas')!, porHora.map((m, h) => ({ valor: m, tip: `${Math.round(m)} min|De ${h}:00 a ${(h + 1) % 24}:00` })), {
+    alto: 132, titulo, etiqueta: (h) => (h % 6 ? '' : `${h} h`), cifras: new Set([hMax]), formato: (v) => `${Math.round(v)} min`,
+    marca: 'var(--on-paper)', eje: 'var(--on-paper-2)', valor: 'var(--on-paper)', linea: 'color-mix(in srgb, var(--on-paper) 35%, transparent)',
+  });
+}

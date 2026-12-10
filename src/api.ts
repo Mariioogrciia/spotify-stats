@@ -7,10 +7,10 @@ export type TimeRange = 'short_term' | 'medium_term' | 'long_term';
 export interface Image { url: string; width?: number | null; height?: number | null }
 interface Enlaces { spotify: string }
 export interface Artist { id: string; name: string; genres?: string[]; images?: Image[]; external_urls: Enlaces }
-export interface Album { name: string; images: Image[]; release_date?: string }
+export interface Album { name: string; images: Image[]; release_date?: string; release_date_precision?: 'year' | 'month' | 'day' }
 export interface Track {
   type?: 'track'; id: string | null; name: string; duration_ms: number; explicit?: boolean;
-  artists: { id: string | null; name: string }[]; album: Album; external_urls: Enlaces;
+  artists: { id: string | null; name: string; external_urls?: Partial<Enlaces> }[]; album: Album; external_urls: Enlaces;
 }
 export interface Episode {
   type: 'episode'; id: string; name: string; duration_ms: number; explicit?: boolean;
@@ -75,6 +75,7 @@ export const getTopArtists = (range: TimeRange) =>
   api<Paging<Artist>>(`/me/top/artists?time_range=${range}&limit=50`);
 export const getTopTracks = (range: TimeRange) =>
   api<Paging<Track>>(`/me/top/tracks?time_range=${range}&limit=50`);
+export const getArtist = (id: string) => api<Artist>(`/artists/${encodeURIComponent(id)}`);
 export const getRecent = (limit = 50) => api<Paging<PlayHistory>>(`/me/player/recently-played?limit=${limit}`);
 export const getNowPlaying = () => api<NowPlaying>('/me/player/currently-playing?additional_types=track,episode');
 export const getQueue = () => api<Queue>('/me/player/queue');

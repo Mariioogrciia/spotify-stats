@@ -40,6 +40,7 @@ Junta los datos en vivo de la API (tops por periodo, recientes, lo que suena) co
   - Siguen disponibles: `/me/top`, recently-played, currently-playing, `/me/tracks`, `/me/following`, `/me/playlists`, `/search` y `/artists/{id}`. Los artistas siguen trayendo `images` (fotos) y `genres`.
   - La cola (`/me/player/queue`) se usa si responde. Si da error o la sesión no tiene `user-read-playback-state`, «Sonando ahora» enseña lo que sonó antes.
 - La API no da minutos ni número de reproducciones: eso solo sale del historial descargado.
+- Recientes: la API da solo las 50 últimas escuchas, sin podcasts, y a veces tarda un rato en apuntar las últimas. Cada escucha cuenta lo que sonó: su duración o, si se pasó antes, hasta la siguiente (`played_at` se toma como la hora en que acabó). Una sesión se corta tras más de 30 min sin música.
 - Niveles de acceso de Spotify (2026):
   - Ahora está en el nivel Personal: proyecto propio y sin ánimo de lucro, la cuenta dueña con Premium y hasta 5 usuarios más, dados de alta a mano en el panel (User Management).
   - Para abrirla a cualquiera hace falta el nivel Business: empresa registrada, verificación y aprobación de Spotify, que se pide desde el panel.

@@ -10,9 +10,13 @@ import { colorDeBarra, seguirAlSistema } from './paleta';
 import { marcarPestana, pintarShell, quitarShell } from './shell';
 import { montarSonando, pararSonando } from './sonando';
 import { clearCache, state, TABS, type Tab } from './store';
+import { ocultarTip } from './graficos';
+import { pintarArtistas } from './views/artistas';
+import { pintarCanciones } from './views/canciones';
 import { pintarEntrar } from './views/entrar';
 import { pintarInicio } from './views/inicio';
 import { pintarPronto } from './views/pronto';
+import { pintarRecientes } from './views/recientes';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 let vista: HTMLElement | null = null;
@@ -51,7 +55,12 @@ function pintarVista(enfocar: boolean) {
   const tab = state.tab;
   marcarPestana(tab);
   window.scrollTo({ top: 0 });
-  if (tab === 'inicio') pintarInicio(vista, { alCaducar: caducada });
+  ocultarTip();
+  const con = { alCaducar: caducada };
+  if (tab === 'inicio') pintarInicio(vista, con);
+  else if (tab === 'artistas') pintarArtistas(vista, con);
+  else if (tab === 'canciones') pintarCanciones(vista, con);
+  else if (tab === 'recientes') pintarRecientes(vista, con);
   else pintarPronto(vista, tab);
   const nombre = TABS.find(([id]) => id === tab)![1];
   document.title = tab === 'inicio' ? 'Escuchas' : `${nombre} · Escuchas`;

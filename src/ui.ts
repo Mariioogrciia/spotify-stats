@@ -12,6 +12,15 @@ export function fmtClock(ms: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+/** «2 h 51 min», «38 min». */
+export function durText(ms: number): string {
+  const m = Math.round(ms / 60000);
+  return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
+}
+
+/** «1 canción», «12 canciones». */
+export const cuantos = (n: number, uno: string, varios: string) => `${n.toLocaleString('es-ES')} ${n === 1 ? uno : varios}`;
+
 /** «hace 4 min», «hace 2 h», «ayer», «hace 3 días». */
 export function haceCuanto(iso: string, ahora = Date.now()): string {
   const s = Math.max(0, (ahora - Date.parse(iso)) / 1000);
@@ -51,6 +60,10 @@ const ICONS: Record<string, string> = {
   chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   out: '<path d="M7 17 17 7M8 7h9v9"/>',
   down: '<path d="m6 9 6 6 6-6"/>',
+  less: '<path d="m6 15 6-6 6 6"/>',
+  up: '<path d="M12 19V5M5 12l7-7 7 7"/>',
+  dn: '<path d="M12 5v14M19 12l-7 7-7-7"/>',
+  same: '<path d="M5 12h14"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   alerta: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/>',
 };
