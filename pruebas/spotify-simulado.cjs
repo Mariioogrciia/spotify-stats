@@ -2442,7 +2442,7 @@ const ESCENARIOS = {
     ok(cuenta(S, '/me/playlists?limit=50') === 1 && cuenta(S, '/me/albums?limit=50') === 1 && cuenta(S, '/me/following?type=artist&limit=50') === 1, 'playlists, álbumes y seguidos, una petición cada uno');
     ok(['short_term', 'medium_term', 'long_term'].every((r) => cuenta(S, `/me/top/artists?time_range=${r}`) === 1), 'tus tres tops de artistas, una vez cada uno');
     const alt = await p.$$eval('.two', (n) => n.map((d) => [...d.children].map((c) => Math.round(c.getBoundingClientRect().height))));
-    ok(alt.length === 7 && alt.every((x) => x.length === 2 && x[0] === x[1]), 'tarjetas parejas a la misma altura', alt);
+    ok(alt.length === 8 && alt.every((x) => x.length === 2 && x[0] === x[1]), 'tarjetas parejas a la misma altura', alt);
     ok((await rotasDe(p)).length === 0, 'ninguna imagen rota', await rotasDe(p));
     const d = await desborde(p);
     ok(d.scroll <= 0 && !d.fuera.length, 'sin desborde', d);
