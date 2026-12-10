@@ -1,0 +1,143 @@
+/* Piezas que solo tiene la app de verdad: entrar, cargas, avisos, estados vacíos y los estados de «Sonando ahora».
+   Va la última, después de base.css, sonando.css y panel.css. */
+
+.content:focus { outline: none; }
+/* «Saltar al contenido»: solo aparece al llegar con el teclado. */
+.saltar { position: fixed; z-index: 60; left: 12px; top: 12px; transform: translateY(-160%); background: var(--ink); color: var(--on-ink); border: 0; border-radius: 999px; padding: 10px 16px; font: 700 14px var(--sans); cursor: pointer; }
+.saltar:focus-visible { transform: none; }
+
+/* ---- Fotos y portadas de Spotify: nunca se recortan ni se deforman. Si una no es cuadrada, va entera dentro del
+   hueco cuadrado (lo normal es que lo sean y no se note nada). ---- */
+.hero-art, .tiles img, .plist img, .setlist img, .np-big, .np-cover, .np-list img {
+  object-fit: contain; background: color-mix(in oklab, var(--text) 8%, transparent);
+}
+.np-big, .np-cover, .np-list img { background: rgb(0 0 0 / .12); }
+.np-list .np-sin { width: 40px; height: 40px; border-radius: 4px; background: rgb(255 255 255 / .12); }
+
+/* ---- Nombre del nº 1: si ni con el cuerpo más pequeño cabe en una línea, pasa a dos ---- */
+.hero .nm.partido { white-space: normal; overflow-wrap: anywhere; line-height: .95; }
+
+/* ---- Filas enlazadas: toda la fila abre Spotify, pero el enlace es solo el título ---- */
+.setlist li, .np-list li { position: relative; }
+.setlist b a, .np-list b a { color: inherit; text-decoration: none; }
+.setlist b a::after, .np-list b a::after { content: ""; position: absolute; inset: 0; }
+.setlist li:hover b a, .np-list li:hover b a { text-decoration: underline; text-underline-offset: 3px; }
+.setlist b a:focus-visible, .np-list b a:focus-visible { outline: none; }
+.setlist b a:focus-visible::after { outline: 3px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
+.np-list b a:focus-visible::after { outline: 2px solid #fff; outline-offset: 2px; border-radius: 4px; }
+
+/* Las dos tarjetas de la pareja reservan siempre cinco filas: si una trae menos, sus rayas siguen a la par. */
+.two .fill { grid-template-rows: repeat(5, minmax(0, 1fr)); }
+
+/* ---- Cargando: bloques quietos que laten despacio (sin latido si se pide menos movimiento) ---- */
+.sk { display: block; background: color-mix(in oklab, var(--text) 9%, transparent); border-radius: 8px; }
+.hero .sk { background: color-mix(in oklab, var(--on-paper) 13%, transparent); }
+.sk-art { width: 100%; aspect-ratio: 1; }
+.sk-nm { height: 96px; width: 78%; }
+.sk-l { height: 14px; border-radius: 4px; margin-top: 14px; width: 92%; }
+.sk-l.corta { width: 56%; }
+.sk-btn { height: 44px; width: 230px; border-radius: 999px; margin-top: 22px; }
+.tiles .sk-tile { width: 100%; aspect-ratio: 1; }
+.tiles .sk-cap { height: 22px; width: 70%; margin-top: 10px; border-radius: 4px; }
+.fill .sk-fila { align-self: center; height: 48px; grid-column: 1 / -1; padding: 0; border: 0; }
+.plist.fill > li[aria-hidden] { padding: 8px 0; border-bottom: 1px solid var(--line); }
+
+/* Sin foto ni portada en Spotify: un hueco con un icono, nunca una imagen inventada. */
+.sin-foto { display: grid; place-items: center; aspect-ratio: 1; border-radius: 4px; background: color-mix(in oklab, var(--text) 8%, transparent); color: var(--text-2); }
+.sin-foto .ico { width: 40%; height: 40%; }
+.tiles .sin-foto { width: 100%; border-radius: 8px; }
+/* Un nombre de una sola palabra que no cabe ni con el cuerpo más pequeño: se parte, como mucho en tres líneas. */
+.tiles .nm.parte { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+.tiles.small .sin-foto { border-radius: 4px; }
+.hero .sin-foto { width: 100%; border-radius: 8px; background: color-mix(in oklab, var(--on-paper) 12%, transparent); color: var(--on-paper-2); }
+.setlist .sin-foto { width: 48px; height: 48px; }
+.plist .sin-foto { width: 56px; height: 56px; }
+/* Un aviso o un vacío dentro de una lista ocupa toda la tarjeta, centrado. */
+.fill > :is(.vacio, .li-aviso) { grid-row: 1 / -1; grid-column: 1 / -1; align-self: center; border: 0; }
+.setlist > :is(.vacio, .li-aviso) { display: block; padding: 12px 0; }
+.plist .li-aviso > .aviso { grid-template-columns: 40px minmax(0, 1fr); gap: 4px 14px; align-items: start; padding: 0; border: 0; }
+@media (prefers-reduced-motion: no-preference) { .sk { animation: sk 1.5s ease-in-out infinite; } }
+@keyframes sk { 50% { opacity: .5; } }
+
+/* ---- Avisos y vacíos ---- */
+.aviso { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 4px 14px; align-items: start; }
+.aviso > .ico { grid-row: span 3; width: 40px; height: 40px; padding: 8px; border-radius: 50%; background: var(--paper); color: var(--on-paper); }
+.aviso b { font: 800 26px/1.08 var(--display); color: var(--ink); padding-top: .04em; }
+.aviso p { color: var(--text-2); font-size: 15px; max-width: 62ch; }
+.aviso .btn { justify-self: start; margin-top: 10px; }
+.hero .aviso b, .entrar .hero .aviso b { color: var(--on-paper); }
+.hero .aviso p { color: var(--on-paper-2); }
+.hero .aviso > .ico { background: var(--on-paper); color: var(--paper); }
+.card.aviso { padding: 24px; }
+.vacio { align-self: center; color: var(--text-2); font-size: 15px; max-width: 46ch; }
+.hero.hero-vacio { grid-template-columns: minmax(0, 1fr); padding: 36px; }
+.hero-vacio .nm { font-size: 72px; white-space: normal; }
+
+/* ---- Pestañas que llegan en la próxima versión ---- */
+.pronto { display: grid; gap: 12px; justify-items: start; padding: 32px; }
+.pronto b { font: 800 34px/1.05 var(--display); color: var(--ink); }
+.pronto p { color: var(--text-2); font-size: 16px; max-width: 56ch; }
+.pronto ul { color: var(--text-2); font-size: 15px; padding-left: 20px; display: grid; gap: 4px; }
+.pronto .btn { margin-top: 8px; }
+
+/* ---- Entrar ---- */
+.entrar { max-width: 1180px; margin: 0 auto; padding: 18px 40px 0; display: grid; gap: 22px; }
+.entrar .hero { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: stretch; padding: 40px; gap: 40px; }
+.entrar-texto { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+.entrar h1 { font: 900 104px/0.9 var(--display); color: var(--on-paper); letter-spacing: .005em; }
+.entrar .hero p { max-width: 44ch; }
+.entrar .actions { margin-top: 26px; }
+.entrar .btn-ink .ico { width: 18px; height: 18px; }
+.entrar-nota { font-size: 14px !important; margin-top: 14px !important; }
+.entrar .aviso { margin-top: 22px; }
+.entrar-cartel { display: grid; align-content: center; gap: 18px; padding: 36px 24px; border-radius: 12px; background: var(--bg); text-align: center; list-style: none; }
+.entrar-cartel .tier { font-family: var(--display); font-weight: 900; line-height: 1; text-transform: uppercase; }
+.entrar-cartel .t1 { font-size: 92px; }
+.entrar-cartel .t2 { font-size: 40px; }
+.entrar-cartel .t3 { font-size: 27px; }
+.entrar-cartel .t4 { font: 700 14px var(--sans); color: var(--text-2); letter-spacing: .04em; margin-top: 4px; }
+.entrar-cartel .t4 .dot { background: var(--text-2); }
+.config { margin-top: 18px; display: grid; gap: 10px; color: var(--on-paper-2); font-size: 15px; }
+.config b { color: var(--on-paper); font-size: 17px; }
+.config ol { padding-left: 20px; display: grid; gap: 6px; }
+.config code { font: 600 14px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--on-paper); background: color-mix(in oklab, var(--on-paper) 10%, transparent); padding: 1px 6px; border-radius: 4px; overflow-wrap: anywhere; }
+
+/* ---- «Sonando ahora»: en pausa, lo último que sonó o nada ---- */
+.np-eq.quieto i { animation: none; transform: scaleY(.35); }
+.np-nota { font-size: 14px; color: var(--np-tint); margin: 8px 0 0; }
+.np-nota:empty { display: none; }
+.np-hueco { display: none; width: 100%; max-width: 44dvh; aspect-ratio: 1; align-self: center; border-radius: 8px; background: rgb(255 255 255 / .1); place-items: center; flex: none; }
+.np-hueco .ico { width: 56px; height: 56px; opacity: .7; }
+/* Lo último que sonó: sin progreso ni ecualizador. */
+[data-np][data-modo="ultimo"] :is(.np-track, .np-times, .np-prog, .np-eq) { display: none; }
+/* Nada (o todavía cargando): un hueco en lugar de la portada, sin progreso ni lista. */
+[data-np]:is([data-modo="nada"], [data-modo="cargando"]) :is(.np-big, .np-cover, .np-eq, .np-track, .np-times, .np-prog, .np-h3, .np-list, .np-next) { display: none; }
+[data-np]:is([data-modo="nada"], [data-modo="cargando"]) .np-hueco { display: grid; }
+[data-np][data-modo="nada"] .np-p-title { font-size: 34px; }
+/* En pantallas bajas (un portátil de 720 px) la portada cede sitio para que quepan al menos dos canciones de la cola.
+   380 px: lo que va debajo de la portada (título, barra, botón, «Después» y dos filas) más el relleno. */
+[data-np="card"] :is(.np-big, .np-hueco) { max-width: min(44dvh, calc(100dvh - var(--head-h) - 36px - 380px)); }
+/* Sin nada que enseñar debajo, lo poco que hay va en el centro de la tarjeta, no arriba con un hueco enorme. */
+[data-np="card"]:is([data-modo="nada"], [data-modo="cargando"]) { justify-content: center; }
+/* Una canción sin portada (archivo local): el hueco en su lugar. */
+[data-np][data-sin-portada] :is(.np-big, .np-cover) { display: none; }
+[data-np][data-sin-portada] .np-hueco { display: grid; }
+
+@media (max-width: 1100px) {
+  .entrar .hero { grid-template-columns: minmax(0, 1fr); }
+  .entrar h1 { font-size: 88px; }
+}
+@media (max-width: 720px) {
+  .entrar { padding: 14px 12px 0; gap: 14px; }
+  .entrar .hero { padding: 20px; gap: 22px; }
+  .entrar h1 { font-size: 62px; }
+  .entrar-cartel { padding: 24px 14px; gap: 12px; }
+  .entrar-cartel .t1 { font-size: 64px; }
+  .entrar-cartel .t2 { font-size: 28px; }
+  .entrar-cartel .t3 { font-size: 20px; }
+  .hero-vacio .nm { font-size: 52px; }
+  .sk-nm { height: 64px; }
+  .pronto { padding: 20px; }
+}
+
+@media (prefers-reduced-motion: reduce) { .cuenta { animation: none; } }

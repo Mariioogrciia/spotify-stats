@@ -2,14 +2,13 @@
 // No hace falta servidor ni client secret: todo vive en el navegador.
 
 const CLIENT_ID = import.meta.env.VITE_SPOTIFY_CLIENT_ID as string | undefined;
+// Solo lo que se usa: tops, lo último que sonó, lo que suena y la cola («Después»).
 const SCOPES = [
   'user-read-private',
   'user-top-read',
   'user-read-recently-played',
   'user-read-currently-playing',
-  'user-library-read',
-  'user-follow-read',
-  'playlist-read-private',
+  'user-read-playback-state',
 ].join(' ');
 
 const TOKEN_KEY = 'ss.token';
@@ -20,6 +19,18 @@ interface StoredToken {
   access_token: string;
   refresh_token?: string;
   expires_at: number; // epoch ms
+  scope?: string;
+}
+
+/** No se pudo hablar con Spotify (sin red). No es motivo para cerrar la sesión. */
+export class SinConexion extends Error {}
+
+/** La vuelta de Spotify no acabó en sesión: un título y qué hacer, para enseñarlos tal cual. */
+export class EntradaFallida extends Error {
+  constructor(public titulo: string, texto: string) {
+    super(texto);
+    this.name = 'EntradaFallida';
+  }
 }
 
 export function redirectUri(): string {
@@ -30,9 +41,11 @@ export function hasClientId(): boolean {
   return !!CLIENT_ID;
 }
 
+/** Si hay una sesión guardada en este navegador (aunque haya caducado). */
+export const haySesion = () => readToken() !== null;
+
 function randomString(bytes: number): string {
-  const arr = crypto.getRandomValues(new Uint8Array(bytes));
-  return base64url(arr);
+  return base64url(crypto.getRandomValues(new Uint8Array(bytes)));
 }
 
 function base64url(buf: Uint8Array): string {
@@ -66,25 +79,39 @@ export async function login(): Promise<void> {
 
 export function logout(): void {
   localStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(VERIFIER_KEY);
+  sessionStorage.removeItem(STATE_KEY);
 }
 
 async function requestToken(body: Record<string, string>): Promise<StoredToken> {
-  const res = await fetch('https://accounts.spotify.com/api/token', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ client_id: CLIENT_ID ?? '', ...body }),
-  });
+  let res: Response;
+  try {
+    res = await fetch('https://accounts.spotify.com/api/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ client_id: CLIENT_ID ?? '', ...body }),
+    });
+  } catch {
+    throw new SinConexion('Sin conexión con Spotify');
+  }
   if (!res.ok) throw new Error(`Spotify rechazó el token (${res.status}): ${await res.text()}`);
   const json = await res.json();
   const prev = readToken();
   const token: StoredToken = {
     access_token: json.access_token,
-    // Al refrescar, Spotify a veces no devuelve un refresh_token nuevo.
+    // Al renovar, Spotify a veces no devuelve un refresh_token nuevo.
     refresh_token: json.refresh_token ?? prev?.refresh_token,
     expires_at: Date.now() + (json.expires_in - 60) * 1000,
+    scope: json.scope ?? prev?.scope,
   };
   localStorage.setItem(TOKEN_KEY, JSON.stringify(token));
   return token;
+}
+
+/** Si la sesión tiene ese permiso. Las sesiones guardadas sin la lista de permisos cuentan como que sí. */
+export function tienePermiso(scope: string): boolean {
+  const t = readToken();
+  return !t?.scope || t.scope.split(' ').includes(scope);
 }
 
 function readToken(): StoredToken | null {
@@ -105,27 +132,42 @@ export async function handleRedirect(): Promise<void> {
   sessionStorage.removeItem(VERIFIER_KEY);
   sessionStorage.removeItem(STATE_KEY);
   window.history.replaceState({}, '', redirectUri());
-  if (error) throw new Error(`Spotify dijo: ${error}`);
-  if (!verifier || state !== expected) throw new Error('El inicio de sesión no coincide; vuelve a intentarlo.');
-  await requestToken({
-    grant_type: 'authorization_code',
-    code: code!,
-    redirect_uri: redirectUri(),
-    code_verifier: verifier,
-  });
+  if (error === 'access_denied') throw new EntradaFallida('Has cancelado la entrada', 'No pasa nada: cuando quieras, vuelve a probar.');
+  if (error) throw new EntradaFallida('Spotify no ha dejado entrar', `Spotify respondió «${error}». Vuelve a probar en un momento.`);
+  if (!verifier || state !== expected) {
+    throw new EntradaFallida('La entrada no coincide', 'Empezaste a entrar en otra pestaña o ha pasado demasiado rato. Vuelve a probar desde aquí.');
+  }
+  try {
+    await requestToken({
+      grant_type: 'authorization_code',
+      code: code!,
+      redirect_uri: redirectUri(),
+      code_verifier: verifier,
+    });
+  } catch (e) {
+    if (e instanceof SinConexion) throw e;
+    throw new EntradaFallida('No se pudo completar la entrada', 'Spotify no aceptó el código de entrada. Vuelve a probar.');
+  }
 }
 
-/** Devuelve un access token válido, refrescándolo si ha caducado. */
-export async function getAccessToken(): Promise<string | null> {
+// Una sola renovación a la vez: Spotify puede cambiar el refresh_token al renovar, y dos a la vez se pisarían.
+let renovando: Promise<StoredToken | null> | null = null;
+
+/**
+ * Devuelve un access token válido, renovándolo si ha caducado. `rechazado` es el que Spotify acaba de
+ * rechazar con un 401: se renueva aunque no haya caducado, salvo que otra petición ya lo haya cambiado.
+ */
+export async function getAccessToken(rechazado?: string): Promise<string | null> {
   const token = readToken();
   if (!token) return null;
-  if (Date.now() < token.expires_at) return token.access_token;
+  if (Date.now() < token.expires_at && token.access_token !== rechazado) return token.access_token;
   if (!token.refresh_token) { logout(); return null; }
-  try {
-    const fresh = await requestToken({ grant_type: 'refresh_token', refresh_token: token.refresh_token });
-    return fresh.access_token;
-  } catch {
-    logout();
-    return null;
-  }
+  renovando ??= requestToken({ grant_type: 'refresh_token', refresh_token: token.refresh_token })
+    .catch((e) => {
+      if (e instanceof SinConexion) throw e; // sin red: la sesión sigue, se vuelve a probar luego
+      logout();
+      return null;
+    })
+    .finally(() => { renovando = null; });
+  return (await renovando)?.access_token ?? null;
 }

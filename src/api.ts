@@ -1,44 +1,73 @@
 // Llamadas a la Web API de Spotify, con los tipos justos que usamos.
-import { getAccessToken } from './auth';
+// Modo desarrollo (cambios de febrero de 2026): sin popularity ni followers, y /me sin country, product ni email.
+import { getAccessToken, SinConexion } from './auth';
 
 export type TimeRange = 'short_term' | 'medium_term' | 'long_term';
 
 export interface Image { url: string; width?: number | null; height?: number | null }
-export interface Artist { id: string; name: string; genres?: string[]; images?: Image[]; external_urls: { spotify: string } }
+interface Enlaces { spotify: string }
+export interface Artist { id: string; name: string; genres?: string[]; images?: Image[]; external_urls: Enlaces }
 export interface Album { name: string; images: Image[]; release_date?: string }
 export interface Track {
-  id: string; name: string; duration_ms: number; explicit?: boolean;
-  artists: { id: string; name: string }[]; album: Album; external_urls: { spotify: string };
+  type?: 'track'; id: string | null; name: string; duration_ms: number; explicit?: boolean;
+  artists: { id: string | null; name: string }[]; album: Album; external_urls: Enlaces;
 }
-export interface Paging<T> { items: T[]; total: number; next: string | null }
-export interface User { display_name: string | null; id: string; images?: Image[]; country?: string; product?: string }
+export interface Episode {
+  type: 'episode'; id: string; name: string; duration_ms: number; explicit?: boolean;
+  images?: Image[]; show?: { name: string; images?: Image[] }; external_urls: Enlaces;
+}
+export interface Paging<T> { items: T[]; total?: number; next: string | null }
+export interface User { id: string; account_id?: string; display_name: string | null; images?: Image[] }
 export interface PlayHistory { track: Track; played_at: string }
-export interface Playlist { id: string; name: string; images: Image[] | null; owner: { display_name?: string; id: string }; tracks?: { total: number }; items?: { total: number } }
-
-export class ApiError extends Error {
-  constructor(public status: number, message: string) { super(message); }
+export interface NowPlaying {
+  is_playing: boolean; progress_ms: number | null;
+  currently_playing_type?: 'track' | 'episode' | 'ad' | 'unknown'; item: Track | Episode | null;
 }
+export interface Queue { currently_playing: Track | Episode | null; queue: (Track | Episode)[] }
+
+/** status 0: sin conexión. `reason` viene en algunos 429 («QUOTA_EXCEEDED»: la app ha gastado su cuota). */
+export class ApiError extends Error {
+  constructor(public status: number, message: string, public reason?: string) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function api<T>(path: string): Promise<T | null> {
-  const token = await getAccessToken();
-  if (!token) throw new ApiError(401, 'Sesión caducada');
   const url = path.startsWith('http') ? path : `https://api.spotify.com/v1${path}`;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  let rechazado: string | undefined, renovado = false;
+  for (let intento = 0; ; intento++) {
+    let token: string | null;
+    try { token = await getAccessToken(rechazado); } catch (e) {
+      if (e instanceof SinConexion) throw new ApiError(0, 'Sin conexión');
+      throw e;
+    }
+    rechazado = undefined;
+    if (!token) throw new ApiError(401, 'Sesión caducada');
+    let res: Response;
+    try {
+      res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+    } catch {
+      if (intento < 2) { await espera(800 * (intento + 1)); continue; }
+      throw new ApiError(0, 'Sin conexión');
+    }
     if (res.status === 204) return null;
-    if (res.status === 429) {
-      const wait = Number(res.headers.get('Retry-After') ?? '1');
-      await new Promise((r) => setTimeout(r, Math.min(wait, 10) * 1000));
-      continue;
+    if (res.ok) return (await res.json()) as T;
+    const cuerpo = (await res.json().catch(() => null)) as { error?: { message?: string; reason?: string }; reason?: string } | null;
+    const reason = cuerpo?.error?.reason ?? cuerpo?.reason;
+    const msg = cuerpo?.error?.message ?? `Spotify respondió ${res.status}`;
+    // Token caducado o revocado: se renueva una vez y se repite.
+    if (res.status === 401 && !renovado) { rechazado = token; renovado = true; continue; }
+    // Límite de ritmo: se reintenta respetando Retry-After. La cuota agotada no se reintenta.
+    if (res.status === 429 && reason !== 'QUOTA_EXCEEDED' && intento < 4) {
+      const s = Number(res.headers.get('Retry-After') ?? '1') || 1;
+      if (s <= 15) { await espera(s * 1000); continue; }
     }
-    if (!res.ok) {
-      let msg = `${res.status}`;
-      try { msg = (await res.json()).error?.message ?? msg; } catch { /* sin cuerpo */ }
-      throw new ApiError(res.status, msg);
-    }
-    return (await res.json()) as T;
+    if (res.status >= 500 && intento < 2) { await espera(1000 * (intento + 1)); continue; }
+    throw new ApiError(res.status, msg, reason);
   }
-  throw new ApiError(429, 'Spotify nos pide que vayamos más despacio');
 }
 
 export const getMe = () => api<User>('/me');
@@ -46,21 +75,6 @@ export const getTopArtists = (range: TimeRange) =>
   api<Paging<Artist>>(`/me/top/artists?time_range=${range}&limit=50`);
 export const getTopTracks = (range: TimeRange) =>
   api<Paging<Track>>(`/me/top/tracks?time_range=${range}&limit=50`);
-export const getRecent = () => api<Paging<PlayHistory>>('/me/player/recently-played?limit=50');
-export const getNowPlaying = () =>
-  api<{ is_playing: boolean; progress_ms: number; item: Track | null }>('/me/player/currently-playing');
-export const getSavedCount = () => api<Paging<unknown>>('/me/tracks?limit=1');
-export const getFollowed = () =>
-  api<{ artists: Paging<Artist> }>('/me/following?type=artist&limit=50');
-
-export async function getAllPlaylists(): Promise<Playlist[]> {
-  const out: Playlist[] = [];
-  let next: string | null = '/me/playlists?limit=50';
-  while (next && out.length < 500) {
-    const page: Paging<Playlist> | null = await api<Paging<Playlist>>(next);
-    if (!page) break;
-    out.push(...page.items.filter(Boolean));
-    next = page.next;
-  }
-  return out;
-}
+export const getRecent = (limit = 50) => api<Paging<PlayHistory>>(`/me/player/recently-played?limit=${limit}`);
+export const getNowPlaying = () => api<NowPlaying>('/me/player/currently-playing?additional_types=track,episode');
+export const getQueue = () => api<Queue>('/me/player/queue');

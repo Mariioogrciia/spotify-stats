@@ -2,9 +2,22 @@
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="dark" />
-    <title>Mis stats de Spotify</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#FFF0C2" />
+    <meta name="description" content="Tus artistas y canciones de Spotify cuando tú quieras." />
+    <title>Escuchas</title>
+    <script>
+      // La paleta antes de pintar, para que no parpadee: la de ?paleta= (capturas), la elegida o la del sistema.
+      (() => {
+        const ok = ['cartel', 'riso', 'cobalto', 'noche'];
+        const q = new URLSearchParams(location.search).get('paleta');
+        let s = null;
+        try { s = localStorage.getItem('escuchas-paleta'); } catch (e) { /* sin guardado */ }
+        document.documentElement.dataset.paleta = ok.includes(q) ? q : ok.includes(s) ? s
+          : matchMedia('(prefers-color-scheme: dark)').matches ? 'noche' : 'cartel';
+      })();
+    </script>
   </head>
   <body>
     <div id="app"></div>

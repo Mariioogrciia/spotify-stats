@@ -1,0 +1,307 @@
+// «Sonando ahora» con lo que suena de verdad: tarjeta fija en escritorio y barra con panel en el móvil.
+// Datos: /me/player/currently-playing, /me/player/queue («Después») y /me/player/recently-played
+// (lo que sonó antes, y lo que se enseña cuando no suena nada).
+// Normas de Spotify: la portada no se recorta, no se tapa ni se anima; la barra de progreso es solo
+// informativa (sin tirador); siempre hay logo de Spotify y enlace para abrirlo.
+import { ApiError, getNowPlaying, getQueue, getRecent, type Episode, type Image, type Track } from './api';
+import logoBlanco from './assets/spotify-logo-blanco.svg';
+import { tienePermiso } from './auth';
+import { coloresDe, FONDO_SPOTIFY, type Colores } from './color';
+import { esc, fmtClock, haceCuanto, icon, pickImage } from './ui';
+
+interface Pieza { id: string; nombre: string; artistas: string; url: string; ms: number; imgs: Image[] }
+type Modo = 'cargando' | 'ahora' | 'ultimo' | 'nada';
+
+const SPOTIFY = 'https://open.spotify.com/';
+
+function pieza(x: Track | Episode): Pieza {
+  if (x.type === 'episode') {
+    return { id: x.id, nombre: x.name, artistas: x.show?.name ?? '', url: x.external_urls?.spotify || SPOTIFY, ms: x.duration_ms, imgs: x.images?.length ? x.images : x.show?.images ?? [] };
+  }
+  return {
+    id: x.id ?? `${x.name}·${x.duration_ms}`, nombre: x.name, artistas: x.artists.map((a) => a.name).join(', '),
+    url: x.external_urls?.spotify || SPOTIFY, ms: x.duration_ms, imgs: x.album?.images ?? [],
+  };
+}
+const masPequena = (imgs: Image[]) => [...imgs].sort((a, b) => (a.width ?? 0) - (b.width ?? 0))[0]?.url ?? '';
+
+// ---- Estado ----
+let roots: HTMLElement[] = [];
+let modo: Modo = 'cargando';
+let actual: Pieza | null = null;
+let cuando = '';                 // played_at de lo último que sonó (modo «ultimo»)
+let sonando = false;
+let pos = 0, medido = 0;         // progreso en ms y cuándo se midió (performance.now)
+let lista: { p: Pieza; der: string }[] = [];
+let listaEsCola = false;
+let colaOk = true;
+let antes: { p: Pieza; at: string }[] = [];
+let antesAt = -Infinity;
+let timer = 0, raf = 0, vivo = false, segundo = -1;
+let alCaducar = () => {};
+let quitar: AbortController | null = null;
+let el = { fills: [] as HTMLElement[], pistas: [] as HTMLElement[], tiempos: [] as HTMLElement[], transcurrido: [] as HTMLElement[] };
+
+// ---- Marcado ----
+const EQ = '<span class="np-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>';
+const LOGO = `<img class="np-logo" src="${logoBlanco}" alt="Spotify" width="84" height="23">`;
+const pista = (cls: string) => `<div class="np-track ${cls}" role="progressbar" aria-label="Progreso de la canción" aria-valuemin="0"><i class="np-fill"></i></div>`;
+const completa = () => `
+  <img class="np-big" alt="" width="328" height="328">
+  <div class="np-hueco" aria-hidden="true">${icon('note')}</div>
+  <div class="np-p-text">
+    <div class="np-p-head"><h2 class="np-p-title"></h2>${EQ}</div>
+    <p class="np-p-artist"></p>
+    <p class="np-nota"></p>
+  </div>
+  ${pista('np-track-lg')}
+  <div class="np-times"><span class="np-el"></span><span class="np-du"></span></div>
+  <div class="np-foot"><a class="np-open np-open-btn" href="${SPOTIFY}" target="_blank" rel="noopener">ABRIR SPOTIFY ${icon('out')}</a>${LOGO}</div>
+  <h3 class="np-h3"></h3><ol class="np-list np-queue"></ol>`;
+
+const todos = <T extends Element = HTMLElement>(sel: string) => roots.flatMap((r) => [...r.querySelectorAll<T>(sel)]);
+const texto = (sel: string, t: string) => todos(sel).forEach((n) => { n.textContent = t; });
+
+export function montarSonando(card: HTMLElement, bar: HTMLElement, opts: { alCaducar: () => void }) {
+  pararSonando();
+  quitar = new AbortController();
+  const { signal } = quitar;
+  alCaducar = opts.alCaducar;
+  roots = [card, bar];
+  modo = 'cargando'; actual = null; cuando = ''; sonando = false; lista = []; listaEsCola = false;
+  antes = []; antesAt = -Infinity; segundo = -1;
+  colaOk = tienePermiso('user-read-playback-state');
+
+  card.innerHTML = completa();
+  bar.innerHTML = `
+    <div class="np-bar">
+      <button class="np-toggle" type="button" aria-expanded="false" aria-controls="np-panel">
+        <img class="np-cover" alt="" width="56" height="56">
+        <span class="np-meta"><span class="np-title-row"><b class="np-title"></b>${EQ}</span><span class="np-artist"></span></span>
+      </button>
+      <div class="np-prog">${pista('')}<span class="np-time"></span></div>
+      <div class="np-next"></div>
+      <a class="np-open" href="${SPOTIFY}" target="_blank" rel="noopener">ABRIR SPOTIFY ${icon('out')}</a>
+      ${LOGO}
+    </div>
+    <div class="np-panel" id="np-panel" role="dialog" aria-label="Sonando ahora" hidden>
+      <button class="np-close" type="button" aria-label="Cerrar">${icon('down')}</button>
+      ${completa()}
+    </div>`;
+  for (const r of roots) { r.dataset.modo = modo; r.setAttribute('aria-label', 'Sonando ahora'); }
+
+  // Panel de la barra (móvil): se abre al tocar la canción y se cierra con la flecha o con Escape.
+  const panel = bar.querySelector<HTMLElement>('.np-panel')!, tg = bar.querySelector<HTMLButtonElement>('.np-toggle')!;
+  const abrir = (on: boolean) => { panel.hidden = !on; tg.setAttribute('aria-expanded', String(on)); bar.classList.toggle('open', on); if (on) ajustarCola(); };
+  tg.addEventListener('click', () => abrir(panel.hidden), { signal });
+  bar.querySelector('.np-close')!.addEventListener('click', () => { abrir(false); tg.focus(); }, { signal });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden) { abrir(false); tg.focus(); } }, { signal });
+
+  // La cola de la tarjeta enseña las canciones que caben enteras: se recalcula si cambia el alto.
+  const ro = new ResizeObserver(() => ajustarCola());
+  card.querySelectorAll('.np-queue').forEach((ol) => ro.observe(ol));
+  signal.addEventListener('abort', () => ro.disconnect());
+  void document.fonts.ready.then(ajustarCola);
+
+  // Con la pestaña del navegador escondida no se pregunta a Spotify; al volver, se pregunta en el acto.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) window.clearTimeout(timer);
+    else void consultar();
+  }, { signal });
+
+  el = { fills: todos('.np-fill'), pistas: todos('.np-track'), tiempos: todos('.np-time'), transcurrido: todos('.np-el') };
+  vivo = true;
+  void consultar();
+  raf = requestAnimationFrame(bucle);
+}
+
+export function pararSonando() {
+  vivo = false;
+  window.clearTimeout(timer);
+  cancelAnimationFrame(raf);
+  quitar?.abort();
+  quitar = null;
+}
+
+// ---- Datos ----
+async function cargarCola(): Promise<Pieza[]> {
+  if (!colaOk) return [];
+  try {
+    return ((await getQueue())?.queue ?? []).map(pieza);
+  } catch {
+    colaOk = false; // sin permiso para la cola o no disponible: se enseña lo que sonó antes
+    return [];
+  }
+}
+
+async function cargarAntes(forzar: boolean) {
+  if (forzar || performance.now() - antesAt > 60_000) {
+    antes = ((await getRecent(20))?.items ?? []).map((h) => ({ p: pieza(h.track), at: h.played_at }));
+    antesAt = performance.now();
+  }
+  return antes;
+}
+
+async function consultar() {
+  window.clearTimeout(timer);
+  if (!vivo) return;
+  let luego = 15_000;
+  try {
+    const np = await getNowPlaying();
+    if (!vivo) return;
+    if (np?.item && np.currently_playing_type !== 'ad') {
+      const p = pieza(np.item);
+      const cambio = modo !== 'ahora' || p.id !== actual?.id;
+      sonando = np.is_playing;
+      pos = np.progress_ms ?? 0;
+      medido = performance.now();
+      if (cambio) {
+        const cola = await cargarCola();
+        listaEsCola = cola.length > 0;
+        lista = listaEsCola
+          ? cola.map((x) => ({ p: x, der: fmtClock(x.ms) }))
+          : (await cargarAntes(true)).map(({ p: x, at }) => ({ p: x, der: haceCuanto(at) }));
+        if (!vivo) return;
+        modo = 'ahora';
+        actual = p;
+        pintar(true);
+      } else {
+        actual = p;
+        pintarEstado();
+      }
+      // Se vuelve a mirar al acabar la canción (o cada 15 s, por si la cambian a mano).
+      if (sonando) luego = Math.min(15_000, Math.max(2_000, p.ms - pos + 1_000));
+    } else {
+      const a = await cargarAntes(modo !== 'ultimo');
+      if (!vivo) return;
+      const u = a[0];
+      const nuevo: Modo = u ? 'ultimo' : 'nada';
+      const cambio = nuevo !== modo || u?.p.id !== actual?.id;
+      modo = nuevo; actual = u?.p ?? null; cuando = u?.at ?? ''; sonando = false; listaEsCola = false;
+      lista = a.slice(1).map(({ p: x, at }) => ({ p: x, der: haceCuanto(at) }));
+      if (cambio) pintar(true);
+      else { pintarEstado(); pintarLista(); }
+      luego = 30_000;
+    }
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) { alCaducar(); return; }
+    // Cuota, sin conexión o un fallo de Spotify: la tarjeta se queda como estaba y se vuelve a mirar luego.
+    if (modo === 'cargando') { modo = 'nada'; actual = null; pintar(false); }
+    luego = 30_000;
+  }
+  if (vivo && !document.hidden) timer = window.setTimeout(() => void consultar(), luego);
+}
+
+// ---- Pintado ----
+function pintar(cambio: boolean) {
+  const p = actual;
+  for (const r of roots) {
+    r.dataset.modo = modo;
+    r.toggleAttribute('data-sin-portada', !!p && !p.imgs.length);
+    r.setAttribute('aria-label', modo === 'ultimo' ? 'Lo último que sonó' : 'Sonando ahora');
+  }
+  if (!p) {
+    texto('.np-title, .np-p-title', 'Nada sonando');
+    texto('.np-p-artist', 'Pon algo en Spotify y aparecerá aquí.');
+    texto('.np-artist', 'Pon algo en Spotify y aparecerá aquí.');
+    texto('.np-nota', '');
+    todos<HTMLAnchorElement>('.np-open').forEach((a) => { a.href = SPOTIFY; });
+    pintarColores(FONDO_SPOTIFY);
+    return;
+  }
+  todos<HTMLImageElement>('.np-cover').forEach((im) => { im.src = pickImage(p.imgs, 56); });
+  todos<HTMLImageElement>('.np-big').forEach((im) => { im.src = pickImage(p.imgs, 340); });
+  texto('.np-title, .np-p-title', p.nombre);
+  texto('.np-p-artist', p.artistas);
+  todos<HTMLAnchorElement>('.np-open').forEach((a) => { a.href = p.url; });
+  texto('.np-du', fmtClock(p.ms));
+  el.pistas.forEach((n) => n.setAttribute('aria-valuemax', String(Math.round(p.ms / 1000))));
+  pintarLista();
+  pintarEstado();
+  if (cambio && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    for (const r of roots) { r.classList.remove('np-swap'); void r.offsetWidth; r.classList.add('np-swap'); }
+  }
+  void coloresDe(masPequena(p.imgs)).then((c) => { if (actual === p) pintarColores(c); });
+}
+
+function pintarColores(c: Colores) {
+  for (const r of roots) {
+    r.style.setProperty('--np-bg', c.bg);
+    r.style.setProperty('--np-tint', c.tint);
+    r.style.setProperty('--np-line', c.line);
+  }
+}
+
+function pintarEstado() {
+  const p = actual;
+  if (!p) return;
+  const pausa = modo === 'ahora' && !sonando;
+  texto('.np-nota', modo === 'ultimo' ? `Sonó ${haceCuanto(cuando)}` : pausa ? 'En pausa' : '');
+  texto('.np-artist', modo === 'ultimo' ? `${p.artistas} · ${haceCuanto(cuando)}` : pausa ? `En pausa · ${p.artistas}` : p.artistas);
+  todos('.np-eq').forEach((n) => n.classList.toggle('quieto', !sonando));
+  segundo = -1;
+  pintarProgreso();
+}
+
+/** Sin portada (un archivo local, un episodio sin imagen): un hueco del mismo tamaño, nunca una imagen rota. */
+const mini = (imgs: Image[]) => {
+  const src = pickImage(imgs, 40);
+  return src ? `<img src="${esc(src)}" alt="" width="40" height="40" loading="lazy">` : '<span class="np-sin" aria-hidden="true"></span>';
+};
+const fila = (x: Pieza, der: string) =>
+  `<li>${mini(x.imgs)}<div><b><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.nombre)}</a></b><span>${esc(x.artistas)}</span></div><em>${esc(der)}</em></li>`;
+
+function pintarLista() {
+  const cola = modo === 'ahora' && listaEsCola;
+  texto('.np-h3', cola ? 'Después' : 'Antes sonó');
+  todos('.np-h3').forEach((h) => { h.hidden = !lista.length; });
+  for (const r of roots) {
+    r.querySelectorAll('.np-queue').forEach((ol) => {
+      ol.innerHTML = lista.slice(0, r.dataset.np === 'card' ? 12 : 4).map(({ p, der }) => fila(p, der)).join('');
+    });
+  }
+  const primero = lista[0];
+  todos('.np-next').forEach((n) => {
+    n.innerHTML = primero ? `${cola ? 'Después' : 'Antes'}: <b>${esc(primero.p.nombre)} · ${esc(primero.p.artistas)}</b>` : '';
+  });
+  ajustarCola();
+}
+
+/** Deja en la cola de la tarjeta solo las canciones que caben enteras y reparte el hueco entre ellas. */
+function ajustarCola() {
+  for (const ol of roots[0]?.querySelectorAll<HTMLElement>('.np-queue') ?? []) {
+    ol.classList.remove('np-ajustada');
+    const items = [...ol.children] as HTMLElement[];
+    items.forEach((li) => { li.hidden = false; });
+    const fondo = ol.getBoundingClientRect().bottom + 0.5;
+    const fuera = items.map((li) => li.getBoundingClientRect().bottom > fondo);
+    items.forEach((li, k) => { li.hidden = fuera[k]; });
+    ol.classList.add('np-ajustada');
+    // Si no cabe ninguna, «Después» no se queda solo. Con visibility y no hidden: no cambia el alto ni vuelve a medir.
+    const h3 = ol.previousElementSibling;
+    if (h3 instanceof HTMLElement && h3.classList.contains('np-h3')) h3.style.visibility = items.length && fuera.every(Boolean) ? 'hidden' : '';
+  }
+}
+
+function pintarProgreso() {
+  const p = actual;
+  if (modo !== 'ahora' || !p) return;
+  const t = Math.min(p.ms, sonando ? pos + (performance.now() - medido) : pos);
+  const f = p.ms ? t / p.ms : 0;
+  el.fills.forEach((n) => { n.style.transform = `scaleX(${f})`; });
+  const s = Math.floor(t / 1000);
+  if (s === segundo) return;
+  segundo = s;
+  el.tiempos.forEach((n) => { n.textContent = `${fmtClock(t)} / ${fmtClock(p.ms)}`; });
+  el.transcurrido.forEach((n) => { n.textContent = fmtClock(t); });
+  el.pistas.forEach((n) => {
+    n.setAttribute('aria-valuenow', String(s));
+    n.setAttribute('aria-valuetext', `${fmtClock(t)} de ${fmtClock(p.ms)}`);
+  });
+}
+
+function bucle() {
+  if (!vivo) return;
+  if (sonando) pintarProgreso();
+  raf = requestAnimationFrame(bucle);
+}

@@ -38,6 +38,7 @@ Junta los datos en vivo de la API (tops por periodo, recientes, lo que suena) co
   - Se ha quitado `popularity` y `followers` de los artistas, `popularity` de canciones y álbumes, y `country`, `product` y `email` del usuario.
   - La búsqueda devuelve como mucho 10 resultados, ya no existe «Get Several Artists/Tracks» y en las playlists `tracks` se llama ahora `items`.
   - Siguen disponibles: `/me/top`, recently-played, currently-playing, `/me/tracks`, `/me/following`, `/me/playlists`, `/search` y `/artists/{id}`. Los artistas siguen trayendo `images` (fotos) y `genres`.
+  - La cola (`/me/player/queue`) se usa si responde. Si da error o la sesión no tiene `user-read-playback-state`, «Sonando ahora» enseña lo que sonó antes.
 - La API no da minutos ni número de reproducciones: eso solo sale del historial descargado.
 - Niveles de acceso de Spotify (2026):
   - Ahora está en el nivel Personal: proyecto propio y sin ánimo de lucro, la cuenta dueña con Premium y hasta 5 usuarios más, dados de alta a mano en el panel (User Management).
@@ -63,7 +64,7 @@ Junta los datos en vivo de la API (tops por periodo, recientes, lo que suena) co
 ## Evidence on Hand
 
 - Datos reales: los de la cuenta de cada usuario, por la API, y su historial descargado. En el repositorio no hay datos reales.
-- Las pruebas usan datos sintéticos (`testdata/` fuera del repo y `mock.cjs`), que nunca se presentan como reales.
+- Las pruebas usan datos sintéticos que nunca se presentan como reales. `pruebas/spotify-simulado.cjs` simula Spotify con los datos de las maquetas, y sus capturas llevan la etiqueta «DATOS SIMULADOS».
 - Las fotos de artistas y las portadas solo pueden venir de Spotify; no se inventan ni se sustituyen.
 
 ## Product Principles

@@ -1,0 +1,97 @@
+/* «Sonando ahora»: fijo, vivo y con el color de la portada que suena.
+   Normas de Spotify: la portada no se recorta, no se tapa ni se anima; la barra de progreso es solo
+   informativa (sin tirador ni gesto de arrastrar); siempre hay logo de Spotify y enlace a la app. */
+[data-np] {
+  --np-bg: rgb(28 36 96);
+  --np-tint: rgb(205 212 255);
+  --np-line: rgb(255 255 255 / .26);
+  color: #fff;
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+[data-np] a { color: inherit; }
+.np-eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 13px; flex: none; }
+.np-eq i { width: 3px; height: 100%; background: currentColor; border-radius: 1px; transform-origin: bottom; animation: np-eq 1s ease-in-out infinite; }
+.np-eq i:nth-child(2) { animation-duration: .74s; animation-delay: -.32s; }
+.np-eq i:nth-child(3) { animation-duration: .92s; animation-delay: -.55s; }
+.np-eq i:nth-child(4) { animation-duration: .66s; animation-delay: -.18s; }
+@keyframes np-eq { 0%, 100% { transform: scaleY(.28); } 50% { transform: scaleY(1); } }
+.np-track { height: 4px; border-radius: 2px; background: var(--np-line); overflow: hidden; }
+.np-fill { display: block; height: 100%; width: 100%; background: #fff; transform-origin: left center; transform: scaleX(0); }
+.np-open { font-weight: 800; font-size: 12px; letter-spacing: .06em; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.np-open .ico { width: 16px; height: 16px; }
+.np-open:hover { text-decoration: underline; text-underline-offset: 4px; }
+.np-logo { width: 84px; height: auto; display: block; flex: none; }
+
+/* ---------- barra ---------- */
+[data-np="bar"] { position: fixed; z-index: 20; left: 50%; bottom: 18px; transform: translateX(-50%); width: min(1120px, calc(100% - 48px)); }
+.np-bar {
+  display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(150px, 1fr) minmax(0, .95fr) auto auto; align-items: center; gap: 22px;
+  height: 76px; padding: 10px 22px 10px 10px; border-radius: 16px; background: var(--np-bg);
+  box-shadow: 0 20px 44px -16px rgb(12 12 40 / .5), 0 4px 12px -4px rgb(12 12 40 / .25);
+  transition: background-color .9s ease;
+}
+.np-toggle { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 14px; min-width: 0; cursor: pointer; border-radius: 8px; }
+.np-toggle:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.np-cover { width: 56px; height: 56px; border-radius: 4px; display: block; flex: none; }
+.np-meta { min-width: 0; display: grid; gap: 2px; }
+.np-title-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.np-title { font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-artist { font-size: 14px; color: var(--np-tint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-prog { display: grid; gap: 7px; }
+.np-time { font-size: 12px; color: var(--np-tint); font-variant-numeric: tabular-nums; }
+.np-next { font-size: 13px; color: var(--np-tint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-next b { color: #fff; font-weight: 700; }
+.np-swap .np-meta, .np-swap .np-next, .np-swap .np-p-text { animation: np-in .55s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes np-in { from { opacity: 0; transform: translateY(10px); } }
+
+/* ---------- vista completa (panel de la barra y tarjeta lateral) ---------- */
+.np-panel {
+  position: absolute; right: 0; bottom: calc(100% + 12px); width: 400px; max-height: min(700px, calc(100dvh - 130px)); overflow: auto;
+  border-radius: 16px; background: var(--np-bg); padding: 18px; transition: background-color .9s ease;
+  box-shadow: 0 24px 60px -18px rgb(12 12 40 / .55); animation: np-pop .24s cubic-bezier(.2, .8, .2, 1) both;
+}
+@keyframes np-pop { from { opacity: 0; transform: translateY(10px); } }
+.np-close { all: unset; position: absolute; top: 10px; right: 10px; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; cursor: pointer; background: rgb(0 0 0 / .22); }
+.np-close:focus-visible { outline: 2px solid #fff; }
+.np-big { width: 100%; height: auto; aspect-ratio: 1; border-radius: 8px; display: block; }
+.np-p-text { margin-top: 16px; }
+.np-p-head { display: flex; align-items: center; gap: 12px; }
+.np-p-title { font: 900 40px/0.95 var(--display, inherit); letter-spacing: .005em; margin: 0; overflow-wrap: anywhere; }
+.np-p-artist { font-size: 17px; color: var(--np-tint); margin: 6px 0 0; }
+.np-track-lg { margin-top: 18px; }
+.np-times { display: flex; justify-content: space-between; font-size: 12px; color: var(--np-tint); margin-top: 7px; font-variant-numeric: tabular-nums; }
+.np-h3 { font-size: 13px; font-weight: 700; letter-spacing: .04em; color: var(--np-tint); margin: 20px 0 8px; }
+.np-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.np-list li { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.np-list img { width: 40px; height: 40px; border-radius: 4px; display: block; }
+.np-list b { display: block; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-list span { font-size: 13px; color: var(--np-tint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.np-list em { font-style: normal; font-size: 12px; color: var(--np-tint); font-variant-numeric: tabular-nums; }
+.np-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
+.np-open-btn { background: #fff; color: var(--np-bg) !important; padding: 11px 16px; border-radius: 999px; transition: color .9s ease; }
+.np-open-btn:hover { text-decoration: none; }
+
+[data-np="card"] { border-radius: 16px; background: var(--np-bg); padding: 16px; transition: background-color .9s ease; }
+
+@media (prefers-reduced-motion: reduce) {
+  .np-eq i { animation: none; transform: scaleY(.6); }
+  .np-swap .np-meta, .np-swap .np-next, .np-swap .np-p-text, .np-panel { animation: none; }
+  .np-bar, .np-panel, [data-np="card"], .np-open-btn { transition: none; }
+}
+
+/* ---------- móvil ---------- */
+@media (max-width: 720px) {
+  [data-np="bar"] { left: 8px; right: 8px; transform: none; width: auto; bottom: calc(72px + env(safe-area-inset-bottom)); }
+  .np-bar { position: relative; grid-template-columns: minmax(0, 1fr) auto; height: 62px; padding: 8px 12px 10px 8px; gap: 12px; border-radius: 12px; }
+  .np-cover { width: 44px; height: 44px; }
+  .np-title { font-size: 15px; }
+  .np-artist { font-size: 13px; }
+  .np-prog { position: absolute; left: 10px; right: 10px; bottom: 4px; }
+  .np-prog .np-track { height: 2px; }
+  .np-time, .np-next, .np-bar > .np-open { display: none; }
+  .np-logo { width: 72px; }
+  .np-panel { position: fixed; inset: 0; width: auto; max-height: none; border-radius: 0; z-index: 40; padding: 64px 20px calc(24px + env(safe-area-inset-bottom)); animation: np-sheet .34s cubic-bezier(.2, .8, .2, 1) both; }
+  @keyframes np-sheet { from { transform: translateY(100%); } }
+  .np-close { top: 14px; left: 14px; right: auto; }
+  .np-p-title { font-size: 44px; }
+}

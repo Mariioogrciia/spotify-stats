@@ -1,126 +1,106 @@
-import './style.css';
-import { getAccessToken, handleRedirect, hasClientId, login, logout } from './auth';
+import '@fontsource-variable/big-shoulders-display';
+import './css/base.css';
+import './css/sonando.css';
+import './css/panel.css';
+import './css/app.css';
 import { ApiError, getMe } from './api';
-import { clearCache, clearTimers, state, type Tab } from './store';
-import { esc, icon, img } from './ui';
-import { errorBox } from './views/common';
-import { clearHistory, renderHistory } from './views/history';
-import { renderHome } from './views/home';
-import { loginView } from './views/login';
-import { renderRecent } from './views/recent';
-import { renderArtists, renderTracks } from './views/top';
+import { getAccessToken, handleRedirect, hasClientId, haySesion, login, logout, SinConexion } from './auth';
+import { ajustarTextos } from './fit';
+import { colorDeBarra, seguirAlSistema } from './paleta';
+import { marcarPestana, pintarShell, quitarShell } from './shell';
+import { montarSonando, pararSonando } from './sonando';
+import { clearCache, state, TABS, type Tab } from './store';
+import { pintarEntrar } from './views/entrar';
+import { pintarInicio } from './views/inicio';
+import { pintarPronto } from './views/pronto';
 
-const NAV: [Tab, string, string][] = [
-  ['inicio', 'Inicio', 'home'], ['artistas', 'Artistas', 'mic'], ['canciones', 'Canciones', 'note'],
-  ['recientes', 'Recientes', 'clock'], ['historial', 'Historial', 'chart'],
-];
 const app = document.querySelector<HTMLDivElement>('#app')!;
-let shellFor: 'in' | 'out' | null = null;
+let vista: HTMLElement | null = null;
 
-function shell() {
-  const u = state.user;
-  const items = state.loggedIn ? NAV : NAV.filter(([id]) => id === 'historial');
-  app.innerHTML = `
-    <div class="ambient" aria-hidden="true"></div>
-    <aside class="side">
-      <a class="brand" href="#inicio">${'<span class="brand-mark"><i></i><i></i><i></i></span>'}<span>Escuchas</span></a>
-      <nav aria-label="Secciones"><ul>${items.map(([id, label, ic]) =>
-        `<li><a href="#${id}" data-nav="${id}">${icon(ic)}<span>${label}</span></a></li>`).join('')}</ul></nav>
-      <div class="side-foot">${u ? `
-        <div class="me">${img(u.images, 'avatar', 64)}<span class="me-name">${esc(u.display_name ?? u.id)}</span></div>
-        <button class="btn-icon" data-action="logout" aria-label="Cerrar sesión" title="Cerrar sesión">${icon('out')}</button>`
-        : `<button class="btn-primary small" data-action="go-login">Iniciar sesión</button>`}</div>
-    </aside>
-    <main class="view" id="view" tabindex="-1"></main>`;
-  shellFor = state.loggedIn ? 'in' : 'out';
+function leerHash(): Tab {
+  const h = location.hash.slice(1);
+  return TABS.some(([id]) => id === h) ? (h as Tab) : 'inicio';
 }
 
-function markNav() {
-  app.querySelectorAll<HTMLAnchorElement>('[data-nav]').forEach((a) => {
-    if (a.dataset.nav === state.tab) a.setAttribute('aria-current', 'page');
-    else a.removeAttribute('aria-current');
-  });
+/** Sin sesión: la portada para entrar, con el aviso de lo que haya pasado. */
+function entrar(error?: unknown) {
+  pararSonando();
+  quitarShell();
+  vista = null;
+  state.user = null;
+  document.title = 'Escuchas';
+  // Si la sesión sigue guardada, el fallo fue pasajero: se ofrece volver a probar en vez de entrar otra vez.
+  pintarEntrar(app, { conClientId: hasClientId(), error, reintentar: !!error && haySesion() });
+  ajustarTextos(app);
 }
 
-function paint(view: HTMLElement) {
-  view.innerHTML = '';
-  view.scrollTop = 0;
+function salir() {
+  logout();
+  clearCache();
+  entrar();
+}
+
+function caducada() {
+  logout();
+  clearCache();
+  entrar(new ApiError(401, 'Sesión caducada'));
+}
+
+function pintarVista(enfocar: boolean) {
+  if (!vista) return;
+  const tab = state.tab;
+  marcarPestana(tab);
   window.scrollTo({ top: 0 });
-  const run = {
-    inicio: () => renderHome(view),
-    artistas: () => renderArtists(view),
-    canciones: () => renderTracks(view),
-    recientes: () => renderRecent(view),
-    historial: () => renderHistory(view, render),
-  }[state.tab];
-  run().catch(handleError);
+  if (tab === 'inicio') pintarInicio(vista, { alCaducar: caducada });
+  else pintarPronto(vista, tab);
+  const nombre = TABS.find(([id]) => id === tab)![1];
+  document.title = tab === 'inicio' ? 'Escuchas' : `${nombre} · Escuchas`;
+  if (enfocar) vista.focus({ preventScroll: true });
+  ajustarTextos(vista);
 }
 
-function handleError(e: unknown) {
-  if (e instanceof ApiError && e.status === 401) {
-    logout(); state.loggedIn = false; state.user = null; render(); return;
-  }
-  const view = document.querySelector<HTMLElement>('#view');
-  if (view) view.innerHTML = errorBox(e);
-}
-
-function render() {
-  clearTimers();
-  if (!state.loggedIn && state.tab !== 'historial') {
-    shellFor = null;
-    app.innerHTML = loginView(hasClientId());
-    return;
-  }
-  if (shellFor !== (state.loggedIn ? 'in' : 'out') || !document.querySelector('#view')) shell();
-  markNav();
-  const view = document.querySelector<HTMLElement>('#view')!;
-  const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
-  if (doc.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    doc.startViewTransition(() => paint(view));
-  } else {
-    view.classList.remove('enter'); void view.offsetWidth; view.classList.add('enter');
-    paint(view);
-  }
-}
-
-function readHash(): Tab {
-  const h = location.hash.slice(1) as Tab;
-  return NAV.some(([id]) => id === h) ? h : 'inicio';
-}
-
-window.addEventListener('hashchange', () => { state.tab = readHash(); render(); });
-
-app.addEventListener('click', (ev) => {
-  const t = (ev.target as HTMLElement).closest<HTMLElement>('[data-range],[data-year],[data-action],[data-tab]');
-  if (!t) return;
-  if (t.dataset.range) { state.range = t.dataset.range as typeof state.range; render(); }
-  else if (t.dataset.year) { state.year = t.dataset.year === 'all' ? 'all' : Number(t.dataset.year); render(); }
-  else if (t.dataset.tab) { location.hash = t.dataset.tab; }
-  else if (t.dataset.action === 'login') void login();
-  else if (t.dataset.action === 'go-login') { location.hash = 'inicio'; }
-  else if (t.dataset.action === 'logout') {
-    logout(); clearCache(); state.loggedIn = false; state.user = null; location.hash = 'inicio'; render();
-  } else if (t.dataset.action === 'clear-history') {
-    if (confirm('¿Borrar el historial guardado en este navegador?')) void clearHistory().then(render);
-  }
-});
-
-async function boot() {
-  state.tab = readHash();
+async function arrancar() {
+  state.tab = leerHash();
   try {
     await handleRedirect();
+    const habia = haySesion();
+    if (!(await getAccessToken())) { entrar(habia ? new ApiError(401, 'Sesión caducada') : undefined); return; }
+    state.user = await getMe();
   } catch (e) {
-    app.innerHTML = loginView(hasClientId(), errorBox(e));
+    // Sin acceso (403) o sesión no válida (401): se borra para poder entrar con otra cuenta.
+    if (e instanceof ApiError && (e.status === 401 || e.status === 403)) logout();
+    entrar(e instanceof SinConexion ? new ApiError(0, 'Sin conexión') : e);
     return;
   }
-  if (await getAccessToken()) {
-    try { state.user = await getMe(); state.loggedIn = true; }
-    catch (e) {
-      if (e instanceof ApiError && e.status === 401) logout();
-      else { app.innerHTML = loginView(hasClientId(), errorBox(e)); return; }
-    }
-  }
-  render();
+  const { vista: v, tarjeta, barra } = pintarShell(app, state.user!, { salir });
+  vista = v;
+  montarSonando(tarjeta, barra, { alCaducar: caducada });
+  pintarVista(false);
 }
 
-void boot();
+addEventListener('hashchange', () => {
+  const tab = leerHash();
+  if (tab === state.tab && location.hash) return;
+  state.tab = tab;
+  pintarVista(true);
+});
+
+app.addEventListener('click', (e) => {
+  const t = e.target as HTMLElement;
+  if (t.closest('[data-action="login"]')) { login().catch((err) => entrar(err)); return; }
+  // «Volver a probar» de la portada (las secciones de Inicio llevan el suyo).
+  const otra = vista ? null : t.closest<HTMLButtonElement>('[data-action="reintentar"]');
+  if (otra) { otra.disabled = true; otra.textContent = 'PROBANDO…'; void arrancar(); }
+});
+
+// Los textos que tienen que caber se recalculan al cambiar el ancho y cuando llega la fuente.
+let pendiente = 0;
+addEventListener('resize', () => {
+  cancelAnimationFrame(pendiente);
+  pendiente = requestAnimationFrame(() => ajustarTextos());
+});
+document.fonts.addEventListener('loadingdone', () => ajustarTextos());
+
+seguirAlSistema();
+colorDeBarra();
+void arrancar();
