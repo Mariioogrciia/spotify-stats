@@ -962,7 +962,8 @@ const ESCENARIOS = {
       ok(await p.$$eval('footer.autor a', (n) => n.every((x) => x.href.startsWith('https://') && x.target === '_blank')), `las redes, con su dirección y aparte (${nom})`);
       const d = await desborde(p);
       ok(d.scroll <= 0 && !d.fuera.length, `sin desborde (${nom})`, d);
-      const colgados = await p.$$eval('.tier .dot', (n) => n.filter((x) => !x.classList.contains('eol')).map((x) => {
+      // En el móvil el cartel de muestra no se enseña (portada escueta): solo cuenta donde se ve.
+      const colgados = await p.$$eval('.tier .dot', (n) => n.filter((x) => !x.classList.contains('eol') && x.getClientRects().length).map((x) => {
         const r = x.getBoundingClientRect(), li = x.closest('li').getBoundingClientRect();
         return li.right - r.right < 2 ? 1 : 0;
       }).reduce((a, c) => a + c, 0));

@@ -5,6 +5,7 @@ import './css/panel.css';
 import './css/app.css';
 import './css/wrapped.css';
 import './css/ancho.css';
+import './css/bordes.css';
 import { ApiError, getMe } from './api';
 import { getAccessToken, handleRedirect, hasClientId, haySesion, login, logout, SinConexion } from './auth';
 import { apuntarRecientes, seguirApuntando } from './diario';
