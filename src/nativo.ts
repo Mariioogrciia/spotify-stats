@@ -6,6 +6,8 @@ import { App } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 
 export const esNativa = Capacitor.isNativePlatform();
+// Para el CSS de lo que cambia en la app (por ejemplo, el pie solo en Inicio).
+if (esNativa) document.documentElement.classList.add('nativa');
 
 /** La Redirect URI de las apps: hay que darla de alta tal cual en el dashboard de Spotify. */
 export const URI_NATIVA = 'com.mariioogrciia.escuchas://callback';

@@ -13,3 +13,8 @@ main, .entrar { padding-bottom: env(safe-area-inset-bottom); }
   .np-close { top: calc(14px + env(safe-area-inset-top)); }
   .saltar { top: calc(12px + env(safe-area-inset-top)); }
 }
+
+/* En la app, el pie «Desarrollado por» solo en Inicio y en la portada sin sesión: en el resto de pestañas sobra. */
+.nativa:not([data-pestana="inicio"]) .layout > footer.autor,
+.nativa .layout.solo-zip > footer.autor,
+.nativa .clave footer.autor { display: none; }

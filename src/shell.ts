@@ -93,6 +93,7 @@ export function quitarShell() {
 }
 
 export function marcarPestana(tab: Tab) {
+  document.documentElement.dataset.pestana = tab; // en la app, el pie con tus redes solo sale en Inicio (bordes.css)
   document.querySelectorAll<HTMLAnchorElement>('[data-tab]').forEach((a) => {
     if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
