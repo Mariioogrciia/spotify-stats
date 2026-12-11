@@ -2584,6 +2584,7 @@ const ESCENARIOS = {
     const mg = meGustaSim(230), primero = mg[229], ts = mg.map((x) => x.track);
     ok((await txt(p, 'h1')) === 'Tu biblioteca' && (await p.title()) === 'Biblioteca · Escuchas', 'titular y título de la pestaña', await p.title());
     ok((await p.getAttribute('header nav a[data-tab="biblioteca"]', 'aria-current')) === 'page', 'pestaña Biblioteca marcada');
+    ok(await p.isHidden('#pestanas') && await p.isHidden('#pest-sig') && await p.isVisible('#stats') && await p.isVisible('#pls') && await p.isVisible('#alb') && await p.isVisible('#an-stats'), 'en el escritorio no hay pestañas: se ve todo');
     const st = await p.$$eval('#stats .stat', (n) => n.map((x) => [x.querySelector('.l').textContent, x.querySelector('.v').textContent, x.querySelector('.n').textContent]));
     ok(JSON.stringify(st) === JSON.stringify([['Me gusta', '230', `desde ${anioMadrid(Date.parse(primero.added_at))}`], ['Playlists', '16', '10 tuyas'], ['Artistas que sigues', '22', ''], ['Álbumes guardados', '20', '']]), 'las cuatro cifras', st);
     // Tu primer me gusta
@@ -2678,7 +2679,47 @@ const ESCENARIOS = {
     await esperarBiblioteca(m.p);
     const tabs = await m.p.$$eval('.bottom-tabs a', (n) => n.map((a) => [a.dataset.tab, a.getAttribute('aria-current'), a.scrollWidth <= a.clientWidth + 1, Math.round(a.getBoundingClientRect().width)]));
     ok(tabs.length === 6 && tabs.find((x) => x[0] === 'biblioteca')?.[1] === 'page' && tabs.every((x) => x[2] && x[3] >= 60), 'abajo, seis pestañas que caben, con la Biblioteca marcada', tabs);
+    // En pestañas: al entrar, «Añadidas»; las cifras de arriba van en las pestañas y la barra se queda pegada al bajar.
+    const visible = (sel) => m.p.$eval(sel, (el) => el.getClientRects().length > 0);
+    const pulsada = () => m.p.$eval('#pestanas [aria-pressed="true"]', (b) => b.dataset.pestIr);
+    ok(await visible('#pestanas') && (await pulsada()) === 'anadidas', 'en el móvil, pestañas y «Añadidas» elegida');
+    ok(await visible('#an-stats') && !(await visible('#pls')) && !(await visible('#stats')) && !(await visible('#alb')), 'solo se ve lo de «Añadidas»');
+    const cifras = await m.p.$$eval('#pestanas [data-cn]', (n) => Object.fromEntries(n.map((x) => [x.dataset.cn, x.textContent])));
+    ok(cifras.pls === '16' && /^\d/.test(cifras.mg) && /^\d/.test(cifras.an) && /^\d/.test(cifras.sig) && /^\d/.test(cifras.alb), 'las cifras, en las pestañas', cifras);
+    const alto = await m.p.evaluate(() => document.documentElement.scrollHeight);
+    ok(alto < 4000, 'la pestaña «Añadidas» ya no es un scroll eterno', alto);
+    await captura(m.p, 'biblioteca-pestanas-movil');
+    const pegada = await m.p.evaluate(async () => {
+      scrollTo(0, 900);
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const hb = document.querySelector('header.top').getBoundingClientRect().bottom;
+      return Math.abs(document.querySelector('#pestanas').getBoundingClientRect().top - hb);
+    });
+    ok(pegada <= 1, 'al bajar, las pestañas se quedan pegadas bajo la cabecera', pegada);
+    await captura(m.p, 'biblioteca-pestanas-bajando-movil');
+    await m.p.click('#pestanas [data-pest-ir="playlists"]');
+    ok((await pulsada()) === 'playlists' && await visible('#pls') && !(await visible('#an-stats')), 'al tocar «Playlists», solo las playlists');
+    ok(await m.p.evaluate(() => { const hb = document.querySelector('header.top').getBoundingClientRect().bottom; return Math.abs(document.querySelector('#pestanas').getBoundingClientRect().top - hb) <= 1; }), 'y se vuelve al principio del apartado');
     ok((await m.p.$$eval('#pls-1 li', (n) => n.length)) === 12 && (await m.p.$eval('#pls-1', (ol) => getComputedStyle(ol).gridTemplateColumns.split(' ').length)) === 3, 'playlists de tres en tres');
+    ok((await txt(m.p, '#pest-sig button')).startsWith('SIGUIENTE: ME GUSTA'), 'al final, «Siguiente: Me gusta»');
+    await m.p.click('#pest-sig button');
+    ok((await pulsada()) === 'megusta' && await visible('#mg-ult') && !(await visible('#pls')), '«Siguiente» pasa a «Me gusta»');
+    await m.p.click('#pestanas [data-pest-ir="albumes"]');
+    ok(!(await visible('#pest-sig')), 'en la última pestaña no hay «Siguiente»');
+    // Al abrir una playlist y volver, sigue en la misma pestaña.
+    await m.p.click('#pestanas [data-pest-ir="playlists"]');
+    await m.p.click('#pls-1 li a');
+    await m.p.waitForSelector('#vista #hero[aria-label="La playlist"]');
+    await m.p.goBack();
+    await esperarBiblioteca(m.p);
+    ok((await pulsada()) === 'playlists' && await visible('#pls'), 'al volver de una playlist, sigue en «Playlists»');
+    for (const k of ['cruces', 'artistas']) {
+      await m.p.click(`#pestanas [data-pest-ir="${k}"]`);
+      await cargarImagenes(m.p);
+      const d = await desborde(m.p);
+      ok(d.scroll <= 0 && !d.fuera.length, `sin desborde en «${k}»`, d);
+    }
+    await m.p.click('#pestanas [data-pest-ir="megusta"]');
     const dm = await desborde(m.p);
     ok(dm.scroll <= 0 && !dm.fuera.length, 'sin desborde en el móvil', dm);
     ok(m.errs.length === 0, 'sin errores de consola (móvil)', m.errs);

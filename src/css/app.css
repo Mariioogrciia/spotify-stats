@@ -372,3 +372,18 @@ footer.autor .redes a:focus-visible { outline: 2px solid var(--ink); outline-off
   .entrar-cartel { display: none; }
   .entrar .hero { padding: 26px 32px; }
 }
+
+/* ---- Biblioteca en pestañas (solo en el móvil; en el escritorio se ve todo, como siempre) ---- */
+.pestanas, .pest-sig { display: none; }
+@media (max-width: 720px) {
+  .pest-fuera { display: none !important; }
+  #stats { display: none; }
+  .pestanas { display: flex; position: sticky; top: var(--head-h); z-index: 5; margin: -4px -12px 0; padding: 8px 12px; background: var(--bg); }
+  .pest-sig { display: flex; justify-content: flex-end; }
+  .pest-sig:empty { display: none; }
+  /* La portada, en pequeño: la foto al lado del nombre, para que las pestañas se vean sin bajar. */
+  .hero.hero-mini:not(.hero-vacio) { grid-template-columns: 96px minmax(0, 1fr); gap: 14px; padding: 14px; align-items: center; }
+  .hero-mini .nm { font-size: 34px !important; white-space: normal; overflow-wrap: anywhere; line-height: .95; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  .hero-mini p { font-size: 13px; margin-top: 6px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  .hero-mini .actions { display: none; }
+}

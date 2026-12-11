@@ -78,6 +78,48 @@ function ponerStat(vista: HTMLElement, id: string, v: string, n = '') {
   if (!el) return;
   el.querySelector('.v')!.textContent = v;
   el.querySelector('.n')!.textContent = n;
+  const cn = vista.querySelector(`[data-cn="${id}"]`);
+  if (cn) cn.textContent = v === SIN_DATO ? '' : v;
+}
+
+// ---- Pestañas (solo en el móvil) ----
+// En el móvil la biblioteca entera eran diez mil píxeles de scroll: se parte en pestañas que se quedan pegadas
+// arriba al bajar, y se ve un apartado cada vez. En el escritorio no hay pestañas y se ve todo, como siempre.
+// Cada pieza de la página lleva data-pest con su pestaña; las cifras de las tarjetas de arriba van en las pestañas.
+const PESTANAS = [
+  ['anadidas', 'Añadidas', 'an'], ['gustos', 'Tus gustos', ''], ['cruces', 'Añades y escuchas', ''], ['playlists', 'Playlists', 'pls'],
+  ['megusta', 'Me gusta', 'mg'], ['artistas', 'Artistas', 'sig'], ['albumes', 'Álbumes', 'alb'],
+] as const;
+type Pestana = (typeof PESTANAS)[number][0];
+/** La pestaña elegida: se mantiene al abrir una playlist y volver. */
+let pestana: Pestana = 'anadidas';
+
+const htmlPestanas = () => `<div class="chips pestanas" id="pestanas" role="group" aria-label="Qué parte de tu biblioteca">${
+  PESTANAS.map(([k, nombre, cn]) => `<button type="button" data-pest-ir="${k}" aria-pressed="${k === pestana}">${nombre}${cn ? ` <span class="cn" data-cn="${cn}"></span>` : ''}</button>`).join('')}</div>`;
+
+function activarPestanas(vista: HTMLElement) {
+  const barra = vista.querySelector<HTMLElement>('#pestanas')!, sig = vista.querySelector<HTMLElement>('#pest-sig')!;
+  const ir = (k: Pestana, subir: boolean) => {
+    pestana = k;
+    vista.querySelectorAll<HTMLElement>('[data-pest]').forEach((el) => el.classList.toggle('pest-fuera', el.dataset.pest !== k));
+    barra.querySelectorAll<HTMLButtonElement>('[data-pest-ir]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pestIr === k)));
+    const i = PESTANAS.findIndex(([x]) => x === k), otra = PESTANAS[i + 1];
+    sig.innerHTML = otra ? `<button class="btn btn-ink" type="button" data-pest-ir="${otra[0]}">SIGUIENTE: ${otra[1].toUpperCase()} ›</button>` : '';
+    // La pestaña elegida, a la vista en la barra; y si se había bajado, se vuelve al principio del apartado.
+    const b = barra.querySelector<HTMLElement>(`[data-pest-ir="${k}"]`)!;
+    barra.scrollTo({ left: b.offsetLeft - (barra.clientWidth - b.offsetWidth) / 2 });
+    if (subir && getComputedStyle(barra).display !== 'none') {
+      const alto = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--head-h')) || 0;
+      const y = barra.getBoundingClientRect().top + scrollY - alto;
+      if (scrollY > y) scrollTo({ top: y });
+    }
+  };
+  // En la barra y en «Siguiente» (se crean con cada pintada: la vista se reutiliza y no debe acumular escuchas).
+  for (const el of [barra, sig]) el.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-pest-ir]');
+    if (b) ir(b.dataset.pestIr as Pestana, true);
+  });
+  ir(pestana, false);
 }
 
 /** Una ficha del cartel sin puesto (playlists, artistas que sigues, álbumes), con una o dos líneas debajo del nombre. */
@@ -149,16 +191,17 @@ function pintarResumen(ctx: Ctx) {
   const { vista } = ctx;
   vista.innerHTML = `
     <div class="title-row"><div><h1>Tu biblioteca</h1><p class="sub">Tus playlists, tus me gusta y los artistas que sigues.</p></div></div>
-    <section class="card hero" id="hero" aria-label="Tu primer me gusta" aria-busy="true">${esqueletoHero()}</section>
+    <section class="card hero hero-mini" id="hero" aria-label="Tu primer me gusta" aria-busy="true">${esqueletoHero()}</section>
+    ${htmlPestanas()}
     <div class="stats" id="stats">${stat('mg', 'Me gusta')}${stat('pls', 'Playlists')}${stat('sig', 'Artistas que sigues')}${stat('alb', 'Álbumes guardados')}</div>
     ${htmlAnadidas()}
-    <section class="card" id="pls" aria-busy="true">
+    <section class="card" id="pls" data-pest="playlists" aria-busy="true">
       <div class="sec-head"><div><h2>Tus playlists</h2><p id="pls-sub"></p></div><button class="more" type="button" id="ver-pls" aria-controls="pls-2" aria-expanded="false" hidden></button></div>
       <div class="chips" role="group" aria-label="Qué playlists" id="pls-filtro" hidden></div>
       <ol class="tiles small sin-rk" id="pls-1">${esqueletoFotos(6)}</ol>
       <ol class="tiles small sin-rk" id="pls-2" hidden></ol>
     </section>
-    <div class="two">
+    <div class="two" data-pest="megusta">
       <section class="card">
         <div class="sec-head"><div><h2>Tus me gusta, año a año</h2><p id="mg-anios-sub"></p></div></div>
         <figure class="chart" id="mg-anios" aria-busy="true"><span class="sk sk-graf" aria-hidden="true"></span></figure>
@@ -168,7 +211,7 @@ function pintarResumen(ctx: Ctx) {
         <figure class="chart" id="mg-dec" aria-busy="true"><span class="sk sk-graf" aria-hidden="true"></span></figure>
       </section>
     </div>
-    <div class="two">
+    <div class="two" data-pest="megusta">
       <section class="card">
         <div class="sec-head"><div><h2>Los que más guardas</h2><p>Artistas con más canciones en tus me gusta.</p></div></div>
         <div class="fill" id="mg-art" aria-busy="true"><span class="sk sk-fila" aria-hidden="true"></span><span class="sk sk-fila" aria-hidden="true"></span><span class="sk sk-fila" aria-hidden="true"></span></div>
@@ -178,12 +221,12 @@ function pintarResumen(ctx: Ctx) {
         <ol class="setlist fill" id="mg-ult" aria-busy="true">${esqueletoFilas(5)}</ol>
       </section>
     </div>
-    <section class="card" id="sig" aria-busy="true">
+    <section class="card" id="sig" data-pest="artistas" aria-busy="true">
       <div class="sec-head"><div><h2>Artistas que sigues</h2><p id="sig-sub"></p></div><button class="more" type="button" id="ver-sig" aria-controls="sig-2" aria-expanded="false" hidden></button></div>
       <ol class="tiles tiny sin-rk" id="sig-1">${esqueletoFotos(8)}</ol>
       <ol class="tiles tiny sin-rk" id="sig-2" hidden></ol>
     </section>
-    <div class="two">
+    <div class="two" data-pest="artistas">
       <section class="card">
         <div class="sec-head"><div><h2>Los escuchas y no los sigues</h2><p id="nosig-sub">Los que más suenan en tus tops.</p></div></div>
         <ol class="plist fill" id="nosig" aria-busy="true">${esqueletoFilas(5)}</ol>
@@ -193,13 +236,15 @@ function pintarResumen(ctx: Ctx) {
         <ol class="plist fill" id="nosuen" aria-busy="true">${esqueletoFilas(5)}</ol>
       </section>
     </div>
-    <section class="card" id="alb" aria-busy="true">
+    <section class="card" id="alb" data-pest="albumes" aria-busy="true">
       <div class="sec-head"><div><h2>Álbumes guardados</h2><p id="alb-sub"></p></div><button class="more" type="button" id="ver-alb" aria-controls="alb-2" aria-expanded="false" hidden></button></div>
       <ol class="tiles tiny sin-rk" id="alb-1">${esqueletoFotos(8)}</ol>
       <ol class="tiles tiny sin-rk" id="alb-2" hidden></ol>
     </section>
+    <div class="pest-sig" id="pest-sig"></div>
     ${credito()}`;
   const q = (id: string) => $(vista, id);
+  activarPestanas(vista);
   void cargarPlaylists(ctx, verTodo(q('ver-pls') as HTMLButtonElement, q('pls-2'), 'las'));
   void cargarAnadidas(ctx);
   void cargarMeGusta(ctx);

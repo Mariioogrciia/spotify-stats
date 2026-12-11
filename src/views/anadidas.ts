@@ -24,30 +24,30 @@ const tarjeta = (id: string, titulo: string, sub: string, cuerpo: string) =>
   `<section class="card"><div class="sec-head"><div><h2>${titulo}</h2><p id="${id}-sub">${sub}</p></div></div>${cuerpo}</section>`;
 
 export const htmlAnadidas = () => `
-  <div class="sec-head an-cab" id="an"><div><h2>Lo que añades a tus playlists</h2><p id="an-sub">Las canciones que has metido tú en tus playlists, aunque no les des al corazón.</p></div></div>
-  <div id="an-aviso"></div>
-  <div class="stats" id="an-stats" aria-busy="true">${stat('total', 'Canciones añadidas')}${stat('dist', 'Canciones distintas')}${stat('art', 'Artistas distintos')}${stat('anio', 'Este año')}</div>
-  <div class="two an-par">
+  <div class="sec-head an-cab" id="an" data-pest="anadidas"><div><h2>Lo que añades a tus playlists</h2><p id="an-sub">Las canciones que has metido tú en tus playlists, aunque no les des al corazón.</p></div></div>
+  <div id="an-aviso" data-pest="anadidas"></div>
+  <div class="stats" id="an-stats" data-pest="anadidas" aria-busy="true">${stat('total', 'Canciones añadidas')}${stat('dist', 'Canciones distintas')}${stat('art', 'Artistas distintos')}${stat('anio', 'Este año')}</div>
+  <div class="two an-par" data-pest="anadidas">
     ${tarjeta('an-meses', 'Mes a mes', 'Lo que has añadido en el último año.', `<figure class="chart" id="an-meses" aria-busy="true">${sk}</figure>`)}
     ${tarjeta('an-anios', 'Año a año', '', `<figure class="chart" id="an-anios" aria-busy="true">${sk}</figure>`)}
   </div>
-  <div class="two an-par">
+  <div class="two an-par" data-pest="anadidas">
     ${tarjeta('an-art', 'A quién más añades', 'Artistas con más canciones añadidas por ti.', `<div class="fill" id="an-art" aria-busy="true">${skFilas}</div>`)}
     ${tarjeta('an-ult', 'Lo último que has añadido', 'Y a qué playlist.', `<ol class="setlist fill" id="an-ult" aria-busy="true">${esqueletoFilas(5)}</ol>`)}
   </div>
-  <div class="two an-par">
+  <div class="two an-par" data-pest="gustos">
     ${tarjeta('an-gen', 'Tus géneros', 'Los de los artistas a los que más añades.', `<div class="fill" id="an-gen" aria-busy="true">${skFilas}</div>`)}
     ${tarjeta('an-pls', 'Dónde más añades', 'Tus playlists con más canciones puestas por ti.', `<div class="fill" id="an-pls" aria-busy="true">${skFilas}</div>`)}
   </div>
-  <div class="two an-par">
+  <div class="two an-par" data-pest="gustos">
     ${tarjeta('an-rep', 'Las que repites', 'Canciones que has metido en más de una playlist.', `<ol class="setlist fill" id="an-rep" aria-busy="true">${esqueletoFilas(5)}</ol>`)}
     ${tarjeta('an-dec', 'De qué época es', '', `<figure class="chart" id="an-dec" aria-busy="true">${sk}</figure>`)}
   </div>
-  <div class="two an-par" id="cr-par">
+  <div class="two an-par" id="cr-par" data-pest="cruces">
     ${tarjeta('cr-pon', 'Lo que añades y escuchas', 'Las que más has puesto después de añadirlas.', `<ol class="setlist fill" id="cr-pon" aria-busy="true">${esqueletoFilas(5)}</ol>`)}
     ${tarjeta('cr-faltan', 'Te faltan en tus playlists', 'Las que más pones en tu último año y no están en ninguna playlist tuya.', `<ol class="setlist fill" id="cr-faltan" aria-busy="true">${esqueletoFilas(5)}</ol>`)}
   </div>
-  <section class="card cr-sin" id="cr-sin" hidden><div><h2>Lo que añades y lo que escuchas</h2>
+  <section class="card cr-sin" id="cr-sin" data-pest="cruces" hidden><div><h2>Lo que añades y lo que escuchas</h2>
     <p>Sube tu historial y aquí verás cuánto de lo que añades vuelves a poner, y lo que más pones sin tenerlo en tus playlists.</p></div>
     <a class="btn btn-ink" href="#historial">IR A TU HISTORIAL</a></section>`;
 
@@ -88,6 +88,8 @@ function pintar(ctx: Ctx, a: Anadidas) {
   };
   q('an-stats').removeAttribute('aria-busy');
   const esteAnio = xs.filter((x) => x.ms !== null && new Date(x.ms).getFullYear() === hoy.getFullYear()).length;
+  const cn = ctx.vista.querySelector('[data-cn="an"]');
+  if (cn) cn.textContent = num(xs.length);
   ponerStat('total', num(xs.length), xs.length ? `en ${cuantos(new Set(xs.map((x) => x.pl.id)).size, 'playlist', 'playlists')}` : '');
   ponerStat('dist', num(distintas(xs)));
   ponerStat('art', num(artistasDistintos(xs)));
