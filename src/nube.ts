@@ -4,8 +4,8 @@
 import { getAccessToken } from './auth';
 import { cargarDiario, cargarHistorial, guardarDiario, guardarHistorial, type Apunte, type Guardado } from './history';
 
-/** Dónde está la nube: VITE_SYNC_URL o, si no, la de Escuchas en Vercel. */
-const URL_NUBE = (import.meta.env.VITE_SYNC_URL as string | undefined) || '';
+/** Dónde está la nube: VITE_SYNC_URL o, si no, la de Escuchas en Vercel (proyecto escuchas-nube, Blob privado escuchas-historial). */
+const URL_NUBE = (import.meta.env.VITE_SYNC_URL as string | undefined) || 'https://escuchas-nube.vercel.app/api/sync';
 export const hayNube = () => !!URL_NUBE && typeof CompressionStream !== 'undefined';
 
 interface Paquete { v: 1; diario: Apunte[]; historial: Guardado | null }
