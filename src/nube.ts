@@ -1,0 +1,135 @@
+// Tu historial en la nube: el diario y lo que subiste del zip, iguales en el móvil y en el ordenador. Cada dispositivo
+// baja lo de la nube, lo junta con lo suyo y, si tenía algo que allí faltaba, lo sube. El servidor (api/sync.ts) sabe
+// de quién es por tu sesión de Spotify. Si no hay nube configurada o falla, todo sigue igual que antes, en local.
+import { getAccessToken } from './auth';
+import { cargarDiario, cargarHistorial, guardarDiario, guardarHistorial, type Apunte, type Guardado } from './history';
+
+/** Dónde está la nube: VITE_SYNC_URL o, si no, la de Escuchas en Vercel. */
+const URL_NUBE = (import.meta.env.VITE_SYNC_URL as string | undefined) || '';
+export const hayNube = () => !!URL_NUBE && typeof CompressionStream !== 'undefined';
+
+interface Paquete { v: 1; diario: Apunte[]; historial: Guardado | null }
+
+// ---------- Empaquetar: JSON (con los arrays tipados en base64) y gzip ----------
+
+const TIPOS = { Uint8Array, Uint16Array, Uint32Array } as const;
+type Tipo = keyof typeof TIPOS;
+
+function aB64(u: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function deB64(s: string): Uint8Array {
+  const b = atob(s), u = new Uint8Array(b.length);
+  for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+  return u;
+}
+
+async function empaquetar(p: Paquete): Promise<Blob> {
+  const json = JSON.stringify(p, (_, v) =>
+    ArrayBuffer.isView(v) && (v.constructor.name as string) in TIPOS
+      ? { $t: v.constructor.name, b: aB64(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)) }
+      : v);
+  return new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
+}
+
+async function desempaquetar(b: Blob): Promise<Paquete | null> {
+  const json = await new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  const p = JSON.parse(json, (_, v) => {
+    if (v && typeof v === 'object' && typeof v.$t === 'string' && typeof v.b === 'string' && v.$t in TIPOS) {
+      const u = deB64(v.b);
+      const T = TIPOS[v.$t as Tipo];
+      return new T(u.buffer as ArrayBuffer, 0, u.byteLength / T.BYTES_PER_ELEMENT);
+    }
+    return v;
+  }) as Paquete;
+  return p?.v === 1 && Array.isArray(p.diario) ? p : null;
+}
+
+// ---------- Hablar con la nube ----------
+
+async function pedir(metodo: 'GET' | 'PUT' | 'DELETE', cuerpo?: Blob): Promise<Response | null> {
+  const token = await getAccessToken();
+  if (!token) return null;
+  try {
+    return await fetch(URL_NUBE, { method: metodo, body: cuerpo, headers: { Authorization: `Bearer ${token}`, ...(cuerpo ? { 'Content-Type': 'application/octet-stream' } : {}) } });
+  } catch {
+    return null; // sin red: ya se sincronizará
+  }
+}
+
+/** Junta dos diarios: cada escucha una vez (por la hora en que acabó), las saltadas con lo que sonaron. */
+function juntarDiarios(a: Apunte[], b: Apunte[]): Apunte[] {
+  const m = new Map<number, Apunte>();
+  for (const x of [...a, ...b]) { const y = m.get(x.f); if (!y || (x.m !== undefined && y.m === undefined)) m.set(x.f, x); }
+  return [...m.values()].sort((x, y) => x.f - y.f);
+}
+
+/** De dos historiales subidos, el más reciente; a igualdad, el que más escuchas tiene. */
+const masNuevo = (a: Guardado | null, b: Guardado | null) =>
+  !a ? b : !b ? a : b.subido > a.subido || (b.subido === a.subido && b.t.length > a.t.length) ? b : a;
+/** Si son el mismo historial subido (aunque sean copias distintas). */
+const mismo = (a: Guardado | null, b: Guardado | null) => a === b || (!!a && !!b && a.subido === b.subido && a.t.length === b.t.length);
+
+let enCurso: Promise<void> | null = null;
+let otraVez = false;
+
+/**
+ * Baja lo de la nube, lo junta con lo de este dispositivo y sube lo que faltaba. Avisa con `diario` (si entraron
+ * escuchas nuevas al diario) y con `historial-nube` (si cambió lo subido del zip). Una a la vez.
+ */
+export function sincronizar(cuenta: string): Promise<void> {
+  if (!hayNube() || !cuenta) return Promise.resolve();
+  if (enCurso) { otraVez = true; return enCurso; }
+  enCurso = (async () => {
+    try {
+      do {
+        otraVez = false;
+        await unaVez(cuenta);
+      } while (otraVez);
+    } catch { /* la nube es un extra: si falla, se queda en local */ }
+    finally { enCurso = null; }
+  })();
+  return enCurso;
+}
+
+async function unaVez(cuenta: string) {
+  const r = await pedir('GET');
+  if (!r || (r.status !== 200 && r.status !== 204)) return;
+  const nube = r.status === 200 ? await desempaquetar(await r.blob()) : null;
+  const [diario, historial] = await Promise.all([cargarDiario(cuenta), cargarHistorial(cuenta).catch(() => null)]);
+
+  const diarioJunto = juntarDiarios(diario, nube?.diario ?? []);
+  const historialBueno = masNuevo(historial, nube?.historial ?? null);
+
+  if (diarioJunto.length > diario.length) {
+    await guardarDiario(cuenta, diarioJunto);
+    dispatchEvent(new CustomEvent('diario', { detail: cuenta }));
+  }
+  if (historialBueno && !mismo(historialBueno, historial)) {
+    await guardarHistorial(cuenta, historialBueno).catch(() => {});
+    dispatchEvent(new CustomEvent('historial-nube', { detail: cuenta }));
+  }
+  const faltaEnNube = !nube || diarioJunto.length > nube.diario.length || !mismo(historialBueno, nube.historial);
+  if (faltaEnNube) {
+    const b = await empaquetar({ v: 1, diario: diarioJunto, historial: historialBueno });
+    // Si con el zip no cabe, se sube al menos el diario.
+    const cuerpo = b.size <= 4 * 1024 * 1024 ? b : await empaquetar({ v: 1, diario: diarioJunto, historial: null });
+    await pedir('PUT', cuerpo);
+  }
+}
+
+let espera = 0;
+/** Para después de apuntar algo: se sube a los pocos segundos, todo junto. */
+export function sincronizarLuego(cuenta: string) {
+  if (!hayNube()) return;
+  clearTimeout(espera);
+  espera = window.setTimeout(() => void sincronizar(cuenta), 8_000);
+}
+
+/** Al borrar tu historial de este dispositivo, también se borra de la nube (si no, volvería). */
+export async function borrarDeLaNube(): Promise<void> {
+  if (!hayNube()) return;
+  await pedir('DELETE');
+}

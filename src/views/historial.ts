@@ -4,6 +4,7 @@
 import { anioCancion, enlaceBusqueda, enlaceCancion, fichaArtista, fichaCancion, type Ficha } from '../fichas';
 import { haySesion } from '../auth';
 import { cargarDiario, borrarDiario, conDiario, versionDiario } from '../diario';
+import { borrarDeLaNube, sincronizarLuego } from '../nube';
 import { msAhora, sinApuntar, sonandoAhora } from '../envivo';
 import { ajustarTextos } from '../fit';
 import { logros } from '../logros';
@@ -27,6 +28,13 @@ const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', '
  */
 interface Cargado { cuenta: string; base: Guardado | null; apuntes: Apunte[]; version: number; h: Historial | null; delDiario: number; desdeDiario: number }
 let cargado: Cargado | null = null;
+// Lo subido del zip llegó de la nube (lo subiste en otro dispositivo): se vuelve a leer y, si lo estás mirando, se pinta.
+addEventListener('historial-nube', (e) => {
+  if (cargado?.cuenta !== (e as CustomEvent<string>).detail) return;
+  cargado = null;
+  const vista = document.querySelector<HTMLElement>('#vista');
+  if (vista && enHistorial(vista) && !ocupado) pintarHistorial(vista);
+});
 
 function montar(cuenta: string, base: Guardado | null, apuntes: Apunte[], version: number): Cargado {
   const { g, delDiario, desdeDiario } = conDiario(base, apuntes);
@@ -225,6 +233,7 @@ async function procesar(vista: HTMLElement, cuenta: string, ficheros: File[]) {
     const g = juntar(antes, l);
     let seGuardo = true;
     try { await guardarHistorial(cuenta, g); } catch { seGuardo = false; }
+    if (seGuardo) sincronizarLuego(cuenta);
     cargado = montar(cuenta, g, cargado?.cuenta === cuenta ? cargado.apuntes : [], cargado?.cuenta === cuenta ? cargado.version : versionDiario());
     if (enHistorial(vista)) {
       pintar(vista, cuenta, listo(antes, g, l, seGuardo));
@@ -802,7 +811,7 @@ function pintarBorrar(vista: HTMLElement, cuenta: string) {
   zona.innerHTML = `<p>${icon('candado')}<span>Tu historial está guardado solo en este navegador.</span></p>
     <button type="button" class="enlace" id="borrar">Borrar mi historial de este navegador</button>
     <div class="confirmar" id="confirmar" hidden>
-      <p>¿Lo borro? Se quita de este navegador, también tu diario de escuchas; tus ficheros siguen en tu ordenador por si quieres volver a subirlos.</p>
+      <p>¿Lo borro? Se quita de este dispositivo y de tus otros dispositivos, también tu diario de escuchas; tus ficheros siguen en tu ordenador por si quieres volver a subirlos.</p>
       <div class="actions"><button class="btn btn-ink" type="button" id="si">SÍ, BORRAR</button><button class="btn btn-line" type="button" id="no">CANCELAR</button></div>
     </div>`;
   const q = (id: string) => zona.querySelector<HTMLButtonElement>(`#${id}`)!;
@@ -814,6 +823,7 @@ function pintarBorrar(vista: HTMLElement, cuenta: string) {
     try {
       await borrarHistorial(cuenta);
       await borrarDiario(cuenta);
+      await borrarDeLaNube().catch(() => {}); // si no, al sincronizar volvería
     } catch {
       // Si ni siquiera se pudo guardar, no hay nada que borrar; si no, se avisa.
       if (await cargarHistorial(cuenta).catch(() => null)) {

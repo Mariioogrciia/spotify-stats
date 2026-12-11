@@ -300,8 +300,23 @@ async function enrutar(route, S) {
   if (u.hostname === 'accounts.spotify.com') return cuentas(route, req, u, S);
   if (u.hostname === 'api.spotify.com') return api(route, req, u, S);
   if (u.hostname === 'open.spotify.com' && u.pathname === '/oembed') return oembed(route, u, S);
+  if (u.pathname.endsWith('/api/sync')) return nube(route, req, S);
   S.fuera.push(req.url());
   return route.abort();
+}
+
+// La nube (api/sync.ts): un fichero por cuenta. `S.nube` es el almacén, compartido entre dispositivos (contextos).
+async function nube(route, req, S) {
+  const h = { ...CORS, 'access-control-allow-methods': 'GET, PUT, DELETE, OPTIONS' };
+  if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: h });
+  const tok = (req.headers().authorization || '').replace(/^Bearer /, '');
+  const almacen = S.nube ?? (S.nube = { datos: null, peticiones: [] });
+  almacen.peticiones.push(req.method());
+  if (!S.validos.has(tok)) return route.fulfill({ status: 401, headers: h, body: '' });
+  if (req.method() === 'GET') return almacen.datos ? route.fulfill({ status: 200, headers: { ...h, 'content-type': 'application/octet-stream' }, body: almacen.datos }) : route.fulfill({ status: 204, headers: h, body: '' });
+  if (req.method() === 'PUT') { almacen.datos = req.postDataBuffer(); return route.fulfill({ status: 204, headers: h, body: '' }); }
+  if (req.method() === 'DELETE') { almacen.datos = null; return route.fulfill({ status: 204, headers: h, body: '' }); }
+  return route.fulfill({ status: 405, headers: h, body: '' });
 }
 
 // La foto de perfil simulada: una silueta dibujada, no la de nadie.
@@ -2297,6 +2312,41 @@ const ESCENARIOS = {
     ok((await txt(p, '.subir')).includes('la app apunta lo que escuchas cada vez que la abres'), 'sin nada, cuenta que la app va apuntando');
     ok(errs.length === 0, 'sin errores de consola', errs);
     await ctx.close();
+  },
+
+  // La nube: lo que subes en un dispositivo aparece en el otro (misma cuenta de Spotify), y borrar lo quita de los dos.
+  async nube(b) {
+    const h = hist();
+    const almacen = { datos: null, peticiones: [] };
+    const S1 = escenario({ ahora: 'nada', recientes: 'sesiones', nube: almacen });
+    const movil = await abrir(b, S1, { hash: '#historial', w: 390, h: 844, movil: true });
+    await esperarHistorial(movil.p);
+    await subir(movil.p, h.zipAmpliado);
+    await esperarHistorial(movil.p);
+    // Se sube a los pocos segundos de guardar.
+    const t0 = Date.now();
+    while (!(almacen.datos && almacen.datos.length > 20000) && Date.now() - t0 < 20000) await movil.p.waitForTimeout(500);
+    ok(!!almacen.datos, 'el móvil sube su historial a la nube', almacen.peticiones);
+    ok(almacen.datos && almacen.datos[0] === 0x1f && almacen.datos[1] === 0x8b, 'va comprimido (gzip)');
+
+    const S2 = escenario({ ahora: 'nada', recientes: 'sesiones', nube: almacen });
+    const pc = await abrir(b, S2, { hash: '#historial' });
+    await pc.p.waitForFunction(() => document.querySelector('.title-txt .sub')?.textContent.includes('· Subido el '), null, { timeout: 20000 });
+    await esperarHistorial(pc.p);
+    const g = await leerGuardado(pc.p);
+    ok(g?.n === h.amp.length, 'el ordenador recibe la descarga que subiste en el móvil, entera', [g?.n, h.amp.length]);
+    const msAmp = h.amp.reduce((sum, x) => sum + x.ms, 0);
+    const figMovil = await txt(movil.p, '#hero .fig'), figPc = await txt(pc.p, '#hero .fig');
+    ok(figMovil === figPc && figPc !== n$(0) && Number(figPc.replace(/\D/g, '')) >= Math.floor(msAmp / 60000), 'los mismos minutos en los dos', [figMovil, figPc]);
+
+    // Borrar en el ordenador lo quita también de la nube: el móvil, al volver, no lo resucita en el ordenador.
+    await pc.p.click('#borrar');
+    await pc.p.click('#si');
+    await pc.p.waitForSelector('.subir');
+    ok(almacen.datos === null, 'borrar también lo quita de la nube', almacen.peticiones);
+    ok(movil.errs.length === 0 && pc.errs.length === 0, 'sin errores de consola', [...movil.errs, ...pc.errs]);
+    await movil.ctx.close();
+    await pc.ctx.close();
   },
 
   // El Wrapped: historias de lo que se mira en el Historial, con el teclado y al tocar, y el cartel como imagen.

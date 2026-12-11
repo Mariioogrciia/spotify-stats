@@ -12,6 +12,7 @@ import { apuntarRecientes, seguirApuntando } from './diario';
 import { ajustarTextos } from './fit';
 import { marca } from './logo';
 import { alVolverDeSpotify, urlDeArranque } from './nativo';
+import { sincronizar, sincronizarLuego } from './nube';
 import { colorDeBarra, seguirAlSistema } from './paleta';
 import { marcarPestana, pintarShell, quitarShell } from './shell';
 import { montarSonando, pararSonando } from './sonando';
@@ -144,7 +145,19 @@ async function arrancar(vuelta?: string) {
   pintarVista(false);
   // Después de pintar: si la pestaña es Recientes, comparten la misma petición.
   apuntarRecientes();
+  conNube();
 }
+
+// La nube: al abrir y al volver a la app se trae lo de tus otros dispositivos; lo que se apunta aquí, se sube.
+const cuentaNube = () => state.user?.account_id || state.user?.id || '';
+let ultimaNube = -Infinity;
+function conNube() {
+  if (performance.now() - ultimaNube < 60_000) return;
+  ultimaNube = performance.now();
+  void sincronizar(cuentaNube());
+}
+addEventListener('diario', (e) => { if ((e as CustomEvent<string>).detail === cuentaNube()) sincronizarLuego(cuentaNube()); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.user) conNube(); });
 
 addEventListener('hashchange', () => {
   // Sin sesión, la dirección elige entre la portada, «Tu propia clave» y el Historial solo con el zip.

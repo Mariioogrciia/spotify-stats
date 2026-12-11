@@ -24,6 +24,8 @@ concurrency:
 
 env:
   VITE_SPOTIFY_CLIENT_ID: ${{ vars.VITE_SPOTIFY_CLIENT_ID || secrets.VITE_SPOTIFY_CLIENT_ID }}
+  # La nube del historial (api/sync.ts en Vercel). Sin ella, cada dispositivo guarda lo suyo.
+  VITE_SYNC_URL: ${{ vars.VITE_SYNC_URL }}
   # Versión visible: la etiqueta (v1.2.0 → 1.2.0) o 1.0. Número interno: la ejecución, que siempre sube.
   VERSION_NAME: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '1.0' }}
   VERSION_CODE: ${{ github.run_number }}
