@@ -802,6 +802,27 @@ async function comprobarExtras(p, e, anio, nom) {
   ok((await txt(p, '#logros-p')) === `${tienes ? `Tienes ${tienes} de 12` : 'Aún ninguno de 12'}, con todo tu historial.`, `${nom}: cuántos logros tienes`, await txt(p, '#logros-p'));
 }
 
+/** La edad de tu música: el año del disco de tus 50 más puestas (con id), según lo que da /tracks/ del simulado. */
+async function comprobarEdad(p, S, e, anio, nom) {
+  await p.waitForFunction(() => !document.querySelector('#edad-card[hidden]'), null, { timeout: 8000 }).catch(() => {});
+  const anioDe = new Map(PISTAS().size ? [...PISTAS()].map(([id, t]) => [id, Number.parseInt(t.album?.release_date ?? '', 10) || 0]) : []);
+  const idDe = new Map(hist().amp.map((x) => [`${x.c.artista.toLowerCase()}|${x.c.nombre.toLowerCase()}`, x.c.id]));
+  const con = e.topCan.slice(0, 100).filter((x) => idDe.get(x.clave)).slice(0, 50).map((x) => ({ ...x, anio: anioDe.get(idDe.get(x.clave)) ?? 0 })).filter((x) => x.anio >= 1900);
+  if (con.length < 10) { ok(await p.$eval('#edad-card', (n) => n.hidden), `${nom}: con pocas canciones con año, la edad de tu música no sale`, con.length); return; }
+  const ref = anio ?? new Date().getFullYear(), v = con.reduce((s, x) => s + x.veces, 0);
+  const edad = Math.round(con.reduce((s, x) => s + x.veces * Math.max(0, ref - x.anio), 0) / v);
+  const vieja = con.reduce((a, x) => (x.anio < a.anio ? x : a));
+  const hace = edad >= 1 ? `hace ${n$(edad)} ${edad === 1 ? 'año' : 'años'}` : 'ese mismo año';
+  const txtE = `${anio === null ? `Lo que más pones salió, de media, ${hace}` : `Lo que más pusiste en ${anio} salió, de media, ${edad >= 1 ? `${n$(edad)} ${edad === 1 ? 'año' : 'años'} antes` : 'ese mismo año'}`}. La más antigua de tus ${con.length}: ${vieja.nombre}, de ${vieja.anio}.`;
+  ok((await txt(p, '#edad-p')) === txtE, `${nom}: la edad de tu música`, [await txt(p, '#edad-p'), txtE]);
+  const filas = await p.$$eval('#edad tbody tr', (n) => n.map((tr) => [tr.querySelector('th').textContent, tr.querySelector('td').textContent]));
+  const dec = new Map();
+  for (const x of con) dec.set(Math.floor(x.anio / 10) * 10, (dec.get(Math.floor(x.anio / 10) * 10) ?? 0) + x.veces);
+  const filasE = [];
+  for (let d = Math.min(...dec.keys()); d <= Math.max(...dec.keys()); d += 10) filasE.push([`Años ${d}`, n$(dec.get(d) ?? 0)]);
+  ok(JSON.stringify(filas) === JSON.stringify(filasE), `${nom}: veces por década`, [filas, filasE]);
+}
+
 /** Cómo escuchas, calculado con las mismas reglas que historial-simulado.cjs usa para escribir los ficheros. */
 function comoEsperado(amp, anio = null) {
   let n = 0, ms = 0, ale = 0, off = 0;
@@ -2067,6 +2088,7 @@ const ESCENARIOS = {
     const media = await p.$$eval('#facts li', (n) => n.map((li) => (li.querySelector('.badge') ? 'icono' : li.querySelector('img') ? 'foto' : li.querySelector('.sin-foto') ? 'sin' : '?')));
     ok(media.join(',') === `icono,icono,foto,foto,foto${e.talDia ? ',foto' : ''}`, 'las curiosidades: iconos, y la foto o la portada de quien sale', media);
     ok(cuenta(S, '/search') === 0 && cuenta(S, '/me/top') === 0, 'con el id de cada canción no hace falta buscar nada (ni pedir los tops)', [cuenta(S, '/search'), cuenta(S, '/me/top')]);
+    await comprobarEdad(p, S, e, null, 'todo');
     const g = await leerGuardado(p);
     ok(g && g.n === h.amp.length && g.pods === h.ampPods.length, 'guardado en este navegador: toda la música y los pódcast', g && [g.n, g.pods]);
     ok(g && g.claves.join(',') === 'v,subido,canciones,artistaDe,ids,artistas,t,ms,c,f,x,shows,pt,pms,ps,pf', 'se guarda lo justo: cuándo, cuánto, qué canción, de quién y cómo sonó', g?.claves);
@@ -2082,6 +2104,7 @@ const ESCENARIOS = {
     ok((await p.getAttribute('#anios button[data-anio="2024"]', 'aria-pressed')) === 'true' && (await p.getAttribute('#anios button[data-anio="todo"]', 'aria-pressed')) === 'false', '2024: su botón queda marcado');
     await comprobarHistorial(p, HIST.esperado(HIST.plano(h.amp), h.ampPods, 2024), 2024, '2024');
     await comprobarComo(p, h.amp, 2024, '2024');
+    await comprobarEdad(p, S, HIST.esperado(HIST.plano(h.amp), h.ampPods, 2024), 2024, '2024');
     ok((await txt(p, '#cartel-h')) === 'Tu cartel de 2024', '2024: el cartel es el de ese año');
     await captura(p, 'historial-2024-escritorio', { completa: true });
     await p.click('header nav a[data-tab="inicio"]');
@@ -2468,6 +2491,7 @@ const ESCENARIOS = {
       'los himnos, con la portada del oEmbed (o el hueco si no la tiene) y su enlace', him);
     const tiles = await p.$$eval('#t1 li, #t2 li', (n) => n.map((li) => !!li.querySelector('.sin-foto')));
     ok(tiles.length === 9 && tiles.every(Boolean), 'los artistas, sin foto: el oEmbed no da la suya y no se pone otra');
+    ok(await p.$eval('#edad-card', (n) => n.hidden), 'sin cuenta, la edad de tu música no sale (el oEmbed no da el año)');
     ok(S.oembeds > 0 && S.fuera.length === 0, 'las portadas salen del oEmbed y nada más sale fuera', [S.oembeds, S.fuera.slice(0, 3)]);
     await captura(p, 'historial-sin-cuenta-escritorio');
     ok(excepciones(errs).length === 0, 'sin excepciones', errs);
@@ -2492,6 +2516,7 @@ const ESCENARIOS = {
       return [getComputedStyle(x).display, Math.round(i.left + i.width / 2 - (r.left + r.width / 2)), Math.round(i.top + i.height / 2 - (r.top + r.height / 2))];
     }));
     ok(huecos.length === 3 + (e.talDia ? 1 : 0) && huecos.every(([d, x, y]) => d === 'grid' && Math.abs(x) <= 1 && Math.abs(y) <= 1), 'en las curiosidades, el icono del hueco sin foto va centrado', huecos);
+    ok(await p.$eval('#edad-card', (n) => n.hidden), 'con la cuota agotada, la edad de tu música no sale');
     const pedidas = S.api.filter((x) => x.p.startsWith('/tracks/') || x.p === '/search' || x.p.startsWith('/artists/')).map((x) => x.p + x.q);
     ok(pedidas.length > 0 && new Set(pedidas).size === pedidas.length, 'la cuota agotada no se reintenta', pedidas.length);
     const d = await desborde(p);

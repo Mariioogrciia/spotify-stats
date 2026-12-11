@@ -1,7 +1,8 @@
 // Historial: lo que cuenta tu historial descargado de Spotify, de toda la vida o de un año. Sin historial, cómo pedirlo
 // y dónde subirlo. Las cifras salen de tus ficheros, leídos y guardados solo en este navegador; a Spotify solo se le
 // piden fotos, portadas y enlaces (y si no responde, la pestaña funciona igual, sin fotos).
-import { enlaceBusqueda, enlaceCancion, fichaArtista, fichaCancion, type Ficha } from '../fichas';
+import { anioCancion, enlaceBusqueda, enlaceCancion, fichaArtista, fichaCancion, type Ficha } from '../fichas';
+import { haySesion } from '../auth';
 import { cargarDiario, borrarDiario, conDiario, versionDiario } from '../diario';
 import { msAhora, sinApuntar, sonandoAhora } from '../envivo';
 import { ajustarTextos } from '../fit';
@@ -303,6 +304,10 @@ function pintarDatos(vista: HTMLElement, cuenta: string, h: Historial, mensaje: 
         <ul class="facts" id="records"></ul>
       </section>
     </div>
+    <section class="card" id="edad-card" hidden>
+      <div class="sec-head"><div><h2>La edad de tu música</h2><p id="edad-p"></p></div></div>
+      <figure class="chart" id="edad"></figure>
+    </section>
     <section class="card" id="logros-card">
       <div class="sec-head"><div><h2>Tus logros</h2><p id="logros-p"></p></div></div>
       <ul class="logros" id="logros"></ul>
@@ -366,6 +371,7 @@ function pintarAnio(vista: HTMLElement, h: Historial, ver: Ver) {
   pintarDescubrimientos(vista, r, h);
   pintarRecords(q('records'), r, h, vigente);
   pintarPodcast(vista, r, h);
+  void pintarEdad(vista, r, h, vigente);
   ajustarTextos(vista);
 }
 
@@ -738,6 +744,40 @@ function pintarLogros(vista: HTMLElement, h: Historial) {
     return `<li class="logro${si ? ' si' : ''}"><span class="badge" aria-hidden="true">${icon(x.icono)}</span><div><b>${esc(x.titulo)}</b><span>${esc(x.meta)}</span>
       <span class="llevas">${si ? `${icon('check')} Conseguido` : esc(x.llevas)}</span>${si ? '' : `<span class="barra" aria-hidden="true"><i style="width:${(x.hecho * 100).toFixed(1)}%"></i></span>`}</div></li>`;
   }).join('');
+}
+
+/**
+ * De qué época es lo que más pones: el año del disco de tus 50 canciones más puestas (las que traen id), contando
+ * cada vez que sonaron. Se pregunta a Spotify canción a canción y se recuerda; sin sesión o sin respuesta, no sale.
+ */
+async function pintarEdad(vista: HTMLElement, r: Resumen, h: Historial, vigente: () => boolean) {
+  const q = (id: string) => vista.querySelector<HTMLElement>(`#${id}`)!;
+  const card = q('edad-card'), fig = q('edad'), g = h.g;
+  const top = r.topCanciones.slice(0, 50).filter((x) => g.ids[x.c]);
+  card.hidden = true;
+  if (!haySesion() || top.length < 10) return;
+  const ys = await Promise.all(top.map((x) => anioCancion(g.ids[x.c])));
+  if (!vigente()) return;
+  const con = top.map((x, i) => ({ ...x, anio: ys[i] ?? 0 })).filter((x) => x.anio > 0);
+  if (con.length < 10) return;
+  card.hidden = false;
+  const ref = r.anio ?? new Date().getFullYear(), veces = con.reduce((s, x) => s + x.veces, 0);
+  const edad = Math.round(con.reduce((s, x) => s + x.veces * Math.max(0, ref - x.anio), 0) / veces);
+  const vieja = con.reduce((a, x) => (x.anio < a.anio ? x : a));
+  const dec = new Map<number, number>();
+  for (const x of con) { const d = Math.floor(x.anio / 10) * 10; dec.set(d, (dec.get(d) ?? 0) + x.veces); }
+  const xs: { d: number; n: number }[] = [];
+  for (let d = Math.min(...dec.keys()); d <= Math.max(...dec.keys()); d += 10) xs.push({ d, n: dec.get(d) ?? 0 });
+  const hace = edad >= 1 ? `hace ${cuantos(edad, 'año', 'años')}` : 'ese mismo año';
+  q('edad-p').textContent = `${r.anio === null ? `Lo que más pones salió, de media, ${hace}` : `Lo que más pusiste en ${r.anio} salió, de media, ${edad >= 1 ? `${cuantos(edad, 'año', 'años')} antes` : 'ese mismo año'}`}. La más antigua de tus ${con.length}: ${g.canciones[vieja.c]}, de ${vieja.anio}.`;
+  const titulo = 'Veces que pusiste tus canciones más escuchadas, por la década en que salieron';
+  fig.innerHTML = `<div class="columnas"></div><figcaption>Veces que las pusiste, según la década en que salieron.</figcaption>${
+    tabla(titulo, ['Década', 'Veces'], xs.map((x) => [`Años ${x.d}`, num(x.n)]))}`;
+  const max = xs.reduce((m, x, i, a) => (x.n > a[m].n ? i : m), 0);
+  columnas(fig.querySelector<HTMLElement>('.columnas')!, xs.map((x) => ({ valor: x.n, tip: `${cuantos(x.n, 'vez', 'veces')}|Años ${x.d}` })), {
+    alto: 170, titulo, etiqueta: (i) => String(xs[i].d), cifras: new Set([max]), formato: num,
+    marca: 'var(--mark)', eje: 'var(--text-2)', valor: 'var(--text)', linea: 'var(--line)',
+  });
 }
 
 /** Los programas que más suenan: solo si hay pódcast. */

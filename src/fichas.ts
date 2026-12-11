@@ -57,6 +57,29 @@ async function porTurno<T>(fn: () => Promise<T>): Promise<T> {
 
 const cancion = (id: string) => once(`tr-${id}`, () => porTurno(() => getTrack(id)));
 
+// ---- El año de cada canción (el de su disco), para «La edad de tu música». No cambia: se recuerda para siempre. ----
+const CLAVE_ANIOS = 'escuchas-anios';
+let anios: Record<string, number> | null = null;
+let aGuardarAnios = 0;
+const losAnios = () => {
+  if (!anios) try { anios = JSON.parse(localStorage.getItem(CLAVE_ANIOS) ?? '{}') as Record<string, number>; } catch { anios = {}; }
+  return anios;
+};
+
+/** El año en que salió una canción (0 si Spotify no lo sabe); null si no se ha podido preguntar (sin sesión, cuota…). */
+export function anioCancion(id: string): Promise<number | null> {
+  const ya = losAnios()[id];
+  if (ya !== undefined) return Promise.resolve(ya);
+  return once(`anio-${id}`, async () => {
+    const t = await cancion(id);
+    const y = Number.parseInt(t?.album?.release_date ?? '', 10), anio = y >= 1900 && y <= 2100 ? y : 0;
+    losAnios()[id] = anio;
+    clearTimeout(aGuardarAnios);
+    aGuardarAnios = window.setTimeout(() => { try { localStorage.setItem(CLAVE_ANIOS, JSON.stringify(losAnios())); } catch { /* sin sitio */ } }, 400);
+    return anio;
+  }).catch(() => null);
+}
+
 /** La portada de una canción por el oEmbed de Spotify: solo la imagen (de i.scdn.co) y su enlace. Si falla, null. */
 const porOembed = (id: string) => once(`oe-${id}`, () => porTurno(async (): Promise<Ficha | null> => {
   const url = `${SPOTIFY}track/${id}`;
