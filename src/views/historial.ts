@@ -1,6 +1,7 @@
 // Historial: lo que cuenta tu historial descargado de Spotify, de toda la vida o de un año. Sin historial, cómo pedirlo
 // y dónde subirlo. Las cifras salen de tus ficheros, leídos y guardados solo en este navegador; a Spotify solo se le
 // piden fotos, portadas y enlaces (y si no responde, la pestaña funciona igual, sin fotos).
+import { activarPestanas, htmlPestanas, htmlSiguiente, type Pestanas } from '../pestanas';
 import { anioCancion, enlaceBusqueda, enlaceCancion, fichaArtista, fichaCancion, type Ficha } from '../fichas';
 import { haySesion } from '../auth';
 import { cargarDiario, borrarDiario, conDiario, versionDiario } from '../diario';
@@ -250,6 +251,8 @@ async function procesar(vista: HTMLElement, cuenta: string, ficheros: File[]) {
 
 // ---------- Con historial ----------
 
+const PESTANAS: Pestanas = [['artistas', 'Artistas'], ['canciones', 'Canciones'], ['cuando', 'Cuándo'], ['como', 'Cómo escuchas'], ['logros', 'Logros'], ['podcast', 'Pódcast'], ['info', 'De dónde sale']];
+
 function pintarDatos(vista: HTMLElement, cuenta: string, h: Historial, mensaje: string) {
   if (anioElegido !== null && !h.anios.includes(anioElegido)) anioElegido = null;
   const g = h.g, c = cargado!;
@@ -263,74 +266,77 @@ function pintarDatos(vista: HTMLElement, cuenta: string, h: Historial, mensaje: 
       <button class="btn btn-line" type="button" id="upd">${icon('subir')} ${h.soloDiario ? 'SUBIR TU DESCARGA' : 'ACTUALIZAR DATOS'}</button>
       <input type="file" id="fichero" accept="${ACEPTA}" multiple hidden>
     </div>
-    ${EXPLICA}
+    ${EXPLICA.replace('<aside ', '<aside data-pest="info" ')}
     ${h.anios.length > 1 ? `<div class="chips anios" role="group" aria-label="Año" id="anios">${[null, ...h.anios].map((y) =>
       `<button type="button" data-anio="${y ?? 'todo'}" aria-pressed="${y === anioElegido}">${y ?? 'Todo'}</button>`).join('')}</div>` : ''}
     <section class="card hero hero-num" id="hero" aria-label="Tus minutos"></section>
     <section class="card wr-entrada" aria-labelledby="wr-h"><div><h2 id="wr-h"></h2><p>En historias, una cifra por pantalla, y al final un cartel para guardar y compartir.</p></div>
       <button class="btn btn-ink" type="button" id="wr-abrir">VER TU WRAPPED</button></section>
     <div class="stats" id="stats"></div>
-    <section class="card" id="cartel">
+    ${htmlPestanas('historial', PESTANAS, 'Qué parte de tu historial')}
+    <section class="card" id="cartel" data-pest="artistas">
       <div class="sec-head"><div><h2 id="cartel-h">Tu cartel histórico</h2><p>Los artistas a los que más minutos has dado.</p></div><button class="more" type="button" id="ver-art" aria-controls="art-100" aria-expanded="false" hidden></button></div>
       <ol class="tiles big" id="t1"></ol>
       <ol class="tiles small" id="t2"></ol>
       <ol class="lista100" id="art-100" hidden></ol>
     </section>
-    <section class="card">
+    <section class="card" data-pest="cuando">
       <div class="sec-head"><div><h2>Cuándo escuchas</h2><p id="pico"></p></div></div>
       <figure class="chart calor"><div id="calor"></div>${leyendaCalor()}<figcaption>Minutos por día de la semana y hora.</figcaption><div id="calor-tabla"></div></figure>
     </section>
-    <section class="card" id="cal-card">
+    <section class="card" id="cal-card" data-pest="cuando">
       <div class="sec-head"><div><h2 id="cal-h"></h2><p id="cal-p"></p></div></div>
       <figure class="chart cal"><div id="cal"></div>${leyendaCalor()}<figcaption id="cal-cap"></figcaption><div id="cal-tabla"></div></figure>
     </section>
-    <section class="card" id="carrera-card" hidden>
+    <section class="card" id="carrera-card" data-pest="artistas" hidden>
       <div class="sec-head"><div><h2>La carrera de tus artistas</h2><p id="carrera-p"></p></div></div>
       <ul class="leyenda" id="carrera-ley"></ul>
       <figure class="chart"><div id="carrera"></div><div id="carrera-tabla"></div></figure>
     </section>
-    <section class="card" id="como" hidden>
+    <section class="card" id="como" data-pest="como" hidden>
       <div class="sec-head"><div><h2>Cómo escuchas</h2><p id="como-p"></p></div></div>
       <div class="como-dos" id="como-dos"></div>
     </section>
     <div class="two">
-      <section class="card">
+      <section class="card" data-pest="canciones">
         <div class="sec-head"><div><h2>Tus himnos</h2><p>Las que más veces has puesto.</p></div><button class="more" type="button" id="ver-can" aria-controls="can-100" aria-expanded="false" hidden></button></div>
         <ol class="setlist fill" id="himnos"></ol>
       </section>
-      <section class="card">
+      <section class="card" data-pest="como">
         <div class="sec-head"><div><h2>Curiosidades</h2><p>Lo que cuentan tus datos.</p></div></div>
         <ul class="facts fill" id="facts"></ul>
       </section>
     </div>
     <div class="two" id="par-desc">
-      <section class="card" id="desc-card">
+      <section class="card" id="desc-card" data-pest="artistas">
         <div class="sec-head"><div><h2>Descubrimientos</h2><p id="desc-p"></p></div></div>
         <div id="desc"></div>
       </section>
-      <section class="card">
+      <section class="card" data-pest="como">
         <div class="sec-head"><div><h2>Tus récords</h2><p>Tus días y tus ratos más largos.</p></div></div>
         <ul class="facts" id="records"></ul>
       </section>
     </div>
-    <section class="card" id="edad-card" hidden>
+    <section class="card" id="edad-card" data-pest="canciones" hidden>
       <div class="sec-head"><div><h2>La edad de tu música</h2><p id="edad-p"></p></div></div>
       <figure class="chart" id="edad"></figure>
     </section>
-    <section class="card" id="logros-card">
+    <section class="card" id="logros-card" data-pest="logros">
       <div class="sec-head"><div><h2>Tus logros</h2><p id="logros-p"></p></div></div>
       <ul class="logros" id="logros"></ul>
     </section>
-    <section class="card" id="pod-card" hidden>
+    <section class="card" id="pod-card" data-pest="podcast" hidden>
       <div class="sec-head"><div><h2>Tus pódcast</h2><p id="pod-p"></p></div></div>
       <div id="pod"></div>
     </section>
-    <section class="card" id="can-100" hidden>
+    <section class="card" id="can-100" data-pest="canciones" hidden>
       <div class="sec-head"><div><h2 id="can-100-h"></h2><p>Por las veces que las has puesto, contando las que sonaron al menos 30 segundos.</p></div></div>
       <ol class="lista100" id="can-100-l"></ol>
     </section>
+    ${htmlSiguiente()}
     <div class="borrar" id="borrar-zona"></div>
     ${credito()}`;
+  activarPestanas(vista, 'historial', PESTANAS);
 
   const q = (id: string) => vista.querySelector<HTMLElement>(`#${id}`)!;
   const input = q('fichero') as HTMLInputElement;

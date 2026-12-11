@@ -1,5 +1,6 @@
 // Biblioteca → «Lo que añades a tus playlists»: las canciones que has metido tú en tus playlists, con cuándo,
 // a quién, en cuáles y de qué época. Para quien no le da al corazón y lo guarda todo en playlists.
+import { cifraPestana } from '../pestanas';
 import {
   artistasDistintos, distintas, dondeMas, generos, misAnadidas, porMes, repetidas, ultimas, type Anadida, type Anadidas,
 } from '../anadidas';
@@ -88,8 +89,7 @@ function pintar(ctx: Ctx, a: Anadidas) {
   };
   q('an-stats').removeAttribute('aria-busy');
   const esteAnio = xs.filter((x) => x.ms !== null && new Date(x.ms).getFullYear() === hoy.getFullYear()).length;
-  const cn = ctx.vista.querySelector('[data-cn="an"]');
-  if (cn) cn.textContent = num(xs.length);
+  cifraPestana(ctx.vista, 'an', num(xs.length));
   ponerStat('total', num(xs.length), xs.length ? `en ${cuantos(new Set(xs.map((x) => x.pl.id)).size, 'playlist', 'playlists')}` : '');
   ponerStat('dist', num(distintas(xs)));
   ponerStat('art', num(artistasDistintos(xs)));

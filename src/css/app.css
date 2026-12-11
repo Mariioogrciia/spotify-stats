@@ -373,12 +373,13 @@ footer.autor .redes a:focus-visible { outline: 2px solid var(--ink); outline-off
   .entrar .hero { padding: 26px 32px; }
 }
 
-/* ---- Biblioteca en pestañas (solo en el móvil; en el escritorio se ve todo, como siempre) ---- */
+/* ---- Pestañas dentro de cada página (solo en el móvil; en el escritorio se ve todo, como siempre). src/pestanas.ts ---- */
 .pestanas, .pest-sig { display: none; }
 @media (max-width: 720px) {
   .pest-fuera { display: none !important; }
-  #stats { display: none; }
-  .pestanas { display: flex; position: sticky; top: var(--head-h); z-index: 5; margin: -4px -12px 0; padding: 8px 12px; background: var(--bg); }
+  /* Las cifras de arriba de la Biblioteca ya van en las pestañas. */
+  .stats.en-pestanas { display: none; }
+  .pestanas:not([hidden]) { display: flex; position: sticky; top: var(--head-h); z-index: 5; margin: -4px -12px 0; padding: 8px 12px; background: var(--bg); }
   .pest-sig { display: flex; justify-content: flex-end; }
   .pest-sig:empty { display: none; }
   /* La portada, en pequeño: la foto al lado del nombre, para que las pestañas se vean sin bajar. */
@@ -386,4 +387,6 @@ footer.autor .redes a:focus-visible { outline: 2px solid var(--ink); outline-off
   .hero-mini .nm { font-size: 34px !important; white-space: normal; overflow-wrap: anywhere; line-height: .95; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .hero-mini p { font-size: 13px; margin-top: 6px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .hero-mini .actions { display: none; }
+  /* En Recientes la portada lleva su gráfico: en el móvil, sin la foto grande. */
+  .hero-foto-fuera:not(.hero-vacio) > :is(.hero-art, .sk-art) { display: none; }
 }

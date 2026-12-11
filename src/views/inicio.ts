@@ -1,4 +1,5 @@
 // Inicio: tu nº 1 en grande, el resto de tu cartel, tus canciones y los nuevos del mes, con la API de Spotify.
+import { activarPestanas, htmlPestanas, htmlSiguiente, type Pestanas } from '../pestanas';
 import type { Artist, TimeRange, Track } from '../api';
 import { ajustarTextos } from '../fit';
 import { PERIODO, state, type Tab } from '../store';
@@ -12,33 +13,38 @@ const ver = (tab: Tab, texto: string) => `<a href="#${tab}">${texto}</a>`;
 
 let turno = 0;
 
+const PESTANAS: Pestanas = [['cartel', 'Tu cartel'], ['canciones', 'Tus canciones'], ['nuevos', 'Nuevos'], ['compat', 'Compatibilidad']];
+
 export function pintarInicio(vista: HTMLElement, { alCaducar }: { alCaducar: () => void }) {
   vista.innerHTML = `
     <div class="title-row">
       <div><h1>Hola, ${esc(primerNombre(state.user))}</h1><p class="sub" id="sub"></p></div>
       ${segHtml()}
     </div>
-    <section class="card hero" id="hero" aria-label="Tu nº 1"></section>
-    <section class="card" id="resto">
+    <section class="card hero hero-mini" id="hero" aria-label="Tu nº 1"></section>
+    ${htmlPestanas('inicio', PESTANAS, 'Qué parte del inicio')}
+    <section class="card" id="resto" data-pest="cartel">
       <div class="sec-head"><h2>El resto de tu cartel</h2>${ver('artistas', 'Ver los 50')}</div>
       <ol class="tiles big" id="big"></ol>
       <ol class="tiles small" id="small"></ol>
     </section>
     <div class="two">
-      <section class="card">
+      <section class="card" data-pest="canciones">
         <div class="sec-head"><div><h2>Tus canciones</h2><p id="tracks-sub"></p></div>${ver('canciones', 'Ver las 50')}</div>
         <ol class="setlist fill" id="tracks"></ol>
       </section>
-      <section class="card">
+      <section class="card" data-pest="nuevos">
         <div class="sec-head"><div><h2>Nuevos en tu cartel</h2><p>Este mes sí, en todo el año no.</p></div>${ver('artistas', 'Ver todos')}</div>
         <ol class="plist fill" id="new"></ol>
       </section>
     </div>
-    <section class="card wr-entrada compat-entrada" aria-labelledby="compat-h">
+    <section class="card wr-entrada compat-entrada" data-pest="compat" aria-labelledby="compat-h">
       <div><h2 id="compat-h">¿Cuánto os parecéis?</h2><p>Manda tu tarjeta de gustos a un amigo y mirad vuestra compatibilidad musical.</p></div>
       <a class="btn btn-ink" href="#compatibilidad">VER COMPATIBILIDAD</a>
     </section>
+    ${htmlSiguiente()}
     ${credito()}`;
+  activarPestanas(vista, 'inicio', PESTANAS);
 
   escucharPeriodo(vista, () => periodo(vista, alCaducar));
   periodo(vista, alCaducar);

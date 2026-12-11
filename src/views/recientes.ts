@@ -1,5 +1,6 @@
 // Recientes: tus 50 últimas escuchas en sesiones, día a día, la música del último día hora a hora y, de las 50,
 // a qué hora escuchas y quién más suena.
+import { activarPestanas, htmlPestanas, htmlSiguiente, type Pestanas } from '../pestanas';
 import type { PlayHistory, Track } from '../api';
 import { apuntar, recientes } from '../diario';
 import { msAhora, sinApuntar, sonandoAhora } from '../envivo';
@@ -93,26 +94,31 @@ const EXPLICA = explicacion('De dónde sale esto', [
   'Para ir más atrás está el <a href="#historial">Historial</a>: cada vez que abres la app, estas 50 se guardan en tu diario de escuchas.',
 ]);
 
+const PESTANAS: Pestanas = [['dias', 'Día a día'], ['horas', 'A qué hora'], ['quien', 'Quién suena'], ['info', 'De dónde sale']];
+
 export function pintarRecientes(vista: HTMLElement, { alCaducar }: { alCaducar: () => void }) {
   ultimos = null;
   vista.innerHTML = `
     <div class="title-row">
       <div><h1>Recientes</h1><p class="sub" id="sub">Tus últimas escuchas, agrupadas en sesiones.</p></div>
     </div>
-    ${EXPLICA}
-    <section class="card hero" id="hero" aria-label="Tu último día con música"></section>
+    ${EXPLICA.replace('<aside ', '<aside data-pest="info" ')}
+    <section class="card hero hero-foto-fuera" id="hero" aria-label="Tu último día con música"></section>
+    ${htmlPestanas('recientes', PESTANAS, 'Qué parte de tus recientes')}
     <div class="two" id="ritmo" hidden>
-      <section class="card">
+      <section class="card" data-pest="horas">
         <div class="sec-head"><div><h2>A qué hora escuchas</h2><p id="horas-sub"></p></div></div>
         <figure class="chart" id="horas"></figure>
       </section>
-      <section class="card">
+      <section class="card" data-pest="quien">
         <div class="sec-head"><div><h2>Quién suena estos días</h2><p id="quien-sub"></p></div></div>
         <div class="fill" id="quien"></div>
       </section>
     </div>
-    <div class="dias" id="dias"></div>
+    <div class="dias" id="dias" data-pest="dias"></div>
+    ${htmlSiguiente()}
     ${credito()}`;
+  activarPestanas(vista, 'recientes', PESTANAS);
   const dias = vista.querySelector<HTMLElement>('#dias')!;
   dias.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('.ses .more');

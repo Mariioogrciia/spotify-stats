@@ -2501,6 +2501,40 @@ const ESCENARIOS = {
     await ctx.close();
   },
 
+  // Las pestañas de dentro de cada página, en el móvil (la Biblioteca y el Historial se prueban en los suyos).
+  async pestanasMovil(b) {
+    const paginas = [
+      ['', 'cartel|canciones|nuevos|compat', { canciones: '#tracks', compat: '.compat-entrada' }],
+      ['#artistas', 'cartel|siempre|generos|semanas', { generos: '#generos', semanas: '#evo' }],
+      ['#canciones', 'setlist|repetidos|cifras|epocas', { cifras: '#cifras', epocas: '#dec' }],
+      ['#recientes', 'dias|horas|quien|info', { horas: '#horas', quien: '#quien', info: '.explica' }],
+    ];
+    for (const [hash, tabs, ver] of paginas) {
+      const nom = (hash || '#inicio').slice(1);
+      const S = escenario();
+      const { ctx, p, errs } = await abrir(b, S, { hash, w: 390, h: 844, movil: true, dsf: 2, reloj: AHORA_FIJO });
+      if (!hash) await esperarInicio(p); else await esperarBiblioteca(p);
+      const ts = await p.$$eval('#pestanas button:not([hidden])', (n) => n.map((x) => x.dataset.pestIr));
+      ok(ts.join('|') === tabs, `${nom}: sus pestañas`, ts);
+      const arriba = await p.$eval('#pestanas', (el) => el.getBoundingClientRect().bottom);
+      ok(arriba < 844 - 140, `${nom}: las pestañas se ven sin bajar`, arriba);
+      await captura(p, `pestanas-${nom}-movil`);
+      for (const [k, sel] of Object.entries(ver)) {
+        ok(await p.isHidden(sel), `${nom}: «${k}» no se ve antes de tocarla`);
+        await p.click(`#pestanas [data-pest-ir="${k}"]`);
+        ok(await p.isVisible(sel) && (await p.$eval('#pestanas [aria-pressed="true"]', (x) => x.dataset.pestIr)) === k, `${nom}: al tocar «${k}», se ve`);
+        const d = await desborde(p);
+        ok(d.scroll <= 0 && !d.fuera.length, `${nom}: sin desborde en «${k}»`, d);
+      }
+      // En el escritorio, sin pestañas y todo a la vista.
+      await p.setViewportSize({ width: 1440, height: 900 });
+      await p.waitForTimeout(100);
+      ok(await p.isHidden('#pestanas') && (await p.$$eval('.pest-fuera', (n) => n.filter((x) => getComputedStyle(x).display === 'none').length)) === 0, `${nom}: en el escritorio, todo a la vista`);
+      ok(errs.length === 0, `${nom}: sin errores de consola`, errs);
+      await ctx.close();
+    }
+  },
+
   async historialMovil(b) {
     const h = hist();
     const S = escenario({ recientes: 'vacio' });
@@ -2508,10 +2542,20 @@ const ESCENARIOS = {
     await p.waitForSelector('.subir');
     await subir(p, h.zipAmpliado);
     await esperarHistorial(p);
+    // En el móvil, en pestañas: al entrar, «Artistas»; el mapa de calor, en «Cuándo».
+    const tabsH = await p.$$eval('#pestanas button:not([hidden])', (n) => n.map((x) => x.dataset.pestIr));
+    ok(tabsH.join('|') === 'artistas|canciones|cuando|como|logros|podcast|info', 'móvil: el historial, en pestañas', tabsH);
+    ok(await p.isVisible('#cartel') && await p.isHidden('#logros-card') && await p.isVisible('#stats'), 'móvil: al entrar, los artistas (y las cifras siempre a la vista)');
+    await p.click('#pestanas [data-pest-ir="cuando"]');
+    await p.waitForSelector('#calor svg');
     const svg = await p.$eval('#calor svg', (s) => { const r = s.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
     ok(svg[1] > svg[0] && (await p.$$('#calor g.cell')).length === 168, 'móvil: el mapa de calor, girado (las horas hacia abajo)', svg);
     const filas = await p.$$eval('#anios button', (n) => new Set(n.map((x) => Math.round(x.getBoundingClientRect().top))).size);
     ok(filas === 2 && await p.$eval('#anios', (n) => n.scrollWidth <= n.clientWidth), 'móvil: los años se ven todos, en dos filas', filas);
+    await p.click('#pestanas [data-pest-ir="como"]');
+    ok(await p.isVisible('#facts') && await p.isHidden('#cartel'), 'móvil: «Cómo escuchas» enseña sus tarjetas y no las demás');
+    await captura(p, 'historial-movil-como');
+    await p.click('#pestanas [data-pest-ir="artistas"]');
     ok(await p.$$eval('#facts .sin-foto, #facts img', (n) => n.every((x) => getComputedStyle(x).display !== 'inline')), 'móvil: las fotos de las curiosidades, en su sitio');
     await p.click('#ver-art');
     ok(await p.$eval('#art-100', (n) => getComputedStyle(n).gridTemplateColumns.split(' ').length === 1), 'móvil: la lista de los 100, en una columna');

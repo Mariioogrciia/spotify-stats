@@ -1,5 +1,6 @@
 // Canciones: tu setlist con lo que sube y baja, los artistas que más se repiten, tu top en cifras, de qué época es
 // y cuánto duran sus canciones.
+import { activarPestanas, htmlPestanas, htmlSiguiente, type Pestanas } from '../pestanas';
 import type { TimeRange, Track } from '../api';
 import { epocas } from '../biblioteca';
 import { ajustarTextos } from '../fit';
@@ -16,14 +17,17 @@ import {
 const A_LA_VISTA = 10;
 let turno = 0;
 
+const PESTANAS: Pestanas = [['setlist', 'Tu setlist'], ['repetidos', 'Repetidos'], ['cifras', 'En cifras'], ['epocas', 'Épocas']];
+
 export function pintarCanciones(vista: HTMLElement, { alCaducar }: { alCaducar: () => void }) {
   vista.innerHTML = `
     <div class="title-row">
       <div><h1>Tus canciones</h1><p class="sub" id="sub"></p></div>
       ${segHtml()}
     </div>
-    <section class="card hero" id="hero" aria-label="Tu canción nº 1"></section>
-    <section class="card" id="setlist">
+    <section class="card hero hero-mini" id="hero" aria-label="Tu canción nº 1"></section>
+    ${htmlPestanas('canciones', PESTANAS, 'Qué parte de tus canciones')}
+    <section class="card" id="setlist" data-pest="setlist">
       <div class="sec-head"><div><h2>Tu setlist</h2><p id="setlist-sub"></p></div></div>
       <ol class="tiles big" id="t1"></ol>
       <ol class="tiles small" id="t2"></ol>
@@ -31,26 +35,28 @@ export function pintarCanciones(vista: HTMLElement, { alCaducar }: { alCaducar: 
       <button class="more" type="button" id="ver" aria-controls="t3" aria-expanded="false" hidden></button>
     </section>
     <div class="two">
-      <section class="card">
+      <section class="card" data-pest="repetidos">
         <div class="sec-head"><div><h2>Repetidos en tu top</h2><p id="rep-sub">Artistas con más canciones en tu top.</p></div></div>
         <div class="fill" id="rep"></div>
       </section>
-      <section class="card">
+      <section class="card" data-pest="cifras">
         <div class="sec-head"><div><h2>Tu top, en cifras</h2><p id="cifras-sub">Lo que suman tus canciones.</p></div></div>
         <ul class="mini-stats fill" id="cifras"></ul>
       </section>
     </div>
     <div class="two">
-      <section class="card">
+      <section class="card" data-pest="epocas">
         <div class="sec-head"><div><h2>De qué época es tu top</h2><p id="dec-sub"></p></div></div>
         <figure class="chart" id="dec"></figure>
       </section>
-      <section class="card">
+      <section class="card" data-pest="cifras">
         <div class="sec-head"><div><h2>Cuánto duran</h2><p id="dur-sub"></p></div></div>
         <figure class="chart" id="dur"></figure>
       </section>
     </div>
+    ${htmlSiguiente()}
     ${credito()}`;
+  activarPestanas(vista, 'canciones', PESTANAS);
 
   const q = (id: string) => vista.querySelector<HTMLElement>(`#${id}`)!;
   const ver = verTodo(q('ver') as HTMLButtonElement, q('t3'), 'las');

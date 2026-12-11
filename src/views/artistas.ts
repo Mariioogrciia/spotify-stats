@@ -1,4 +1,5 @@
 // Artistas: tu cartel completo con lo que sube y baja, los que están en tus tres tops y tus géneros.
+import { activarPestanas, htmlPestanas, htmlSiguiente, type Pestanas } from '../pestanas';
 import type { Artist, TimeRange } from '../api';
 import { ajustarTextos } from '../fit';
 import { evolucion, leerFotos } from '../evolucion';
@@ -14,14 +15,17 @@ import {
 const A_LA_VISTA = 18;
 let turno = 0;
 
+const PESTANAS: Pestanas = [['cartel', 'Tu cartel'], ['siempre', 'Siempre'], ['generos', 'Géneros'], ['semanas', 'Semana a semana']];
+
 export function pintarArtistas(vista: HTMLElement, { alCaducar }: { alCaducar: () => void }) {
   vista.innerHTML = `
     <div class="title-row">
       <div><h1>Tus artistas</h1><p class="sub" id="sub"></p></div>
       ${segHtml()}
     </div>
-    <section class="card hero" id="hero" aria-label="Tu nº 1"></section>
-    <section class="card" id="cartel">
+    <section class="card hero hero-mini" id="hero" aria-label="Tu nº 1"></section>
+    ${htmlPestanas('artistas', PESTANAS, 'Qué parte de tus artistas')}
+    <section class="card" id="cartel" data-pest="cartel">
       <div class="sec-head"><div><h2>Tu cartel completo</h2><p id="cartel-sub"></p></div></div>
       <ol class="tiles big" id="t1"></ol>
       <ol class="tiles small" id="t2"></ol>
@@ -30,20 +34,22 @@ export function pintarArtistas(vista: HTMLElement, { alCaducar }: { alCaducar: (
       <button class="more" type="button" id="ver" aria-controls="t4" aria-expanded="false" hidden></button>
     </section>
     <div class="two">
-      <section class="card">
+      <section class="card" data-pest="siempre">
         <div class="sec-head"><div><h2>Siempre en tu cartel</h2><p>En tus tres tops a la vez.</p></div><span class="sec-n" id="fieles-n"></span></div>
         <ol class="plist fill" id="fieles"></ol>
       </section>
-      <section class="card">
+      <section class="card" data-pest="generos">
         <div class="sec-head"><div><h2>Tus géneros</h2><p id="generos-sub">Cuántos de tus artistas tocan cada uno.</p></div></div>
         <div class="fill" id="generos"></div>
       </section>
     </div>
-    <section class="card" id="evo">
+    <section class="card" id="evo" data-pest="semanas">
       <div class="sec-head"><div><h2>Tu top del mes, semana a semana</h2><p id="evo-p"></p></div></div>
       <div id="evo-cuerpo"><ul class="leyenda" id="evo-ley"></ul><figure class="chart"><div id="evo-graf"></div><div id="evo-tabla"></div></figure></div>
     </section>
+    ${htmlSiguiente()}
     ${credito()}`;
+  activarPestanas(vista, 'artistas', PESTANAS);
 
   const q = (id: string) => vista.querySelector<HTMLElement>(`#${id}`)!;
   const ver = verTodo(q('ver') as HTMLButtonElement, q('t4'), 'los');
