@@ -16,7 +16,7 @@ img { display: block; }
 
 header.top { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 36px; padding: 14px 48px; background: var(--bg); border-bottom: 1px solid var(--line); }
 .brand { font: 900 30px/1 var(--display); letter-spacing: .01em; color: var(--ink); text-decoration: none; display: inline-flex; align-items: baseline; gap: 3px; }
-.brand::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+.brand-logo { display: block; height: 46px; width: auto; }
 nav.tabs { display: flex; gap: 2px; }
 nav.tabs a { text-decoration: none; padding: 8px 14px; font-weight: 600; font-size: 15px; color: var(--text-2); border-radius: 999px; }
 nav.tabs a[aria-current="page"] { background: var(--ink); color: var(--on-ink); }
@@ -73,6 +73,7 @@ nav.tabs a[aria-current="page"] { background: var(--ink); color: var(--on-ink); 
   body { padding-bottom: 150px; }
   header.top { padding: 12px 16px; gap: 10px; }
   .brand { font-size: 26px; }
+  .brand-logo { height: 40px; }
   nav.tabs { display: none; }
     .avatar { width: 34px; height: 34px; }
   .sec-head h2 { font-size: 26px; }

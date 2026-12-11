@@ -10,6 +10,7 @@ import { ApiError, getMe } from './api';
 import { getAccessToken, handleRedirect, hasClientId, haySesion, login, logout, SinConexion } from './auth';
 import { apuntarRecientes, seguirApuntando } from './diario';
 import { ajustarTextos } from './fit';
+import { marca } from './logo';
 import { alVolverDeSpotify, urlDeArranque } from './nativo';
 import { colorDeBarra, seguirAlSistema } from './paleta';
 import { marcarPestana, pintarShell, quitarShell } from './shell';
@@ -76,7 +77,7 @@ function entrar(error?: unknown) {
 /** El Historial sin cuenta: subes tu zip y ves lo que sale, sin entrar con Spotify (con las portadas de las canciones por el oEmbed de Spotify; los artistas, sin foto). */
 function soloZip() {
   app.innerHTML = `
-    <header class="top"><a class="brand" href="#">Escuchas</a><span class="spacer"></span>
+    <header class="top"><a class="brand" href="#">${marca}</a><span class="spacer"></span>
       <a class="btn btn-ink solo-zip-entrar" href="#">ENTRAR CON SPOTIFY</a></header>
     <main><div class="layout solo-zip"><div class="content" id="vista" tabindex="-1"></div>${pieAutor()}</div></main>`;
   state.tab = 'historial';

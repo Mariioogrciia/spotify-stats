@@ -4,6 +4,7 @@ import { clavePropia } from './auth';
 import type { User } from './api';
 import { montarRail } from './ancho';
 import { pieAutor } from './autor';
+import { marca } from './logo';
 import { aplicarPaleta, paletaActual, PALETAS, type Paleta } from './paleta';
 import { TABS, type Tab } from './store';
 import { esc, icon, pickImage, primerNombre } from './ui';
@@ -26,7 +27,7 @@ export function pintarShell(app: HTMLElement, user: User, { salir }: { salir: ()
   app.innerHTML = `
     <button class="saltar" type="button">Saltar al contenido</button>
     <header class="top">
-      <a class="brand" href="#inicio">Escuchas</a>
+      <a class="brand" href="#inicio">${marca}</a>
       <nav class="tabs" aria-label="Secciones">${TABS.map(([id, l]) => `<a href="#${id}" data-tab="${id}">${l}</a>`).join('')}</nav>
       <span class="spacer"></span>
       <div class="cuenta-wrap">

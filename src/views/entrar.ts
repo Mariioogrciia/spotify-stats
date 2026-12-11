@@ -1,6 +1,7 @@
 // Entrar: la portada de la app sin sesión. Un cartel con lo que vas a ver y el botón para entrar con Spotify.
 import { clavePropia, redirectUri } from '../auth';
 import { pieAutor } from '../autor';
+import { marca } from '../logo';
 import { esNativa } from '../nativo';
 import { logoCredito } from '../paleta';
 import { esc, icon } from '../ui';
@@ -15,7 +16,7 @@ const punto = '<span class="dot" aria-hidden="true"></span>';
 export function pintarEntrar(app: HTMLElement, { conClientId, error, reintentar = false }: { conClientId: boolean; error?: unknown; reintentar?: boolean }) {
   const propia = !!clavePropia();
   app.innerHTML = `
-    <header class="top"><a class="brand" href="${esNativa ? '#' : esc(redirectUri())}">Escuchas</a></header>
+    <header class="top"><a class="brand" href="${esNativa ? '#' : esc(redirectUri())}">${marca}</a></header>
     <main class="entrar">
       <section class="card hero">
         <div class="entrar-texto">

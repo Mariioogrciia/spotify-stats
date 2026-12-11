@@ -2,6 +2,7 @@
 // te dé de alta. Se llega con #tu-clave (o #tu-clave/<Client ID>, el enlace que un amigo te manda con la suya).
 import { clavePropia, esClientId, guardarClavePropia, hayClaveApp, redirectUri } from '../auth';
 import { pieAutor } from '../autor';
+import { marca } from '../logo';
 import { esNativa } from '../nativo';
 import { logoCredito } from '../paleta';
 import { esc, icon } from '../ui';
@@ -38,7 +39,7 @@ export function pintarClave(app: HTMLElement, propuesta = '', { alGuardar }: { a
   const deAmigo = esClientId(propuesta) && propuesta.toLowerCase() !== actual;
   const uri = redirectUri();
   app.innerHTML = `
-    <header class="top"><a class="brand" href="#">Escuchas</a></header>
+    <header class="top"><a class="brand" href="#">${marca}</a></header>
     <main class="entrar clave">
       <section class="card hero">
         <div class="entrar-texto">
