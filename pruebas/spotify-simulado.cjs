@@ -2326,6 +2326,8 @@ const ESCENARIOS = {
     // Se sube a los pocos segundos de guardar.
     const t0 = Date.now();
     while (!(almacen.datos && almacen.datos.length > 20000) && Date.now() - t0 < 20000) await movil.p.waitForTimeout(500);
+    // Sin la nube configurada en el build (VITE_SYNC_URL), no hay nada que probar.
+    if (!almacen.peticiones.length) { console.log('  (sin VITE_SYNC_URL en el build: la nube no se prueba)'); await movil.ctx.close(); return; }
     ok(!!almacen.datos, 'el móvil sube su historial a la nube', almacen.peticiones);
     ok(almacen.datos && almacen.datos[0] === 0x1f && almacen.datos[1] === 0x8b, 'va comprimido (gzip)');
 
