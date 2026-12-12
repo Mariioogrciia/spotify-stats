@@ -110,6 +110,10 @@ export const playlistEntera = (id: string) => fresco(`bib-pl-${id}`, REFRESCO, a
 
 // ---- Lo que cuentan ----
 export const esPlaylistMia = (p: Pick<PlaylistLite, 'owner'>, yo: string) => p.owner?.id === yo;
+/** Tuya (la creaste tú), colaboras (es de otro pero colaborativa: puedes añadir) o guardada (de otro, solo la sigues). */
+export type TipoPlaylist = 'mia' | 'colabora' | 'otros';
+export const tipoPlaylist = (p: Pick<PlaylistLite, 'owner' | 'collaborative'>, yo: string): TipoPlaylist =>
+  esPlaylistMia(p, yo) ? 'mia' : p.collaborative ? 'colabora' : 'otros';
 export const cuantasTiene = (p: PlaylistLite) => (p.items ?? p.tracks)?.total;
 
 /** El año en que salió una canción (0 si Spotify no lo sabe: archivos locales o fechas «0000»). */

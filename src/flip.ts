@@ -95,6 +95,18 @@ export function animar(root: ParentNode, antes: Medidas) {
   }
 }
 
+/**
+ * Vuelve a poner las flechas vigentes en lo que se acaba de cambiar sin pasar por animar (una foto que llega tarde
+ * y sustituye a su fila, por ejemplo).
+ */
+export function reponerFlechas(root: ParentNode) {
+  const ahora = Date.now();
+  for (const [k, el] of claves(root)) {
+    const f = flechas.get(k);
+    if (f && f.hasta > ahora && !el.querySelector('.flip-mov')) ponerFlecha(el, f.d);
+  }
+}
+
 /** Quita las flechas cuando caducan, sin esperar a que se vuelva a pintar. */
 setInterval(() => {
   const ahora = Date.now();

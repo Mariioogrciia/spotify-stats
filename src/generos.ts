@@ -159,3 +159,18 @@ export function alLlegarGeneros(el: Element, fn: () => void) {
   const h = () => { if (!el.isConnected) removeEventListener('generos', h); else fn(); };
   addEventListener('generos', h);
 }
+
+/**
+ * Los géneros de unos artistas (por id de Spotify), esperando a MusicBrainz como mucho `ms`. Para lo que no se puede
+ * pintar a medias, como la tarjeta de compatibilidad: si una tarjeta va sin géneros, la cifra sale otra.
+ */
+export async function generosDe(ids: string[], ms = 12000): Promise<Map<string, string[]>> {
+  await cargado;
+  const faltan = [...new Set(ids.filter((id) => id && !vigente(id)))];
+  if (faltan.length && Date.now() >= caidoHasta) {
+    await Promise.race([Promise.allSettled(faltan.map(encargar)), new Promise((r) => setTimeout(r, ms))]);
+  }
+  const m = new Map<string, string[]>();
+  for (const id of ids) { const c = vigente(id); if (c?.g.length) m.set(id, c.g); }
+  return m;
+}

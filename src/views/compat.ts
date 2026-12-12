@@ -1,10 +1,15 @@
 // Compatibilidad: comparte tu tarjeta de gustos en un enlace y, al abrir la de un amigo, cuánto os parecéis.
 // #compatibilidad sin más: tu tarjeta y dónde pegar la suya. #compatibilidad/<código>: la comparación.
-import { codificar, comparar, decodificar, frase, hacerTarjeta, tarjetaCorta, type Tarjeta } from '../compat';
+import { codificar, comparar, decodificar, frase, hacerTarjeta, rellenarGeneros, tarjetaCorta, type Tarjeta } from '../compat';
+import { generosDe } from '../generos';
 import { esNativa } from '../nativo';
 import { state } from '../store';
-import { esc, icon, primerNombre } from '../ui';
-import { conAviso, credito, FUERA, siFalla, topArtistas, topCanciones } from './piezas';
+import type { Artist } from '../api';
+import { getTrack } from '../api';
+import { esc, icon, pickImage, primerNombre } from '../ui';
+import { conAviso, credito, foto, FUERA, siFalla, topArtistas, topCanciones } from './piezas';
+
+const clave = (x: string) => x.trim().toLocaleLowerCase('es');
 
 const SPOTIFY = 'https://open.spotify.com/';
 let turno = 0;
@@ -12,7 +17,11 @@ let turno = 0;
 /** Mi tarjeta, con los tops de 6 meses (los mismos que ya se piden en Inicio y Artistas). */
 async function miTarjeta(): Promise<Tarjeta> {
   const [a, t] = await Promise.all([topArtistas('medium_term'), topCanciones('medium_term')]);
-  return hacerTarjeta(primerNombre(state.user) || 'Alguien', a?.items ?? [], t?.items ?? []);
+  // Los géneros llegan de MusicBrainz por detrás: la tarjeta los espera, que sin ellos la cifra sale otra.
+  const artistas = a?.items ?? [];
+  const mapa = await generosDe(artistas.filter((x) => !x.genres?.length).map((x) => x.id));
+  const conG = artistas.map((x) => (x.genres?.length ? x : { ...x, genres: mapa.get(x.id) ?? [] }));
+  return hacerTarjeta(primerNombre(state.user) || 'Alguien', conG, t?.items ?? []);
 }
 
 /** La dirección para compartir: la pública si se ha configurado; en la web, esta misma; en la app, solo el código. */
@@ -115,7 +124,7 @@ async function abrirQr(url: string, volver: HTMLElement) {
 
 async function resultado(el: HTMLElement, codigo: string, mia: Promise<Tarjeta>, vigente: () => boolean, alCaducar: () => void, otraVez: () => void) {
   el.innerHTML = '<section class="card hero hero-num" aria-busy="true"><div class="hero-text" aria-hidden="true"><span class="sk sk-nm"></span><span class="sk sk-l"></span></div></section>';
-  const suya = await decodificar(codigo);
+  let suya = await decodificar(codigo);
   if (!vigente()) return;
   if (!suya) {
     el.innerHTML = `<section class="card"><div class="aviso">${icon('alerta')}<b>Este enlace no se entiende</b><p>Puede que se haya cortado al copiarlo. Pide a tu amigo que te lo mande otra vez.</p></div></section>`;
@@ -124,29 +133,77 @@ async function resultado(el: HTMLElement, codigo: string, mia: Promise<Tarjeta>,
   let yo: Tarjeta;
   try { yo = await mia; } catch (e) { if (vigente()) siFalla(e, alCaducar, () => conAviso(el, e, otraVez)); return; }
   if (!vigente()) return;
+  // Una tarjeta hecha antes de que llegaran los géneros: se le ponen aquí, de MusicBrainz, por id de artista.
+  const sinG = suya.a.filter((x) => x[0] && !x[2].length).map((x) => x[0]);
+  if (sinG.length) { suya = rellenarGeneros(suya, await generosDe(sinG)); if (!vigente()) return; }
   const c = comparar(yo, suya), n = esc(suya.n);
   const misma = JSON.stringify(yo.a) === JSON.stringify(suya.a);
+  // Las fotos: las de tus artistas (los de 6 meses, ya pedidos). Los en común están en tu top, así que casi siempre hay.
+  const tops = await topArtistas('medium_term').catch(() => null);
+  if (!vigente()) return;
+  const fotos = new Map<string, Artist>();
+  for (const a of tops?.items ?? []) { fotos.set(a.id, a); fotos.set(clave(a.name), a); }
+  const fotoDe = (id: string, nombre: string, css: number) => foto((fotos.get(id) ?? fotos.get(clave(nombre)))?.images, css, { icono: 'mic', alt: '' });
   const art = (id: string, nombre: string) => `<a href="${esc(id ? `${SPOTIFY}artist/${id}` : `${SPOTIFY}search/${encodeURIComponent(nombre)}`)}" ${FUERA}>${esc(nombre)}</a>`;
   const lista = (xs: { id: string; nombre: string }[]) => xs.length ? `<ol class="compat-lista">${xs.map((x) => `<li>${art(x.id, x.nombre)}</li>`).join('')}</ol>` : '<p class="vacio">Nada: os lo sabéis todo el uno del otro.</p>';
   const p = c.puente;
+  const yoNombre = esc(yo.n), miFoto = pickImage(state.user?.images, 96);
+  const inicial = (x: string) => esc([...x.trim()][0]?.toLocaleUpperCase('es') ?? '?');
+  const circulo = (cls: string, quien: string, av: string, top: string | undefined, quienTop: string) => `
+    <div class="cara-c ${cls}"><span class="cara-av">${av}</span><b>${quien}</b>${top ? `<small>${quienTop} nº 1<br>${esc(top)}</small>` : ''}</div>`;
+  // Los tres primeros en común, como cabezas de cartel (el primero, más grande).
+  const cartel = c.artistas.slice(0, 3);
   el.innerHTML = `
-    <section class="card hero hero-num compat-hero" aria-label="Vuestra compatibilidad">
-      <div class="hero-text"><span class="fig" data-fit="140">${c.pct} %</span>
-        <p><strong>${esc(frase(c.pct))}.</strong> Tú y ${n}${misma ? ' (es tu propia tarjeta: claro que sois iguales)' : ''}.
+    <section class="card compat-hero cara" aria-label="Vuestra compatibilidad: ${c.pct} %">
+      <div class="cara-venn">
+        ${circulo('yo', 'Tú', miFoto ? `<img src="${esc(miFoto)}" alt="" width="96" height="96">` : inicial(yoNombre), yo.a[0]?.[1], 'Tu')}
+        ${circulo('el', n, inicial(suya.n), suya.a[0]?.[1], 'Su')}
+        <span class="fig" data-pct="${c.pct}">${c.pct} %</span>
+      </div>
+      <div class="hero-text cara-txt">
+        <span class="cara-kicker">Escuchas presenta</span>
+        <h2 class="cara-h">Tú <span aria-hidden="true">×</span><span class="sr">y</span> ${n}</h2>
+        <span class="cara-sello">${esc(frase(c.pct))}</span>
+        <p>Tú y ${n}${misma ? ' (es tu propia tarjeta: claro que sois iguales)' : ''}.
           ${c.artistas.length ? `Compartís ${c.artistas.length === 1 ? 'un artista' : `${c.artistas.length} artistas`} en vuestros tops` : 'No compartís ningún artista en vuestros tops'}${c.generos.length ? ` y os va ${esc(c.generos.slice(0, 2).join(' y '))}` : ''}.</p>
-        ${p ? `<p class="compat-puente">${icon('note')}<span>Vuestra canción puente: <a href="${esc(p.id ? `${SPOTIFY}track/${p.id}` : `${SPOTIFY}search/${encodeURIComponent(`${p.nombre} ${p.artista}`)}`)}" ${FUERA}><b>${esc(p.nombre)}</b></a>, de ${esc(p.artista)}${p.deLosDos ? ', en el top de los dos.' : `, de las que más pone ${n}.`}</span></p>` : ''}
+        ${cartel.length ? `<p class="cara-lineup" aria-label="En común"><span class="t1">${esc(cartel[0].nombre)}</span>${cartel.length > 1 ? `<span class="t2">${cartel.slice(1).map((x) => esc(x.nombre)).join('<i aria-hidden="true"></i>')}</span>` : ''}</p>` : ''}
+        ${p ? `<p class="compat-puente">${p.id ? fotoPortada(p.id) : icon('note')}<span><small>Vuestra canción puente</small><a href="${esc(p.id ? `${SPOTIFY}track/${p.id}` : `${SPOTIFY}search/${encodeURIComponent(`${p.nombre} ${p.artista}`)}`)}" ${FUERA}><b>${esc(p.nombre)}</b></a>, de ${esc(p.artista)}${p.deLosDos ? ', en el top de los dos.' : `, de las que más pone ${n}.`}</span></p>` : ''}
       </div>
     </section>
-    <div class="two">
-      <section class="card">
-        <div class="sec-head"><div><h2>En común</h2><p>Los artistas que estáis los dos, por puesto.</p></div></div>
-        <div>${c.artistas.length ? `<ol class="setlist compat-comun">${c.artistas.slice(0, 10).map((x) => `<li><span class="n">${x.tuPuesto}</span><div><b>${art(x.id, x.nombre)}</b><span class="meta"><span>Tu nº ${x.tuPuesto} · Su nº ${x.suPuesto}</span></span></div></li>`).join('')}</ol>`
-          : '<p class="vacio">Ninguno todavía. Abajo tenéis por dónde empezar.</p>'}
-        ${c.generos.length ? `<h3 class="compat-h3">Géneros que compartís</h3><p class="compat-gen">${c.generos.map((g) => `<span>${esc(g)}</span>`).join('')}</p>` : ''}</div>
-      </section>
-      <section class="card">
-        <div class="sec-head"><div><h2>Para descubrir</h2><p>Lo que más escucha cada uno y el otro no tiene en su top.</p></div></div>
-        <div class="compat-dos"><div><h3 class="compat-h3">De ${n}, para ti</h3>${lista(c.paraTi)}</div><div><h3 class="compat-h3">Tuyo, para ${n}</h3>${lista(c.paraEl)}</div></div>
-      </section>
-    </div>`;
+    <section class="card">
+      <div class="sec-head"><div><h2>En común</h2><p>Los artistas que estáis los dos. La barra dice a quién le tira más: cuanto más amarilla, más arriba en tu top.</p></div></div>
+      ${c.artistas.length ? `<ol class="compat-comun cara-arts">${c.artistas.slice(0, 8).map((x) => `<li>${fotoDe(x.id, x.nombre, 240)}<div><b>${art(x.id, x.nombre)}</b><span class="meta">Tu nº ${x.tuPuesto} · Su nº ${x.suPuesto}</span><i class="tira" style="--p:${Math.round(100 * x.suPuesto / (x.tuPuesto + x.suPuesto))}%" aria-hidden="true"></i></div></li>`).join('')}</ol>`
+        : '<p class="vacio">Ninguno todavía. Abajo tenéis por dónde empezar.</p>'}
+      ${c.generos.length ? `<h3 class="compat-h3">Géneros que compartís</h3><p class="compat-gen">${c.generos.map((g) => `<span>${esc(g)}</span>`).join('')}</p>` : ''}
+    </section>
+    <section class="card">
+      <div class="sec-head"><div><h2>Para descubrir</h2><p>Lo que más escucha cada uno y el otro no tiene en su top.</p></div></div>
+      <div class="compat-dos"><div><h3 class="compat-h3">De ${n}, para ti</h3>${lista(c.paraTi)}</div><div><h3 class="compat-h3">Tuyo, para ${n}</h3>${lista(c.paraEl)}</div></div>
+    </section>`;
+  contar(el.querySelector<HTMLElement>('.cara .fig')!, c.pct);
+  if (p?.id) void ponerPortada(el, p.id, vigente);
+}
+
+/** La cifra sube de 0 a su valor (sin movimiento si el sistema lo pide). */
+function contar(fig: HTMLElement, pct: number) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || pct === 0) return;
+  const t0 = performance.now(), dura = 900;
+  const paso = (t: number) => {
+    if (!fig.isConnected) return;
+    const k = Math.min(1, (t - t0) / dura), v = Math.round(pct * (1 - (1 - k) ** 3));
+    fig.textContent = `${v} %`;
+    if (k < 1) requestAnimationFrame(paso);
+  };
+  requestAnimationFrame(paso);
+}
+
+/** El hueco de la portada de la canción puente; se llena cuando llega de Spotify. */
+const fotoPortada = (id: string) => `<span class="cara-portada" data-track="${esc(id)}">${icon('note')}</span>`;
+async function ponerPortada(el: HTMLElement, id: string, vigente: () => boolean) {
+  const mias = await topCanciones('medium_term').catch(() => null);
+  const t = mias?.items?.find((x) => x.id === id) ?? await getTrack(id).catch(() => null);
+  const hueco = el.querySelector<HTMLElement>(`.cara-portada[data-track="${CSS.escape(id)}"]`);
+  const src = pickImage(t?.album?.images, 64);
+  if (!vigente() || !hueco || !src) return;
+  hueco.innerHTML = `<img src="${esc(src)}" alt="" width="64" height="64">`;
 }

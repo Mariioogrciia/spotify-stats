@@ -5,7 +5,7 @@
 import { ApiError, type Artist, type Image, type PlaylistLite, type SavedAlbum, type SavedTrack } from '../api';
 import { PERMISOS_BIBLIOTECA, tienePermiso } from '../auth';
 import {
-  albumesGuardados, artistasQueMas, cuantasTiene, epocas, esPlaylistMia, misPlaylists, playlistEntera, porAnioGuardado,
+  albumesGuardados, artistasQueMas, cuantasTiene, epocas, esPlaylistMia, misPlaylists, tipoPlaylist, playlistEntera, porAnioGuardado,
   primerMeGusta, primerosMeGusta, resumirPlaylist, seguidos, todosMeGusta, type ArtistaCuenta, type Epocas, type Lista,
   type PlaylistEntera,
 } from '../biblioteca';
@@ -27,7 +27,7 @@ let turno = 0;
 /** Cuántos se ven antes de «Ver los N». */
 const A_LA_VISTA = { pls: 12, sig: 16, alb: 16, can: 20 };
 /** El filtro de playlists elegido: se mantiene al abrir una playlist y volver. */
-let filtro: 'todas' | 'mias' | 'otros' = 'todas';
+let filtro: 'todas' | 'mias' | 'colabora' | 'otros' = 'todas';
 
 export const COLORES = { marca: 'var(--mark)', eje: 'var(--text-2)', valor: 'var(--ink)', linea: 'var(--line)' };
 const SIN_DATO = '—';
@@ -44,6 +44,13 @@ const $ = (vista: HTMLElement, id: string) => vista.querySelector<HTMLElement>(`
 /** Las descripciones de Spotify llegan con entidades y a veces con enlaces: aquí, solo el texto. */
 const textoPlano = (html?: string | null) => (html ? (new DOMParser().parseFromString(html, 'text/html').body.textContent ?? '').trim() : '');
 const duenio = (p: Pick<PlaylistLite, 'owner'>) => p.owner?.display_name || p.owner?.id || 'otra persona';
+/** Es de otra cuenta de Spotify que se llama igual que tú (por ejemplo, una cuenta vieja tuya): se dice, para no confundirla. */
+const otraCuenta = (p: Pick<PlaylistLite, 'owner'>) => {
+  const n = p.owner?.display_name?.trim().toLowerCase(), mio = state.user?.display_name?.trim().toLowerCase();
+  return !!n && n === mio && p.owner.id !== yo();
+};
+/** «De Lucía», o «De Mario García (otra cuenta)» si se llama como tú. */
+const deQuien = (p: Pick<PlaylistLite, 'owner'>) => `${duenio(p)}${otraCuenta(p) ? ' (otra cuenta)' : ''}`;
 
 export function pintarBiblioteca(vista: HTMLElement, { alCaducar }: { alCaducar: () => void }, sub: string) {
   const t = ++turno;
@@ -242,7 +249,8 @@ async function cargarPlaylists(ctx: Ctx, ver: Ver) {
 
 function pintarPlaylists(ctx: Ctx, l: Lista<PlaylistLite>, ver: Ver) {
   const q = (id: string) => $(ctx.vista, id), chips = q('pls-filtro'), sub = q('pls-sub');
-  const mias = l.items.filter((p) => esPlaylistMia(p, yo())), otras = l.items.filter((p) => !esPlaylistMia(p, yo()));
+  const de = (k: string) => l.items.filter((p) => tipoPlaylist(p, yo()) === k);
+  const mias = de('mia'), colabora = de('colabora'), otras = de('otros');
   if (!l.items.length) {
     chips.hidden = true;
     sub.textContent = '';
@@ -250,13 +258,14 @@ function pintarPlaylists(ctx: Ctx, l: Lista<PlaylistLite>, ver: Ver) {
     ver(0, false);
     return;
   }
-  const grupos = [['todas', 'Todas', l.items], ['mias', 'Tuyas', mias], ['otros', 'De otros', otras]] as const;
-  // Si todas son del mismo tipo, el filtro sobra.
-  chips.hidden = !mias.length || !otras.length;
-  if (chips.hidden) filtro = 'todas';
+  // Solo los grupos que tienen alguna; si todas son del mismo tipo, el filtro sobra.
+  const grupos = ([['todas', 'Todas', l.items], ['mias', 'Tuyas', mias], ['colabora', 'Colaboras', colabora], ['otros', 'Guardadas', otras]] as const)
+    .filter(([k, , xs]) => k === 'todas' || xs.length);
+  chips.hidden = grupos.length < 3;
+  if (!grupos.some(([k]) => k === filtro)) filtro = 'todas';
   const porDe = (p: PlaylistLite) => {
-    const n = cuantasTiene(p);
-    return [n !== undefined ? cuantos(n, 'canción', 'canciones') : '', esPlaylistMia(p, yo()) ? 'Tuya' : `De ${duenio(p)}`];
+    const n = cuantasTiene(p), t = tipoPlaylist(p, yo());
+    return [n !== undefined ? cuantos(n, 'canción', 'canciones') : '', t === 'mia' ? 'Tuya' : t === 'colabora' ? `Colaboras · de ${deQuien(p)}` : `De ${deQuien(p)}`];
   };
   const html = (p: PlaylistLite) => ficha({ href: `#biblioteca/${encodeURIComponent(p.id)}`, imgs: p.images, nombre: p.name, por: porDe(p) }, 130);
   const pintar = () => {
@@ -268,8 +277,14 @@ function pintarPlaylists(ctx: Ctx, l: Lista<PlaylistLite>, ver: Ver) {
     ver(xs.length, xs.length > A_LA_VISTA.pls);
     ajustarTextos(q('pls'));
   };
-  sub.textContent = `${mias.length && otras.length ? `${cuantos(mias.length, 'es tuya', 'son tuyas')} y ${num(otras.length)}, de otras personas.`
-    : mias.length ? 'Todas son tuyas.' : 'Todas son de otras personas.'}${nota(l, (n) => `Aquí, las ${n} primeras.`)}`;
+  const partes = [
+    mias.length ? cuantos(mias.length, 'es tuya', 'son tuyas') : '',
+    colabora.length ? `en ${num(colabora.length)} colaboras` : '',
+    otras.length ? `${num(otras.length)} ${otras.length === 1 ? 'es' : 'son'} de otras personas` : '',
+  ].filter(Boolean);
+  const frase = partes.length > 1 ? `${partes.slice(0, -1).join(', ')} y ${partes.at(-1)}.` : mias.length ? 'Todas son tuyas.'
+    : colabora.length ? 'En todas colaboras.' : 'Todas son de otras personas.';
+  sub.textContent = `${frase.charAt(0).toUpperCase()}${frase.slice(1)}${nota(l, (n) => `Aquí, las ${n} primeras.`)}`;
   chips.onclick = (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-filtro]');
     if (!b || b.dataset.filtro === filtro) return;
@@ -514,9 +529,9 @@ async function cargarPlaylist(ctx: Ctx, id: string, ver: Ver) {
 
 function pintarDetalle(ctx: Ctx, d: PlaylistEntera, ver: Ver) {
   const q = (id: string) => $(ctx.vista, id), hero = q('hero'), { p } = d;
-  const mia = esPlaylistMia(p, yo()), url = enlace(p.external_urls), desc = textoPlano(p.description);
+  const tipo = tipoPlaylist(p, yo()), mia = tipo === 'mia', url = enlace(p.external_urls), desc = textoPlano(p.description);
   document.title = `${p.name} · Escuchas`;
-  q('pl-h1').textContent = mia ? 'Tu playlist' : `Playlist de ${duenio(p)}`;
+  q('pl-h1').textContent = mia ? 'Tu playlist' : tipo === 'colabora' ? `Colaboras en la de ${deQuien(p)}` : `Playlist de ${deQuien(p)}`;
   hero.removeAttribute('aria-busy');
   const cabeza = `${foto(p.images ?? undefined, 400, { cls: 'hero-art', alt: `Portada de ${p.name}`, lazy: false })}
     <div class="hero-text"><a class="nm" data-fit="128" href="${esc(url)}" ${FUERA} title="${esc(p.name)}">${esc(p.name)}</a>${desc ? `<p class="pl-desc">${esc(desc)}</p>` : ''}`;
@@ -524,7 +539,9 @@ function pintarDetalle(ctx: Ctx, d: PlaylistEntera, ver: Ver) {
   if (!d.dentro) {
     q('sub').textContent = d.total ? cuantos(d.total, 'canción', 'canciones') : '';
     hero.innerHTML = `${cabeza}<p>${mia ? '<strong>Spotify no ha dado lo que tiene dentro.</strong> Ábrela en Spotify para verla.'
-      : `<strong>Spotify solo deja ver lo que hay dentro de tus propias playlists.</strong> Esta es de ${esc(duenio(p))}: ábrela en Spotify para escucharla.`}</p>${boton}`;
+      : `<strong>Spotify solo deja ver lo que hay dentro de tus propias playlists.</strong> ${tipo === 'colabora'
+        ? `Colaboras en ella, pero es de ${esc(deQuien(p))}`
+        : `Esta es de ${esc(deQuien(p))}${otraCuenta(p) ? ', otra cuenta de Spotify con tu nombre' : ''}`}: ábrela en Spotify para escucharla.`}</p>${boton}`;
     ajustarTextos(ctx.vista);
     return;
   }
