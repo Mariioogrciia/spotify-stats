@@ -1,13 +1,23 @@
 // Lo que comparten las funciones de la nube (los ficheros con _ delante no son rutas en Vercel).
 import { get, put } from '@vercel/blob';
 
-export const cors = (req: Request): Record<string, string> => ({
-  'Access-Control-Allow-Origin': req.headers.get('origin') ?? '*',
-  'Access-Control-Allow-Methods': 'GET, PUT, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Authorization, Content-Type',
-  'Access-Control-Max-Age': '86400',
-  Vary: 'Origin',
-});
+// Solo la web de Escuchas y las apps (Capacitor sirve la app desde capacitor://localhost en iOS y https://localhost
+// en Android) pueden llamar desde un navegador; a cualquier otra web no se le da permiso CORS. Para probar en local,
+// 127.0.0.1:5173. Con ORIGENES (separados por comas) en el proyecto de Vercel se pueden añadir más.
+const ORIGENES = new Set([
+  'https://escuchas-seven.vercel.app', 'capacitor://localhost', 'https://localhost', 'http://localhost', 'http://127.0.0.1:5173',
+  ...(process.env.ORIGENES ?? '').split(',').map((s) => s.trim()).filter(Boolean),
+]);
+export const cors = (req: Request): Record<string, string> => {
+  const o = req.headers.get('origin');
+  return {
+    ...(o && ORIGENES.has(o) ? { 'Access-Control-Allow-Origin': o } : {}),
+    'Access-Control-Allow-Methods': 'GET, PUT, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    'Access-Control-Max-Age': '86400',
+    Vary: 'Origin',
+  };
+};
 export const responder = (req: Request, status: number, body: BodyInit | null = null, extra: Record<string, string> = {}) =>
   new Response(body, { status, headers: { ...cors(req), 'Cache-Control': 'no-store', ...extra } });
 export const json = (req: Request, status: number, datos: unknown) =>
