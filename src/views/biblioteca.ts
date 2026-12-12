@@ -14,7 +14,7 @@ import { activarPestanas, cifraPestana, htmlPestanas, htmlSiguiente } from '../p
 import { cargarAnadidas, htmlAnadidas } from './anadidas';
 import { barras, columnas, num, tabla } from '../graficos';
 import { RANGES, state } from '../store';
-import { cuantos, durText, esc, haceCuanto, icon } from '../ui';
+import { cuantos, decadaLarga, durText, esc, haceCuanto, icon } from '../ui';
 import {
   conAviso, credito, enlace, enlaceArtista, EXPLICITA, esqueletoFilas, esqueletoFotos, esqueletoHero, filaCancion, foto,
   fotosDeArtistas, FUERA, nombres, siFalla, topArtistas, verTodo,
@@ -130,7 +130,6 @@ export async function pintarQuienes(ctx: Ctx, el: HTMLElement, top: ArtistaCuent
   if (ctx.vigente() && el.isConnected) el.innerHTML = html(fotos);
 }
 
-const decadaLarga = (d: number) => `De ${d} a ${d + 9}`;
 
 /** De qué época son unas canciones: columnas por década, la edad media y la más antigua. */
 export function pintarEpocas(fig: HTMLElement, sub: HTMLElement, e: Epocas, de: string) {
@@ -427,7 +426,7 @@ async function compararConTops(ctx: Ctx, l: Lista<Artist>) {
     ? `De los ${num(l.items.length)} que sigues, ${num(noSuenan.length)} no ${noSuenan.length === 1 ? 'sale' : 'salen'} en ninguno de tus tops.`
     : 'No salen en ninguno de tus tops.';
   if (noSuenan.length) {
-    ol2.innerHTML = noSuenan.slice(0, 5).map((a) => filaArtista(a, a.genres?.length ? a.genres.slice(0, 2).join(', ') : 'Sin géneros en Spotify')).join('');
+    ol2.innerHTML = noSuenan.slice(0, 5).map((a) => filaArtista(a, a.genres?.length ? a.genres.slice(0, 2).join(', ') : 'Sin géneros')).join('');
   } else vacio(ol2, l.items.length ? 'Todos los que sigues salen en alguno de tus tops.' : 'Aún no sigues a ningún artista.');
 }
 

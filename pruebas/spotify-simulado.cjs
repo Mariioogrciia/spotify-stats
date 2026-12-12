@@ -277,7 +277,7 @@ function escenario(o = {}) {
   return {
     me: 200, nombre: 'Mario', foto: 'ok', top: 'ok', ahora: 'sonando', item: null, progreso: 81000, cola: 'ok', recientes: 'ok', largo: false,
     refresh: 'ok', validos: new Set(['tok-1']), n: 2, api: [], cuentas: [], imagenes: 0, fuera: [], authorize: null, ritmo: 0,
-    retraso: null, sinRed: null, cancelar: false, invalidarTrasMe: false, fichas: 'ok', oembed: 'ok', biblioteca: 'ok', bibFalla: {}, ...o,
+    retraso: null, sinRed: null, cancelar: false, invalidarTrasMe: false, fichas: 'ok', oembed: 'ok', mb: 'vacio', sinGeneros: false, biblioteca: 'ok', bibFalla: {}, ...o,
   };
 }
 
@@ -300,10 +300,33 @@ async function enrutar(route, S) {
   if (u.hostname === 'accounts.spotify.com') return cuentas(route, req, u, S);
   if (u.hostname === 'api.spotify.com') return api(route, req, u, S);
   if (u.hostname === 'open.spotify.com' && u.pathname === '/oembed') return oembed(route, u, S);
+  if (u.hostname === 'musicbrainz.org') return musicbrainz(route, u, S);
   if (u.pathname.endsWith('/api/sync')) return nube(route, req, S);
   if (u.pathname.endsWith('/api/admin')) return admin(route, req, u, S);
   S.fuera.push(req.url());
   return route.abort();
+}
+
+// MusicBrainz (géneros de los artistas que Spotify da sin ninguno). Con `mb: 'vacio'` no conoce a nadie; con 'ok',
+// a todos los de GENEROS, con sus géneros como etiquetas y además «spanish», que no es un género y no debe salir.
+async function musicbrainz(route, u, S) {
+  S.mbPeticiones = (S.mbPeticiones ?? 0) + 1;
+  if (u.pathname === '/ws/2/genre/all') return route.fulfill({ status: 200, headers: CORS, contentType: 'text/plain', body: [...new Set(Object.values(GENEROS).flat())].sort().join('\n') });
+  const conocido = (id) => S.mb === 'ok' && ARTISTAS.some((a) => a.id === id && GENEROS[a.name]);
+  if (u.pathname === '/ws/2/url') {
+    const urls = u.searchParams.getAll('resource').map((r) => ({ r, id: r.split('/artist/')[1] })).filter((x) => conocido(x.id))
+      .map((x) => ({ resource: x.r, relations: [{ type: 'free streaming', artist: { id: `mb-${x.id}` } }] }));
+    return json(route, 200, { 'url-count': urls.length, urls });
+  }
+  if (u.pathname === '/ws/2/artist') {
+    const ids = [...(u.searchParams.get('query') ?? '').matchAll(/arid:mb-(\S+)/g)].map((m) => m[1]);
+    const artists = ids.filter(conocido).map((id) => {
+      const a = ARTISTAS.find((x) => x.id === id);
+      return { id: `mb-${id}`, name: a.name, tags: [{ name: 'spanish', count: 99 }, ...GENEROS[a.name].map((name, i) => ({ name, count: 10 - i })), { name: 'trap', count: -1 }] };
+    });
+    return json(route, 200, { count: artists.length, artists });
+  }
+  return json(route, 404, { error: 'Not found' });
 }
 
 // La nube (api/sync.ts): un fichero por cuenta. `S.nube` es el almacén, compartido entre dispositivos (contextos).
@@ -434,6 +457,7 @@ async function api(route, req, u, S) {
     let items = (art ? TOP_ART : TOP_CAN)[rango];
     if (S.cincuenta) items = hasta50(items, art ? RELLENO_ART : RELLENO_CAN, rango !== 'short_term');
     if (S.largo) items = art ? [...LARGOS, ...items.slice(2)] : [CANCION_LARGA, ...items.slice(1)];
+    if (art && S.sinGeneros) items = items.map((a) => ({ ...a, genres: [] }));
     return r(200, pagina(items.slice(0, Number(q.get('limit') || 20))));
   }
   if (p === '/me/player/currently-playing') {
@@ -962,7 +986,7 @@ function porDecadas(ts) {
   const ys = ts.map(anioDisco).filter(Boolean), d = new Map();
   for (const y of ys) d.set(Math.floor(y / 10) * 10, (d.get(Math.floor(y / 10) * 10) ?? 0) + 1);
   const filas = [];
-  for (let k = Math.min(...d.keys()); k <= Math.max(...d.keys()); k += 10) filas.push([`De ${k} a ${k + 9}`, n$(d.get(k) ?? 0)]);
+  for (let k = Math.min(...d.keys()); k <= Math.max(...d.keys()); k += 10) filas.push([k + 9 > new Date().getFullYear() ? `De ${k} a ${new Date().getFullYear()}` : `De ${k} a ${k + 9}`, n$(d.get(k) ?? 0)]);
   const min = Math.min(...ys);
   return { filas, edad: Math.round(ys.reduce((a, y) => a + (2026 - y), 0) / ys.length), antigua: [ts.find((t) => anioDisco(t) === min).name, min] };
 }
@@ -1720,6 +1744,27 @@ const ESCENARIOS = {
     await esperarInicio(p);
     ok((await txt(p, 'h1')) === 'Tus artistas' && cuenta(S, '/me/top/artists?time_range=long_term') === 2, '«Ver los 50» lleva a Artistas sin repetir peticiones');
     ok(errs.length === 0, 'sin errores de consola', errs);
+    await ctx.close();
+  },
+
+  // Spotify ya no da géneros a las apps nuevas: salen de MusicBrainz (sin etiquetas que no son géneros) y se recuerdan.
+  async generos(b) {
+    const S = escenario({ sinGeneros: true, mb: 'ok' });
+    const { ctx, p, errs } = await abrir(b, S, { hash: '#artistas', dsf: 2 });
+    await esperarInicio(p);
+    await p.waitForSelector('#generos .hb li', { timeout: 15000 });
+    const gen = await p.$$eval('#generos .hb li', (n) => n.map((li) => `${li.querySelector('.lab span').textContent}=${li.querySelector('.val').textContent}`));
+    ok(gen.join(',') === 'urbano latino=7,reggaeton=6,pop=5,latin pop=4,trap latino=3', 'sin géneros de Spotify, los de MusicBrainz', gen);
+    ok(!gen.some((g) => g.startsWith('spanish')), '«spanish» no es un género y no sale');
+    ok(S.mbPeticiones <= 4, 'pocas peticiones a MusicBrainz (por tandas, no una por artista)', S.mbPeticiones);
+    const guardados = await p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('ss.generos.v1') ?? '{}')).length);
+    ok(guardados >= 18, 'quedan guardados', guardados);
+    const antes = S.mbPeticiones;
+    await p.reload();
+    await p.waitForSelector('#generos .hb li', { timeout: 15000 });
+    ok(S.mbPeticiones === antes, 'al volver, salen de lo guardado sin preguntar a MusicBrainz', [antes, S.mbPeticiones]);
+    ok(errs.length === 0, 'sin errores de consola', errs);
+    await captura(p, 'generos-musicbrainz');
     await ctx.close();
   },
 

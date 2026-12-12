@@ -19,6 +19,11 @@ export function durText(ms: number): string {
 }
 
 /** «1 canción», «12 canciones». */
+/** Una década con palabras: «De 1990 a 1999»; la que está en curso acaba en el año de hoy («De 2020 a 2026»). */
+export const decadaLarga = (d: number) => {
+  const hoy = new Date().getFullYear(), fin = Math.min(d + 9, hoy);
+  return fin <= d ? `De ${d}` : `De ${d} a ${fin}`;
+};
 export const cuantos = (n: number, uno: string, varios: string) => `${n.toLocaleString('es-ES')} ${n === 1 ? uno : varios}`;
 
 /** «hace 4 min», «hace 2 h», «ayer», «hace 3 días». */

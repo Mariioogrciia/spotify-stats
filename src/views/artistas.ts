@@ -155,7 +155,7 @@ function pintarGeneros(cont: HTMLElement, sub: HTMLElement, arts: Artist[]) {
     + (n.size > 5 ? ` En total, ${cuantos(n.size, 'género', 'géneros')} distintos.` : '');
   cont.innerHTML = top.length
     ? barras(top.map(([nombre, valor]) => ({ nombre, valor })), (v) => cuantos(v, 'artista', 'artistas'))
-    : `<p class="vacio">${arts.length ? 'Spotify no da géneros para tus artistas de este periodo.' : 'Aún no hay artistas en tu top de este periodo.'}</p>`;
+    : `<p class="vacio">${arts.length ? 'No hay géneros para tus artistas de este periodo.' : 'Aún no hay artistas en tu top de este periodo.'}</p>`;
 }
 
 const diaCorto = (d: number) => new Date(d * 864e5).toLocaleDateString('es-ES', { timeZone: 'UTC', day: 'numeric', month: 'short' });

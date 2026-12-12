@@ -1,6 +1,7 @@
 // Llamadas a la Web API de Spotify, con los tipos justos que usamos.
 // Modo desarrollo (cambios de febrero de 2026): sin popularity ni followers, y /me sin country, product ni email.
 import { getAccessToken, SinConexion } from './auth';
+import { conGeneros } from './generos';
 
 export type TimeRange = 'short_term' | 'medium_term' | 'long_term';
 
@@ -94,11 +95,18 @@ export async function api<T>(path: string): Promise<T | null> {
 }
 
 export const getMe = () => api<User>('/me');
-export const getTopArtists = (range: TimeRange) =>
-  api<Paging<Artist>>(`/me/top/artists?time_range=${range}&limit=50`);
+export const getTopArtists = async (range: TimeRange) => {
+  const d = await api<Paging<Artist>>(`/me/top/artists?time_range=${range}&limit=50`);
+  if (d?.items) await conGeneros(d.items);
+  return d;
+};
 export const getTopTracks = (range: TimeRange) =>
   api<Paging<Track>>(`/me/top/tracks?time_range=${range}&limit=50`);
-export const getArtist = (id: string) => api<Artist>(`/artists/${encodeURIComponent(id)}`);
+export const getArtist = async (id: string) => {
+  const a = await api<Artist>(`/artists/${encodeURIComponent(id)}`);
+  if (a) await conGeneros([a]);
+  return a;
+};
 export const getTrack = (id: string) => api<Track>(`/tracks/${encodeURIComponent(id)}`);
 /** Búsqueda por texto. En modo desarrollo Spotify da como mucho 10 resultados: aquí basta con 5. */
 export const buscar = (q: string, tipo: 'artist' | 'track') =>

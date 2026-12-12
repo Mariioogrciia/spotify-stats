@@ -221,7 +221,7 @@ async function pintarGeneros(ctx: Ctx, el: HTMLElement, sub: HTMLElement, top: R
   el.removeAttribute('aria-busy');
   if (!gs?.length) {
     sub.textContent = '';
-    el.innerHTML = '<p class="vacio">Spotify no da los géneros de estos artistas.</p>';
+    el.innerHTML = '<p class="vacio">No hay géneros para estos artistas.</p>';
     return;
   }
   el.innerHTML = barras(gs.map((g) => ({ nombre: g.nombre, valor: g.n })), (v) => cuantos(v, 'canción', 'canciones'));

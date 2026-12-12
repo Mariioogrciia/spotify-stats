@@ -6,7 +6,7 @@ import { epocas } from '../biblioteca';
 import { ajustarTextos } from '../fit';
 import { barras, columnas, num, tabla } from '../graficos';
 import { PERIODO, RANGES, state } from '../store';
-import { cuantos, durText, esc, fechasPeriodo, fmtClock, icon } from '../ui';
+import { cuantos, decadaLarga, durText, esc, fechasPeriodo, fmtClock, icon } from '../ui';
 import {
   COMPARA, conAviso, credito, enlace, enlaceArtista, escucharPeriodo, esqueletoFilas, esqueletoFotos, esqueletoHero, filaCancion, foto,
   fotosDeArtistas, FRASE_MOVIMIENTO, FUERA, movimiento, nombres, puestoCancion, puestos3, segHtml, siFalla, tile,
@@ -213,8 +213,8 @@ function pintarDecadas(fig: HTMLElement, sub: HTMLElement, tracks: Track[]) {
   const edad = Math.round(e.edadMedia);
   sub.textContent = `${edad >= 1 ? `De media, salieron hace ${cuantos(edad, 'año', 'años')}.` : 'De media, son de este mismo año.'} Tu década: los ${xs[max].decada}.`;
   fig.innerHTML = `<div class="columnas"></div><figcaption>Según el año en que salió el disco de cada una.</figcaption>${
-    tabla(titulo, ['Década', 'Canciones'], xs.map((x) => [`De ${x.decada} a ${x.decada + 9}`, num(x.n)]))}`;
-  columnas(fig.querySelector<HTMLElement>('.columnas')!, xs.map((x) => ({ valor: x.n, tip: `${cuantos(x.n, 'canción', 'canciones')}|De ${x.decada} a ${x.decada + 9}` })), {
+    tabla(titulo, ['Década', 'Canciones'], xs.map((x) => [decadaLarga(x.decada), num(x.n)]))}`;
+  columnas(fig.querySelector<HTMLElement>('.columnas')!, xs.map((x) => ({ valor: x.n, tip: `${cuantos(x.n, 'canción', 'canciones')}|${decadaLarga(x.decada)}` })), {
     alto: 170, titulo, etiqueta: (i) => (xs.length <= 6 || i % 2 === 0 ? String(xs[i].decada) : ''),
     cifras: new Set([max]), formato: num, ...COLORES,
   });
