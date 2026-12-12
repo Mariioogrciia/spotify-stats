@@ -234,7 +234,7 @@ async function procesar(vista: HTMLElement, cuenta: string, ficheros: File[]) {
     const g = juntar(antes, l);
     let seGuardo = true;
     try { await guardarHistorial(cuenta, g); } catch { seGuardo = false; }
-    if (seGuardo) sincronizarLuego(cuenta);
+    if (seGuardo) { sincronizarLuego(cuenta); dispatchEvent(new CustomEvent('historial-subido', { detail: cuenta })); }
     cargado = montar(cuenta, g, cargado?.cuenta === cuenta ? cargado.apuntes : [], cargado?.cuenta === cuenta ? cargado.version : versionDiario());
     if (enHistorial(vista)) {
       pintar(vista, cuenta, listo(antes, g, l, seGuardo));

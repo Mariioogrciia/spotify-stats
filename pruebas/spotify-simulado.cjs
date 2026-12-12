@@ -3280,6 +3280,44 @@ const ESCENARIOS = {
     }
   },
 
+  // «Hoy llevas» (pantalla ancha) sale de todo el historial, no de las 50 últimas: escuchas de hoy más antiguas que
+  // las 50 y de días atrás del mes, metidas en el diario, suman al momento.
+  async hoy(b) {
+    const S = escenario({ recientes: 'sesiones' });
+    const { ctx, p, errs } = await abrir(b, S, { w: 1920, h: 1080, reloj: AHORA_FIJO });
+    await esperarInicio(p);
+    await p.waitForFunction(() => /\d/.test(document.querySelector('.rail-hoy b')?.textContent ?? ''));
+    await p.waitForTimeout(300);
+    const leer = () => p.evaluate(() => ({ hoy: document.querySelector('.rail-hoy b').textContent, sub: document.querySelector('.rail-hoy > span').textContent }));
+    const min = (t) => { const m = /(?:(\d+)\sh\s)?(\d+)\smin/.exec(t); return m ? (+(m[1] ?? 0)) * 60 + +m[2] : NaN; };
+    const antes = await leer();
+    ok(!/50/.test(antes.sub) && /^de música\. Este mes, /.test(antes.sub), 'ya no habla de las 50 últimas: dice lo del mes', antes);
+    const extra = [
+      ['2026-12-09T03:00:00+01:00', 200000], ['2026-12-09T04:00:00+01:00', 200000], ['2026-12-09T05:00:00+01:00', 200000],
+      ['2026-12-03T12:00:00+01:00', 240000], ['2026-12-03T13:00:00+01:00', 240000], ['2026-11-30T12:00:00+01:00', 600000],
+    ].map(([f, d], i) => ({ f: Date.parse(f), d, n: `Vieja ${i}`, a: 'Alguien', id: `vieja-${i}` }));
+    await p.evaluate((extra) => new Promise((ok, mal) => {
+      const r = indexedDB.open('escuchas');
+      r.onerror = () => mal(r.error);
+      r.onsuccess = () => {
+        const db = r.result, st = db.transaction('historial', 'readwrite').objectStore('historial'), g = st.get('diario:usuario-prueba');
+        g.onsuccess = () => {
+          const e = [...extra, ...g.result.e].sort((x, y) => x.f - y.f);
+          const w = st.put({ v: 1, e }, 'diario:usuario-prueba');
+          w.onsuccess = () => { db.close(); dispatchEvent(new CustomEvent('diario', { detail: 'usuario-prueba' })); ok(); };
+          w.onerror = () => mal(w.error);
+        };
+      };
+    }), extra);
+    await p.waitForFunction((h) => document.querySelector('.rail-hoy b').textContent !== h, antes.hoy);
+    const despues = await leer();
+    ok(min(despues.hoy) - min(antes.hoy) === 10, 'hoy suma las de esta madrugada, más antiguas que las 50', [antes, despues]);
+    ok(min(despues.sub) - min(antes.sub) === 18, 'el mes suma también las de días atrás (y no las de noviembre)', [antes, despues]);
+    ok(excepciones(errs).length === 0, 'sin excepciones', errs);
+    await captura(p, 'ancho-hoy-llevas');
+    await ctx.close();
+  },
+
   async sinid(b) {
     const S = escenario();
     const { ctx, p, errs } = await abrir(b, S, { sesion: false, dsf: 2 });
