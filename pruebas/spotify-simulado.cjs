@@ -2608,6 +2608,25 @@ const ESCENARIOS = {
     const tabsH = await p.$$eval('#pestanas button:not([hidden])', (n) => n.map((x) => x.dataset.pestIr));
     ok(tabsH.join('|') === 'artistas|canciones|cuando|como|logros|podcast|info', 'móvil: el historial, en pestañas', tabsH);
     ok(await p.isVisible('#cartel') && await p.isHidden('#logros-card') && await p.isVisible('#stats'), 'móvil: al entrar, los artistas (y las cifras siempre a la vista)');
+    // Sin pódcast (lo normal), su pestaña se esconde; y con una pestaña escondida, antes se repintaba en bucle.
+    await p.evaluate(() => { document.querySelector('#pod-card').hidden = true; });
+    await p.waitForTimeout(100);
+    ok(await p.isHidden('#pestanas [data-pest-ir="podcast"]'), 'móvil: sin pódcast, sin su pestaña');
+    // Quieto: nada se repinta solo (antes un bucle en cada fotograma bloqueaba la barra y las pestañas de abajo).
+    const cambios = await p.evaluate(() => new Promise((r) => {
+      let n = 0;
+      const quien = {}; window.__quien = quien; const mo = new MutationObserver((ms) => { for (const m of ms) { const t = m.target.nodeType === 1 ? m.target : m.target.parentElement; const k = (t.closest('[id]')?.id || t.tagName) + ':' + m.type + ':' + (m.attributeName || ''); quien[k] = (quien[k] || 0) + 1; if (!t.closest('[data-np]')) n++; } });
+      mo.observe(document.body, { attributes: true, childList: true, subtree: true });
+      setTimeout(() => { mo.disconnect(); r(n); }, 1200);
+    }));
+    ok(cambios < 20, 'móvil: el historial, quieto, no se repinta solo', [cambios, await p.evaluate(() => window.__quien)]);
+    const desliza = await p.evaluate(async () => {
+      const bar = document.querySelector('#pestanas');
+      bar.scrollLeft = bar.scrollWidth;
+      await new Promise((r) => setTimeout(r, 400));
+      return bar.scrollLeft;
+    });
+    ok(desliza > 50, 'móvil: la barra de pestañas se desliza y se queda donde la dejas', desliza);
     await p.click('#pestanas [data-pest-ir="cuando"]');
     await p.waitForSelector('#calor svg');
     const svg = await p.$eval('#calor svg', (s) => { const r = s.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
@@ -2627,6 +2646,9 @@ const ESCENARIOS = {
     d = await desborde(p);
     ok(d.scroll <= 0 && !d.fuera.length, 'móvil: sin desborde', d);
     await captura(p, 'historial-movil-noche', { completa: true });
+    await p.click('.bottom-tabs a[data-tab="inicio"]');
+    await p.waitForSelector('#vista h1');
+    ok((await p.evaluate(() => location.hash)) !== '#historial' && await p.isVisible('#hero'), 'móvil: desde el historial, la barra de abajo lleva a otra pestaña');
     ok(errs.length === 0, 'sin errores de consola', errs);
     await ctx.close();
   },
@@ -3052,6 +3074,8 @@ const ESCENARIOS = {
     const donde = await p.$$eval('#an-pls li', (n) => n.map((x) => [x.querySelector('.lab').textContent, x.querySelector('a').getAttribute('href'), x.querySelector('a').target]));
     ok(donde[0][0] === 'Gym' && donde[0][1] === '#biblioteca/pl-gym' && !donde[0][2], 'dónde más añades: Gym, y abre la playlist aquí', donde);
     const rep = await p.$$eval('#an-rep li .d', (n) => n.map((x) => x.textContent));
+    const repPls = await p.$$eval('#an-rep li', (n) => n.map((li) => [...li.querySelectorAll('.en-pls a')].map((a) => [a.textContent, a.getAttribute('href')])));
+    ok(repPls.length && repPls.every((x, i) => x.length >= 2 && x.length === parseInt(rep[i]) && x.every(([t, h]) => t && h.startsWith('#biblioteca/'))), 'las que repites: en qué playlists, cada una enlazada', repPls);
     ok(rep.length >= 1 && rep.every((x) => /^\d+ playlists$/.test(x)), 'las que repites, con en cuántas playlists', rep);
     ok((await p.$$('#an-gen .hb li')).length > 0, 'tus géneros, de los artistas a los que más añades');
     // Cada playlist tuya se pide una vez, y las de otros, no.

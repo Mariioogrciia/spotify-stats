@@ -210,7 +210,9 @@ function pintarRepetidas(ol: HTMLElement, xs: Anadida[]) {
   ol.removeAttribute('aria-busy');
   const rs = repetidas(xs);
   if (!rs.length) { vacio(ol, 'Ninguna canción está en dos playlists tuyas: ¡no repites ni una!'); return; }
-  ol.innerHTML = rs.map((r, i) => fila(r.t, i, `${nombres(r.t)} · ${r.pls.join(', ')}`, cuantos(r.pls.length, 'playlist', 'playlists'))).join('');
+  // Debajo, en qué playlists la tienes: todas, con su enlace (se abren aquí mismo), no cortadas con «…».
+  ol.innerHTML = rs.map((r, i) => fila(r.t, i, nombres(r.t), cuantos(r.pls.length, 'playlist', 'playlists'))
+    .replace(/<\/div><span class="d">/, `<span class="en-pls">${r.pls.map((pl) => `<a href="#biblioteca/${encodeURIComponent(pl.id)}">${esc(pl.nombre)}</a>`).join('')}</span></div><span class="d">`)).join('');
 }
 
 async function pintarGeneros(ctx: Ctx, el: HTMLElement, sub: HTMLElement, top: ReturnType<typeof artistasQueMas>) {

@@ -139,15 +139,15 @@ export function porMes(xs: Anadida[], hoy = new Date(), n = 12): { anio: number;
 }
 
 /** Las canciones que has metido en más de una playlist, de la que más a la que menos. */
-export function repetidas(xs: Anadida[], cuantas = 5): { t: Track; pls: string[] }[] {
-  const m = new Map<string, { t: Track; pls: Set<string>; primero: number }>();
+export function repetidas(xs: Anadida[], cuantas = 5): { t: Track; pls: Anadida['pl'][] }[] {
+  const m = new Map<string, { t: Track; pls: Map<string, Anadida['pl']>; primero: number }>();
   xs.forEach((x, i) => {
     const k = claveCancion(x.t), y = m.get(k);
-    if (y) y.pls.add(x.pl.nombre);
-    else m.set(k, { t: x.t, pls: new Set([x.pl.nombre]), primero: i });
+    if (y) { if (!y.pls.has(x.pl.id)) y.pls.set(x.pl.id, x.pl); }
+    else m.set(k, { t: x.t, pls: new Map([[x.pl.id, x.pl]]), primero: i });
   });
   return [...m.values()].filter((x) => x.pls.size > 1).sort((a, b) => b.pls.size - a.pls.size || a.primero - b.primero)
-    .slice(0, cuantas).map((x) => ({ t: x.t, pls: [...x.pls] }));
+    .slice(0, cuantas).map((x) => ({ t: x.t, pls: [...x.pls.values()] }));
 }
 
 export const distintas = (xs: Anadida[]) => new Set(xs.map((x) => claveCancion(x.t))).size;

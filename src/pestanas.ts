@@ -31,19 +31,32 @@ export function activarPestanas(vista: HTMLElement, pagina: string, ps: Pestanas
   const piezas = (k: string) => [...vista.querySelectorAll<HTMLElement>(`[data-pest="${k}"]`)];
   const hay = (k: string) => piezas(k).some((el) => !el.closest('[hidden]'));
   const visibles = () => ps.filter(([k]) => hay(k));
+  // Solo se toca el DOM cuando algo cambia: el vigilante de abajo mira el atributo hidden, y volver a ponerlo igual
+  // también cuenta como cambio (era un bucle en cada fotograma que no dejaba deslizar la barra ni tocar las pestañas).
+  const poner = (el: HTMLElement, oculto: boolean) => { if (el.hidden !== oculto) el.hidden = oculto; };
+  let actual = '';
   const ir = (k: string, subir: boolean) => {
     const vs = visibles();
     if (!vs.some(([x]) => x === k)) k = vs[0]?.[0] ?? ps[0][0];
+    const cambia = k !== actual;
+    actual = k;
     elegida.set(pagina, k);
-    vista.querySelectorAll<HTMLElement>('[data-pest]').forEach((el) => el.classList.toggle('pest-fuera', el.dataset.pest !== k));
-    barra.querySelectorAll<HTMLButtonElement>('[data-pest-ir]').forEach((b) => {
-      b.setAttribute('aria-pressed', String(b.dataset.pestIr === k));
-      b.hidden = !hay(b.dataset.pestIr!);
+    vista.querySelectorAll<HTMLElement>('[data-pest]').forEach((el) => {
+      const fuera = el.dataset.pest !== k;
+      if (el.classList.contains('pest-fuera') !== fuera) el.classList.toggle('pest-fuera', fuera);
     });
-    barra.hidden = vs.length < 2;
+    barra.querySelectorAll<HTMLButtonElement>('[data-pest-ir]').forEach((b) => {
+      const si = String(b.dataset.pestIr === k);
+      if (b.getAttribute('aria-pressed') !== si) b.setAttribute('aria-pressed', si);
+      poner(b, !hay(b.dataset.pestIr!));
+    });
+    poner(barra, vs.length < 2);
     const otra = vs[vs.findIndex(([x]) => x === k) + 1];
-    sig.innerHTML = otra && vs.length > 1 ? `<button class="btn btn-ink" type="button" data-pest-ir="${otra[0]}">SIGUIENTE: ${otra[1].toUpperCase()} ›</button>` : '';
-    // La pestaña elegida, a la vista en la barra; y si se había bajado, al principio del apartado.
+    const html = otra && vs.length > 1 ? `<button class="btn btn-ink" type="button" data-pest-ir="${otra[0]}">SIGUIENTE: ${otra[1].toUpperCase()} ›</button>` : '';
+    if (sig.dataset.html !== html) { sig.dataset.html = html; sig.innerHTML = html; }
+    if (!cambia) return;
+    // La pestaña elegida, a la vista en la barra (solo al cambiar: si no, no se podría deslizar); y si se había
+    // bajado, al principio del apartado.
     const b = barra.querySelector<HTMLElement>(`[data-pest-ir="${k}"]`);
     if (b && barra.clientWidth) barra.scrollTo({ left: b.offsetLeft - (barra.clientWidth - b.offsetWidth) / 2 });
     if (subir && barra.getClientRects().length) {
@@ -60,8 +73,8 @@ export function activarPestanas(vista: HTMLElement, pagina: string, ps: Pestanas
   // Si una pieza aparece o desaparece (llegan los datos), la barra se pone al día.
   vigilantes.get(vista)?.disconnect();
   let pend = false;
-  const mo = new MutationObserver(() => {
-    if (pend) return;
+  const mo = new MutationObserver((ms) => {
+    if (pend || ms.every((m) => barra.contains(m.target) || sig.contains(m.target))) return;
     pend = true;
     requestAnimationFrame(() => { pend = false; if (barra.isConnected) ir(elegida.get(pagina) ?? ps[0][0], false); else mo.disconnect(); });
   });
