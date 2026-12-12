@@ -111,6 +111,8 @@ function pintarVista(enfocar: boolean, suave = false) {
   const tab = state.tab;
   marcarPestana(tab);
   if (!suave) window.scrollTo({ top: 0 });
+  // Repintada en directo: sin la entrada animada de cada tarjeta (parpadearía toda la página).
+  vista.classList.toggle('quieto', suave);
   ocultarTip();
   const con = { alCaducar: caducada };
   if (tab === 'inicio') pintarInicio(vista, con);

@@ -411,3 +411,11 @@ footer.autor .redes a:focus-visible { outline: 2px solid var(--ink); outline-off
   100% { box-shadow: 0 0 0 3px transparent, 0 8px 24px transparent; }
 }
 @media (prefers-reduced-motion: reduce) { .flip-sube { animation: none; } }
+/* La flecha de lo que acaba de subir o bajar en directo (src/flip.ts), al lado del puesto. */
+.flip-mov { margin-left: 6px; padding: 2px 6px; border-radius: 999px; background: var(--paper); color: var(--on-paper) !important; font-size: 12px; animation: up .4s ease-out; }
+.flip-mov.down { background: var(--red); color: #fff !important; }
+.tiles li { position: relative; }
+.tiles .flip-mov { position: absolute; top: 8px; left: 8px; margin: 0; z-index: 1; box-shadow: 0 2px 8px rgb(0 0 0 / .25); }
+.setlist .flip-mov, .lista100 .flip-mov { position: absolute; left: 0; bottom: 1px; margin: 0; font-size: 11px; }
+.setlist .flip-mov .ico, .lista100 .flip-mov .ico { width: 12px; height: 12px; }
+.content.quieto > *, .dias.quieto > * { animation: none; }

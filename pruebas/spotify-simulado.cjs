@@ -457,7 +457,8 @@ async function api(route, req, u, S) {
     if (!art && S.topCanciones === 'cuota') return r(429, { error: { status: 429, message: 'Quota exceeded', reason: 'QUOTA_EXCEEDED' } });
     let items = (art ? TOP_ART : TOP_CAN)[rango];
     // Spotify recalcula el top: los dos primeros se cambian el puesto.
-    if (S.topGira && rango === 'short_term') items = [items[1], items[0], ...items.slice(2)];
+    if (S.topGira === true && rango === 'short_term') items = [items[1], items[0], ...items.slice(2)];
+    if (S.topGira === 'medio' && rango === 'short_term') items = [items[0], items[1], items[3], items[2], ...items.slice(4)];
     if (S.cincuenta) items = hasta50(items, art ? RELLENO_ART : RELLENO_CAN, rango !== 'short_term');
     if (S.largo) items = art ? [...LARGOS, ...items.slice(2)] : [CANCION_LARGA, ...items.slice(1)];
     if (art && S.sinGeneros) items = items.map((a) => ({ ...a, genres: [] }));
@@ -1452,6 +1453,23 @@ const ESCENARIOS = {
     ok(n >= 1 && n <= 3, 'una petición por periodo ya pedido, como mucho', n);
     ok(excepciones(errs).length === 0, 'sin excepciones', errs);
     await ctx.close();
+    // En Artistas, el cartel completo: el que sube y el que baja llevan su flecha.
+    {
+      const S2 = escenario();
+      const r2 = await abrir(b, S2, { reloj: 'falso', hash: '#artistas' });
+      await esperarInicio(r2.p);
+      S2.topGira = 'medio';
+      await r2.p.clock.fastForward('10:30');
+      await r2.p.waitForSelector('.flip-mov', { timeout: 5000 }).catch(() => {});
+      const fl = await r2.p.$$eval('.flip-mov .sr', (n) => n.map((x) => x.textContent));
+      ok(fl.includes('Acaba de subir 1') && fl.includes('Acaba de bajar 1'), 'flechas de subida y bajada', fl);
+      await r2.p.locator('#cartel').scrollIntoViewIfNeeded();
+      await r2.p.waitForTimeout(900);
+      ok((await r2.p.$$eval('.flip-sube', (n) => n.length)) <= 2, 'solo brillan las que cambian de puesto', await r2.p.$$eval('.flip-sube', (n) => n.length));
+      await r2.p.screenshot({ path: path.join(OUT, 'tops-vivo-flechas.png') });
+      ok(excepciones(r2.errs).length === 0, 'sin excepciones', r2.errs);
+      await r2.ctx.close();
+    }
   },
 
   async colaViva(b) {

@@ -205,6 +205,7 @@ async function pintar(vista: HTMLElement, items: PlayHistory[]) {
   const cta = '<div class="ses-cta"><b>¿Y antes?</b><p>Spotify solo da tus 50 últimas escuchas. Para verlo todo, sube tu descarga de datos de Spotify en Historial.</p><a class="btn btn-ink" href="#historial">IR A HISTORIAL</a></div>';
   // Al volver a pintar (empieza o acaba una canción, llegan recientes nuevas), lo nuevo aparece y lo demás se desliza.
   const antes = dias.querySelector('.ses') ? medir(dias) : null;
+  dias.classList.toggle('quieto', !!antes);
   dias.innerHTML = orden.map(([d, lista], i) => tarjetaDia(d, lista, i === orden.length - 1 ? cta : '')).join('');
   if (antes) requestAnimationFrame(() => animar(dias, antes));
   dias.querySelectorAll<HTMLElement>('.ses').forEach((x) => {
