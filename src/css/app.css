@@ -390,3 +390,10 @@ footer.autor .redes a:focus-visible { outline: 2px solid var(--ink); outline-off
   /* En Recientes la portada lleva su gráfico: en el móvil, sin la foto grande. */
   .hero-foto-fuera:not(.hero-vacio) > :is(.hero-art, .sk-art) { display: none; }
 }
+
+/* Panel de administración (#admin) */
+.adm-ficha { display: flex; align-items: center; gap: 18px; }
+.adm-ficha img, .adm-ficha .sin-foto { width: 72px; height: 72px; border-radius: 50%; flex: none; }
+.adm-ficha p { margin: 0; color: var(--text-2); line-height: 1.5; }
+.adm-rec li { grid-template-columns: 34px minmax(0, 1fr) auto; }
+.adm-lista li img, .adm-lista li .sin-foto { border-radius: 50%; }

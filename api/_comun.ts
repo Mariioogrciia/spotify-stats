@@ -1,0 +1,62 @@
+// Lo que comparten las funciones de la nube (los ficheros con _ delante no son rutas en Vercel).
+import { get, put } from '@vercel/blob';
+
+export const cors = (req: Request): Record<string, string> => ({
+  'Access-Control-Allow-Origin': req.headers.get('origin') ?? '*',
+  'Access-Control-Allow-Methods': 'GET, PUT, DELETE, OPTIONS',
+  'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+  'Access-Control-Max-Age': '86400',
+  Vary: 'Origin',
+});
+export const responder = (req: Request, status: number, body: BodyInit | null = null, extra: Record<string, string> = {}) =>
+  new Response(body, { status, headers: { ...cors(req), 'Cache-Control': 'no-store', ...extra } });
+export const json = (req: Request, status: number, datos: unknown) =>
+  responder(req, status, JSON.stringify(datos), { 'Content-Type': 'application/json; charset=utf-8' });
+
+/** Lo que Spotify dice de la cuenta que llama. */
+export interface Yo { id: string; display_name?: string | null; images?: { url: string; width?: number | null }[]; country?: string; product?: string }
+
+/** De quién es la sesión, o null si el token no vale. */
+export async function quien(req: Request): Promise<Yo | null> {
+  const token = req.headers.get('authorization')?.match(/^Bearer (\S+)$/)?.[1];
+  if (!token) return null;
+  const r = await fetch('https://api.spotify.com/v1/me', { headers: { Authorization: `Bearer ${token}` } });
+  if (!r.ok) return null;
+  const me = (await r.json()) as Yo;
+  return me.id ? me : null;
+}
+
+/** El hash del id de cada cuenta: así se llaman sus ficheros. */
+export async function hashDe(id: string): Promise<string> {
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`escuchas:${id}`)));
+  return [...h].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+export const rutaHistorial = (hash: string) => `historial/${hash}.bin`;
+export const rutaPerfil = (hash: string) => `perfiles/${hash}.json`;
+
+/** La ficha de cada cuenta, para el panel de administración: quién es y cuándo sincronizó. */
+export interface Perfil { id: string; nombre: string; foto: string; pais: string; plan: string; alta: number; visto: number }
+
+export async function leerPerfil(hash: string): Promise<Perfil | null> {
+  try {
+    const b = await get(rutaPerfil(hash), { access: 'private', useCache: false });
+    if (!b || b.statusCode !== 200) return null;
+    return (await new Response(b.stream).json()) as Perfil;
+  } catch {
+    return null;
+  }
+}
+
+export async function apuntarPerfil(me: Yo, hash: string): Promise<void> {
+  const antes = await leerPerfil(hash);
+  const fotos = [...(me.images ?? [])].sort((a, b) => (a.width ?? 0) - (b.width ?? 0));
+  const ahora = Date.now();
+  const p: Perfil = {
+    id: me.id, nombre: me.display_name?.trim() || me.id, foto: (fotos.find((f) => (f.width ?? 0) >= 64) ?? fotos[0])?.url ?? '',
+    pais: me.country ?? '', plan: me.product ?? '', alta: antes?.alta ?? ahora, visto: ahora,
+  };
+  await put(rutaPerfil(hash), JSON.stringify(p), { access: 'private', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/json' });
+}
+
+/** Quién puede ver el panel: los ids de Spotify de ADMIN_IDS (separados por comas). Sin la variable, nadie. */
+export const esAdmin = (id: string) => (process.env.ADMIN_IDS ?? '').split(',').map((s) => s.trim()).filter(Boolean).includes(id);

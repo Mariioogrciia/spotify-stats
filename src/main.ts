@@ -18,6 +18,7 @@ import { marcarPestana, pintarShell, quitarShell } from './shell';
 import { montarSonando, pararSonando } from './sonando';
 import { clearCache, state, TABS, type Tab } from './store';
 import { ocultarTip } from './graficos';
+import { pintarAdmin } from './views/admin';
 import { pintarArtistas } from './views/artistas';
 import { pintarBiblioteca } from './views/biblioteca';
 import { pintarCanciones } from './views/canciones';
@@ -37,6 +38,8 @@ function leerHash(): { tab: Tab; sub: string } {
   const [h, ...resto] = location.hash.slice(1).split('/');
   // Compatibilidad no es una pestaña de la barra: se llega desde Inicio o con el enlace de un amigo.
   if (h === 'compatibilidad') return { tab: 'compatibilidad', sub: resto.join('/') };
+  // El panel de administración tampoco: solo se llega escribiendo #admin (y solo deja entrar a quien está en ADMIN_IDS).
+  if (h === 'admin') return { tab: 'admin', sub: resto.join('/') };
   if (!TABS.some(([id]) => id === h)) return { tab: 'inicio', sub: '' };
   let sub = '';
   try { sub = h === 'biblioteca' ? decodeURIComponent(resto.join('/')) : ''; } catch { sub = ''; }
@@ -114,8 +117,9 @@ function pintarVista(enfocar: boolean) {
   else if (tab === 'recientes') pintarRecientes(vista, con);
   else if (tab === 'biblioteca') pintarBiblioteca(vista, con, state.sub);
   else if (tab === 'compatibilidad') pintarCompat(vista, con, state.sub);
+  else if (tab === 'admin') pintarAdmin(vista, state.sub);
   else pintarHistorial(vista);
-  const nombre = TABS.find(([id]) => id === tab)?.[1] ?? 'Compatibilidad';
+  const nombre = TABS.find(([id]) => id === tab)?.[1] ?? (tab === 'admin' ? 'Administración' : 'Compatibilidad');
   document.title = tab === 'inicio' ? 'Escuchas' : `${nombre} · Escuchas`;
   if (enfocar) vista.focus({ preventScroll: true });
   ajustarTextos(vista);

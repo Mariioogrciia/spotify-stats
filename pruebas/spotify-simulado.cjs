@@ -301,6 +301,7 @@ async function enrutar(route, S) {
   if (u.hostname === 'api.spotify.com') return api(route, req, u, S);
   if (u.hostname === 'open.spotify.com' && u.pathname === '/oembed') return oembed(route, u, S);
   if (u.pathname.endsWith('/api/sync')) return nube(route, req, S);
+  if (u.pathname.endsWith('/api/admin')) return admin(route, req, u, S);
   S.fuera.push(req.url());
   return route.abort();
 }
@@ -317,6 +318,24 @@ async function nube(route, req, S) {
   if (req.method() === 'PUT') { almacen.datos = req.postDataBuffer(); return route.fulfill({ status: 204, headers: h, body: '' }); }
   if (req.method() === 'DELETE') { almacen.datos = null; return route.fulfill({ status: 204, headers: h, body: '' }); }
   return route.fulfill({ status: 405, headers: h, body: '' });
+}
+
+// El panel de administración (api/admin.ts): la lista de la nube y el fichero de cada uno. `S.admin`: true si la cuenta
+// es de administrador; si no, 403 con su id. Un usuario con ficha (el de la nube simulada) y otro aún sin ella.
+async function admin(route, req, u, S) {
+  if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
+  const tok = (req.headers().authorization || '').replace(/^Bearer /, '');
+  if (!S.validos.has(tok)) return route.fulfill({ status: 401, headers: CORS, body: '' });
+  if (!S.admin) return json(route, 403, { tuId: 'usuario-simulado' });
+  const datos = S.nube?.datos ?? null;
+  const A = 'a'.repeat(64), B = 'b'.repeat(64);
+  const q = u.searchParams.get('u');
+  if (q) return q === A && datos ? route.fulfill({ status: 200, headers: { ...CORS, 'content-type': 'application/octet-stream' }, body: datos }) : route.fulfill({ status: 404, headers: CORS, body: '' });
+  const ahora = Date.now();
+  return json(route, 200, { usuarios: [
+    { hash: A, tam: datos?.length ?? 0, subido: ahora - 36e5, perfil: { id: 'usuario-simulado', nombre: 'Lucía Prueba', foto: FOTOS_PERFIL.ok[1].url, pais: 'ES', plan: 'premium', alta: ahora - 5 * 864e5, visto: ahora - 36e5 } },
+    { hash: B, tam: 1234, subido: ahora - 9 * 864e5, perfil: null },
+  ] });
 }
 
 // La foto de perfil simulada: una silueta dibujada, no la de nadie.
@@ -2349,6 +2368,47 @@ const ESCENARIOS = {
     ok(movil.errs.length === 0 && pc.errs.length === 0, 'sin errores de consola', [...movil.errs, ...pc.errs]);
     await movil.ctx.close();
     await pc.ctx.close();
+  },
+
+  // El panel de administración: solo para la cuenta de ADMIN_IDS; la lista de la nube y las cifras de cada uno.
+  async admin(b) {
+    const h = hist();
+    const almacen = { datos: null, peticiones: [] };
+    const S1 = escenario({ ahora: 'nada', recientes: 'vacio', nube: almacen });
+    const yo = await abrir(b, S1, { hash: '#historial' });
+    await yo.p.waitForSelector('.subir');
+    await subir(yo.p, h.zipAmpliado);
+    await esperarHistorial(yo.p);
+    const t0 = Date.now();
+    while (!(almacen.datos && almacen.datos.length > 20000) && Date.now() - t0 < 20000) await yo.p.waitForTimeout(500);
+    if (!almacen.peticiones.length) { console.log('  (sin VITE_SYNC_URL en el build: el panel no se prueba)'); await yo.ctx.close(); return; }
+    await yo.ctx.close();
+
+    // Quien no es administrador ve su id y nada más.
+    const S2 = escenario({ ahora: 'nada', recientes: 'vacio', nube: almacen });
+    const otro = await abrir(b, S2, { hash: '#admin' });
+    await otro.p.waitForSelector('code');
+    ok((await txt(otro.p, 'h1')) === 'Solo para el administrador' && (await txt(otro.p, '.card code')) === 'usuario-simulado', 'sin ser admin: solo su id');
+    ok(!(await otro.p.$('.adm-lista')), 'sin ser admin: no ve la lista');
+    await otro.ctx.close();
+
+    for (const [w, alto, movil, nom] of [[1440, 900, false, 'escritorio'], [390, 844, true, 'movil']]) {
+      const S3 = escenario({ ahora: 'nada', recientes: 'vacio', nube: almacen, admin: true });
+      const { ctx, p, errs } = await abrir(b, S3, { hash: '#admin', w, h: alto, movil });
+      await p.waitForSelector('.adm-lista');
+      ok((await p.$$eval('.adm-lista li', (x) => x.length)) === 2, `${nom}: dos usuarios en la lista`);
+      ok((await txt(p, '.adm-lista li:nth-child(2) b')).startsWith('Sin nombre aún'), `${nom}: el que no tiene ficha sale sin nombre`);
+      await captura(p, `admin-lista-${nom}`, { completa: true });
+      await p.click('.adm-lista li:first-child b a');
+      await p.waitForSelector('.adm-ficha');
+      await p.waitForSelector('.hb li');
+      const repro = await txt(p, '.stats .stat:nth-child(2) .v');
+      ok(repro !== '0', `${nom}: cifras del usuario`, repro);
+      ok((await p.$$eval('.hb', (x) => x.length)) === 2, `${nom}: sus artistas y canciones`);
+      await captura(p, `admin-usuario-${nom}`, { completa: true });
+      ok(errs.length === 0, `${nom}: sin errores de consola`, errs);
+      await ctx.close();
+    }
   },
 
   // El Wrapped: historias de lo que se mira en el Historial, con el teclado y al tocar, y el cartel como imagen.

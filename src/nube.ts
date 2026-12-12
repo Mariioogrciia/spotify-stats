@@ -6,9 +6,11 @@ import { cargarDiario, cargarHistorial, guardarDiario, guardarHistorial, type Ap
 
 /** Dónde está la nube: VITE_SYNC_URL o, si no, la de Escuchas en Vercel (proyecto escuchas-nube, Blob privado escuchas-historial). */
 const URL_NUBE = (import.meta.env.VITE_SYNC_URL as string | undefined) || 'https://escuchas-nube.vercel.app/api/sync';
+/** El panel de administración, junto a la nube (api/admin.ts). */
+export const URL_ADMIN = URL_NUBE.replace(/\/sync\/?$/, '/admin');
 export const hayNube = () => !!URL_NUBE && typeof CompressionStream !== 'undefined';
 
-interface Paquete { v: 1; diario: Apunte[]; historial: Guardado | null }
+export interface Paquete { v: 1; diario: Apunte[]; historial: Guardado | null }
 
 // ---------- Empaquetar: JSON (con los arrays tipados en base64) y gzip ----------
 
@@ -34,7 +36,7 @@ async function empaquetar(p: Paquete): Promise<Blob> {
   return new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
 }
 
-async function desempaquetar(b: Blob): Promise<Paquete | null> {
+export async function desempaquetar(b: Blob): Promise<Paquete | null> {
   const json = await new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).text();
   const p = JSON.parse(json, (_, v) => {
     if (v && typeof v === 'object' && typeof v.$t === 'string' && typeof v.b === 'string' && v.$t in TIPOS) {
