@@ -469,10 +469,10 @@ function indiceArtistas(h: Historial) {
  * El cartel con los minutos de lo que suena (y lo que aún no está apuntado) sumados a cada artista: sube de minuto
  * en minuto y, si adelanta a otro, se ve cómo le pasa. Solo se vuelve a pintar cuando cambia algún minuto o puesto.
  */
-function cartelEnVivo(vista: HTMLElement, porArtista: Map<number, number>, vivoDe: number, mas: number) {
+function cartelEnVivo(vista: HTMLElement, porArtista: Map<number, number>, vivoDe: Set<number>, mas: number) {
   const p = pintado, cartel = vista.querySelector<HTMLElement>('#cartel');
   if (!p || !cartel || !porArtista.size) return;
-  const suma = (a: number) => (porArtista.get(a) ?? 0) + (a === vivoDe ? mas : 0);
+  const suma = (a: number) => (porArtista.get(a) ?? 0) + (vivoDe.has(a) ? mas : 0);
   const lista = p.r.topArtistas.map((x) => ({ ...x, ms: x.ms + suma(x.a) }));
   // Un artista que aún no estaba en tu top 100 y entra con lo de hoy.
   for (const [a] of porArtista) if (!lista.some((x) => x.a === a)) lista.push({ a, ms: suma(a), c: -1 });
@@ -500,15 +500,18 @@ function contarEnDirecto(vista: HTMLElement) {
   const apuntadas = [{ id: '', fin: finBase }, ...ap.slice(-60).map((x) => ({ id: x.id || `${x.n}·${x.d}`, fin: x.f }))];
   const falta = sinApuntar(apuntadas);
   const extra = falta.reduce((k, o) => k + o.ms, 0), base = msAhora(), total = heroMs;
-  // Lo que falta por apuntar, por artista (el primero de cada canción, como en tu historial).
+  // Lo que falta por apuntar, por artista.
   const h = cargado.h, idx = indiceArtistas(h);
   const porArtista = new Map<number, number>();
-  let vivoDe = -1;
+  const vivoDe = new Set<number>();
   for (const o of falta) {
-    const a = idx.get(o.t.artists[0]?.name ?? '');
-    if (a === undefined) continue;
-    porArtista.set(a, (porArtista.get(a) ?? 0) + o.ms);
-    if (o.vivo) vivoDe = a;
+    // Todos los artistas de la canción, también los que colaboran (como en el diario).
+    for (const x of o.t.artists) {
+      const a = idx.get(x.name);
+      if (a === undefined) continue;
+      porArtista.set(a, (porArtista.get(a) ?? 0) + o.ms);
+      if (o.vivo) vivoDe.add(a);
+    }
   }
   const tic = () => {
     if (!fig.isConnected) { clearInterval(reloj); return; }

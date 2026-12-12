@@ -17,7 +17,8 @@ const AMPLIADO = 1, DE_CUENTA = 0;
 export const DIARIO = 2;
 
 /** Una escucha mientras se junta lo subido con lo guardado. `t`: cuándo acabó, en segundos desde 1970 (UTC). */
-interface Escucha { t: number; ms: number; cancion: string; artista: string; id: string; fuente: number; x: number }
+/** `otros`: los que colaboran en la canción (solo lo que apunta el diario: la descarga trae solo el principal). */
+interface Escucha { t: number; ms: number; cancion: string; artista: string; id: string; fuente: number; x: number; otros?: string[] }
 
 /**
  * Cómo sonó (solo el ampliado), en un número: bit 0, que se sabe; 1, aleatorio; 2, sin conexión; 3-4, cómo acabó
@@ -44,6 +45,9 @@ export interface Guardado {
   /** Cada canción: su título, su artista (posición en `artistas`) y su id de Spotify ('' si no viene). */
   canciones: string[]; artistaDe: Uint32Array; ids: string[];
   artistas: string[];
+  /** Los que colaboran en cada canción (posiciones en `artistas`); solo de lo que apunta el diario. Cuentan los
+   *  mismos minutos que el principal. */
+  colab?: number[][];
   /** Escuchas de música, de la más antigua a la más reciente: fin (s), ms, canción y de dónde sale. */
   t: Uint32Array; ms: Uint32Array; c: Uint32Array; f: Uint8Array;
   /** Cómo sonó cada una (ver `como`). No está en lo guardado antes de que existiera. */
@@ -151,7 +155,7 @@ function desplegar(g: Guardado): { musica: Escucha[]; pods: Podcast[] } {
   return {
     musica: Array.from(g.t, (t, i) => {
       const c = g.c[i];
-      return { t, ms: g.ms[i], cancion: g.canciones[c], artista: g.artistas[g.artistaDe[c]], id: g.ids[c], fuente: g.f[i], x: g.x?.[i] ?? 0 };
+      return { t, ms: g.ms[i], cancion: g.canciones[c], artista: g.artistas[g.artistaDe[c]], id: g.ids[c], fuente: g.f[i], x: g.x?.[i] ?? 0, otros: g.colab?.[c]?.map((a) => g.artistas[a]) };
     }),
     pods: Array.from(g.pt, (t, i) => ({ t, ms: g.pms[i], show: g.shows[g.ps[i]], fuente: g.pf[i] })),
   };
@@ -190,14 +194,25 @@ function compactar(m: Escucha[], p: Podcast[], subido: number): Guardado {
   const deArtista = new Map<string, number>(), deCancion = new Map<string, number>();
   const t = new Uint32Array(m.length), ms = new Uint32Array(m.length), c = new Uint32Array(m.length), f = new Uint8Array(m.length);
   const x = new Uint16Array(m.length);
-  m.forEach((e, i) => {
-    const ka = e.artista.toLowerCase();
+  const colab: number[][] = [];
+  const artista = (nombre: string) => {
+    const ka = nombre.toLowerCase();
     let a = deArtista.get(ka);
-    if (a === undefined) { a = artistas.push(e.artista) - 1; deArtista.set(ka, a); }
+    if (a === undefined) { a = artistas.push(nombre) - 1; deArtista.set(ka, a); }
+    return a;
+  };
+  m.forEach((e, i) => {
+    const a = artista(e.artista);
     const kc = `${a}|${e.cancion.toLowerCase()}`;
     let k = deCancion.get(kc);
     if (k === undefined) { k = canciones.push(e.cancion) - 1; artistaDe.push(a); ids.push(e.id); deCancion.set(kc, k); }
     else if (!ids[k] && e.id) ids[k] = e.id;
+    for (const o of e.otros ?? []) {
+      const b = artista(o);
+      if (b === a) continue;
+      const l = (colab[k] ??= []);
+      if (!l.includes(b)) l.push(b);
+    }
     t[i] = e.t; ms[i] = e.ms; c[i] = k; f[i] = e.fuente; x[i] = e.x;
   });
   const shows: string[] = [], deShow = new Map<string, number>();
@@ -208,7 +223,7 @@ function compactar(m: Escucha[], p: Podcast[], subido: number): Guardado {
     if (s === undefined) { s = shows.push(e.show) - 1; deShow.set(k, s); }
     pt[i] = e.t; pms[i] = e.ms; ps[i] = s; pf[i] = e.fuente;
   });
-  return { v: 1, subido, canciones, artistaDe: Uint32Array.from(artistaDe), ids, artistas, t, ms, c, f, x, shows, pt, pms, ps, pf };
+  return { v: 1, subido, canciones, artistaDe: Uint32Array.from(artistaDe), ids, artistas, ...(colab.length ? { colab } : {}), t, ms, c, f, x, shows, pt, pms, ps, pf };
 }
 
 // ---------- Guardado en este navegador (IndexedDB), uno por cuenta ----------
@@ -252,7 +267,8 @@ export const borrarHistorial = (cuenta: string) => operar<undefined>('readwrite'
 
 /** Una escucha del diario: cuándo acabó (ms), cuánto dura la canción, título, artista e id. */
 /** Una escucha del diario: cuándo acabó, cuánto dura, canción, artista e id; `m`, cuánto sonó si se sabe (las saltadas). */
-export interface Apunte { f: number; d: number; n: string; a: string; id: string; m?: number }
+/** `o`: los demás artistas de la canción (los que colaboran), si los hay. */
+export interface Apunte { f: number; d: number; n: string; a: string; id: string; m?: number; o?: string[] }
 const claveDiario = (cuenta: string) => `diario:${cuenta}`;
 export async function cargarDiario(cuenta: string): Promise<Apunte[]> {
   const x = await operar<{ v: 1; e: Apunte[] } | undefined>('readonly', (s) => s.get(claveDiario(cuenta)));
@@ -385,6 +401,9 @@ export function resumir(h: Historial, anio: number | null): Resumen {
     let am = artistasPorMes.get(mes);
     if (!am) artistasPorMes.set(mes, (am = new Map()));
     am.set(a, (am.get(a) ?? 0) + m);
+    // Los que colaboran suman lo mismo que el principal (como en Recientes, la canción cuenta para todos).
+    const otros = g.colab?.[c];
+    if (otros) for (const b of otros) { msA[b] += m; am.set(b, (am.get(b) ?? 0) + m); if (m >= UMBRAL) conReproduccion[b] = 1; }
     if (m >= UMBRAL) {
       reproducciones++; veces[c]++; conReproduccion[a] = 1;
       primera ??= { c, t: g.t[i] * 1000 - m };

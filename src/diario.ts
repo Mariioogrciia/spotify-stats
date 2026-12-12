@@ -8,6 +8,12 @@ import type { Oida } from './envivo';
 import { fresco, state } from './store';
 
 /** Las 50 últimas, compartidas con la pestaña Recientes (una sola petición si van a la vez). */
+/** Los demás artistas de la canción, para que también sumen en el Historial. */
+const colaboran = (t: { artists: { name: string }[] }) => {
+  const o = t.artists.slice(1).map((a) => a.name).filter(Boolean);
+  return o.length ? { o } : {};
+};
+
 export const recientes = () => fresco('rec-50', 60_000, () => getRecent(50));
 
 const cuentaActual = () => state.user?.account_id || state.user?.id || '';
@@ -23,7 +29,7 @@ export function apuntar(cuenta: string, items: PlayHistory[]): Promise<number> {
   for (const h of items) {
     const f = Date.parse(h.played_at), t = h.track;
     if (!t || Number.isNaN(f) || !t.name || !t.artists?.[0]?.name) continue;
-    nuevos.push({ f, d: t.duration_ms, n: t.name, a: t.artists[0].name, id: t.id ?? '' });
+    nuevos.push({ f, d: t.duration_ms, n: t.name, a: t.artists[0].name, id: t.id ?? '', ...colaboran(t) });
   }
   const tarea = cola.then(async () => {
     if (!cuenta || !nuevos.length) return 0;
@@ -49,7 +55,7 @@ export function apuntar(cuenta: string, items: PlayHistory[]): Promise<number> {
 export function apuntarSaltada(o: Oida) {
   const cuenta = cuentaActual(), t = o.t;
   if (!cuenta || !t.name || !t.artists?.[0]?.name) return;
-  const x: Apunte = { f: Math.round(o.ini + o.ms), d: t.duration_ms, n: t.name, a: t.artists[0].name, id: t.id ?? '', m: Math.round(o.ms) };
+  const x: Apunte = { f: Math.round(o.ini + o.ms), d: t.duration_ms, n: t.name, a: t.artists[0].name, id: t.id ?? '', m: Math.round(o.ms), ...colaboran(t) };
   const tarea = cola.then(async () => {
     const ya = await cargarDiario(cuenta);
     if (ya.some((y) => y.f === x.f)) return 0;
@@ -109,7 +115,7 @@ export function conDiario(base: Guardado | null, apuntes: Apunte[]): ConDiario {
   const fin = base && base.t.length ? Math.max(base.t[base.t.length - 1], base.pt.length ? base.pt[base.pt.length - 1] : 0) : -1;
   const musica = apuntes.map((x, i) => {
     const ms = x.m ?? Math.max(0, Math.min(x.d, i ? x.f - apuntes[i - 1].f : Infinity));
-    return { t: Math.round(x.f / 1000), ms: Math.min(Math.round(ms), 2 ** 32 - 1), cancion: x.n, artista: x.a, id: x.id, fuente: DIARIO, x: 0 };
+    return { t: Math.round(x.f / 1000), ms: Math.min(Math.round(ms), 2 ** 32 - 1), cancion: x.n, artista: x.a, id: x.id, fuente: DIARIO, x: 0, otros: x.o };
   }).filter((e) => e.t > fin);
   if (!musica.length) return { g: base, delDiario: 0, desdeDiario: 0 };
   return { g: juntar(base, { musica, pods: [] }, base?.subido ?? 0), delDiario: musica.length, desdeDiario: musica[0].t * 1000 - musica[0].ms };

@@ -2083,6 +2083,11 @@ const ESCENARIOS = {
       ok(antes === n$((msDiario + P) / 60000), 'los minutos del diario más lo que va de la canción', [antes, n$((msDiario + P) / 60000)]);
       await p.waitForFunction((t) => document.querySelector('#hero-min')?.textContent !== t, antes, { timeout: 15000 }).catch(() => {});
       ok((await txt(p, '#hero-min')) === n$((msDiario + P + 30000) / 60000), 'y suben solos mientras suena', [antes, await txt(p, '#hero-min')]);
+      // Los que colaboran también suman: un artista que solo sale de segundo en alguna canción está en el cartel.
+      const principales = new Set(todas.map((x) => x.track.artists[0].name));
+      const colab = todas.flatMap((x) => x.track.artists.slice(1).map((y) => y.name)).find((n) => !principales.has(n));
+      const enCartel = await p.$$eval('#cartel li', (ls) => ls.map((l) => l.querySelector('.nm, .cual a')?.textContent));
+      ok(!colab || enCartel.includes(colab), `quien colabora (${colab}) también suma en el cartel`, enCartel.slice(0, 30));
       // El artista que suena también suma en su foto del cartel (y sube puestos si adelanta a otro).
       const quien = AHORA.artists[0].name, msA = todas.reduce((k, x, i) => k + (x.track.artists[0].name === quien ? ms[i] : 0), 0);
       const suyo = await p.$$eval('#cartel li', (ls, n) => ls.map((l) => [l.querySelector('.nm, .cual a')?.textContent, l.querySelector('.by, .d')?.textContent]).find((x) => x[0] === n)?.[1], quien);
