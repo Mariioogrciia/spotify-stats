@@ -2652,6 +2652,9 @@ const ESCENARIOS = {
     const [paraTi, paraEl] = await p.$$eval('.compat-dos ol', (n) => n.map((ol) => [...ol.querySelectorAll('li')].map((li) => li.textContent)));
     ok(JSON.stringify(paraTi) === JSON.stringify(['Billie Eilish', 'Tame Impala', 'Kendrick Lamar', 'Artista amigo 1']), 'de tu amigo, para ti', paraTi);
     ok(JSON.stringify(paraEl) === JSON.stringify(['ROSALÍA', 'C. Tangana', 'Feid', 'KAROL G', 'Daft Punk']), 'tuyo, para tu amigo', paraEl);
+    ok((await p.$$eval('.cara-arts li img', (n) => n.length)) === 3, 'cada artista en común, con su foto');
+    ok((await txt(p, '.cara-lineup .t1')) === 'Bad Bunny' && (await txt(p, '.cara-h')).includes('Lucía'), 'cara a cara: «Tú × Lucía» y el cartel con los que compartís');
+    ok(await p.waitForFunction(() => document.querySelector('.cara-portada img'), null, { timeout: 5000 }).then(() => true, () => false), 'la canción puente, con su portada');
     ok(await p.$$eval('.compat-comun a, .compat-dos a', (n) => n.every((a) => a.href.startsWith('https://open.spotify.com/'))), 'todo enlaza a Spotify');
     ok(cuenta(S, '/me/top/artists?time_range=medium_term') === 1, 'tu tarjeta sale de tus tops de 6 meses, pedidos una vez');
     await captura(p, 'compatibilidad-escritorio', { completa: true });
