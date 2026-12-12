@@ -1477,6 +1477,35 @@ const ESCENARIOS = {
     }
   },
 
+  async historialFlechas(b) {
+    // En el Historial, si el artista que suena adelanta a otro, se ve la flecha (y sigue cuando llega su foto).
+    const S = escenario({ recientes: 'sesiones', progreso: 5000 });
+    const { ctx, p, errs } = await abrir(b, S, { hash: '#historial', reloj: AHORA_FIJO });
+    await esperarHistorial(p);
+    const cartel = () => p.$$eval('#cartel li', (ls) => ls.map((l) => ({ n: l.querySelector('.nm, .cual a')?.textContent, m: parseInt((l.querySelector('.by, .d')?.textContent ?? '').replace(/\D/g, ''), 10) })));
+    const c = await cartel();
+    // Una pareja seguida (A encima de B) en la que una canción de B, puesta casi entera, hace que B pase a A.
+    let elegido = null;
+    for (let i = 1; i < c.length && !elegido; i++) {
+      const gap = c[i - 1].m - c[i].m;
+      const t = CANC.find((x) => x.artists[0].name === c[i].n && x.duration_ms > (gap + 1.2) * 60000 && x.artists[0].name !== AHORA.artists[0].name);
+      if (t && gap >= 0) elegido = { t, gap, arriba: c[i - 1].n, quien: c[i].n };
+    }
+    ok(!!elegido, 'hay una pareja para probar', c.slice(0, 12));
+    if (elegido) {
+      S.item = elegido.t; S.progreso = Math.min(elegido.t.duration_ms - 2000, (elegido.gap + 1.1) * 60000);
+      await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      await p.waitForSelector('#cartel .flip-mov', { timeout: 10000 }).catch(() => {});
+      const fl = await p.$$eval('#cartel .flip-mov', (n) => n.map((x) => x.closest('li').querySelector('.nm, .cual a')?.textContent + ':' + x.querySelector('.sr').textContent));
+      ok(fl.some((x) => x.startsWith(`${elegido.quien}:Acaba de subir`)) && fl.includes(`${elegido.arriba}:Acaba de bajar 1`), `${elegido.quien} adelanta a ${elegido.arriba} con flechas`, fl);
+      await p.waitForTimeout(1500);
+      ok((await p.$$eval('#cartel .flip-mov', (n) => n.length)) >= 2, 'las flechas siguen al llegar las fotos');
+    }
+    ok((await p.$$eval('#horas .columnas *', (n) => n.length)) > 0 && /Tu hora fuerte/.test(await txt(p, '#horas-p')), 'A qué hora escuchas, con todo el historial', await txt(p, '#horas-p'));
+    ok(excepciones(errs).length === 0, 'sin excepciones', errs);
+    await ctx.close();
+  },
+
   async colaViva(b) {
     // Canciones añadidas a la cola sin cambiar de canción: se ven al volver a la pestaña y, si no, en unos segundos.
     const S = escenario();

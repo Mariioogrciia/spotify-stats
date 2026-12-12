@@ -8,7 +8,7 @@ import { cargarDiario, borrarDiario, conDiario, versionDiario } from '../diario'
 import { borrarDeLaNube, sincronizarLuego } from '../nube';
 import { msAhora, sinApuntar, sonandoAhora } from '../envivo';
 import { ajustarTextos } from '../fit';
-import { conFlip } from '../flip';
+import { conFlip, reponerFlechas } from '../flip';
 import { logros } from '../logros';
 import { abrirWrapped } from '../wrapped';
 import { barras, calendario, carrera, COLORES_SERIE, columnas, DIAS, leyendaCalor, mapaDeCalor, minutos, num, tabla } from '../graficos';
@@ -50,7 +50,7 @@ let soltarAqui: AbortController | null = null;
 /** El reloj que suma en directo a la cifra de minutos lo que suena ahora. */
 let reloj = 0;
 /** Lo pintado del año elegido, para volver a pintar el cartel en directo (minutos que suben, puestos que cambian). */
-let pintado: { r: Resumen; h: Historial; ver: Ver; firma: string } | null = null;
+let pintado: { r: Resumen; h: Historial; ver: Ver; firma: string; inicial: boolean; horas: string } | null = null;
 
 /** Qué hay que subir y cada cuánto (en la pantalla de subir). */
 const QUE_SUBIR = explicacion('Qué tienes que subir', [
@@ -287,6 +287,10 @@ function pintarDatos(vista: HTMLElement, cuenta: string, h: Historial, mensaje: 
       <div class="sec-head"><div><h2>Cuándo escuchas</h2><p id="pico"></p></div></div>
       <figure class="chart calor"><div id="calor"></div>${leyendaCalor()}<figcaption>Minutos por día de la semana y hora.</figcaption><div id="calor-tabla"></div></figure>
     </section>
+    <section class="card" id="horas-card" data-pest="cuando">
+      <div class="sec-head"><div><h2>A qué hora escuchas</h2><p id="horas-p"></p></div></div>
+      <figure class="chart" id="horas"></figure>
+    </section>
     <section class="card" id="cal-card" data-pest="cuando">
       <div class="sec-head"><div><h2 id="cal-h"></h2><p id="cal-p"></p></div></div>
       <figure class="chart cal"><div id="cal"></div>${leyendaCalor()}<figcaption id="cal-cap"></figcaption><div id="cal-tabla"></div></figure>
@@ -378,7 +382,7 @@ function pintarAnio(vista: HTMLElement, h: Historial, ver: Ver) {
   const vigente = () => yo === turno && enHistorial(vista);
   const q = (id: string) => vista.querySelector<HTMLElement>(`#${id}`)!;
   pintarHero(q('hero'), r, h);
-  pintado = { r, h, ver, firma: '' };
+  pintado = { r, h, ver, firma: '', inicial: true, horas: '' };
   q('wr-h').textContent = r.anio === null ? 'Tu Wrapped de toda tu vida' : `Tu Wrapped de ${r.anio}`;
   q('wr-abrir').onclick = () => abrirWrapped(r, h, q('wr-abrir'));
   // Con pocos días (p. ej. solo el diario de esta semana), un Wrapped «de toda tu vida» o el calendario del año
@@ -389,6 +393,7 @@ function pintarAnio(vista: HTMLElement, h: Historial, ver: Ver) {
   q('stats').innerHTML = cifras(r);
   pintarCartel(vista, r, h, vigente, ver.art);
   pintarCuando(vista, r);
+  pintarHoras(vista, r);
   pintarComo(vista, r, h);
   pintarHimnos(vista, r, h, vigente, ver.can);
   pintarCuriosidades(q('facts'), r, h, vigente);
@@ -458,10 +463,12 @@ async function ponerAlDia(vista: HTMLElement, cuenta: string) {
   ajustarTextos(hero);
   // Y los himnos (una canción más que llega a 30 s puede adelantar a otra), deslizándose a su puesto nuevo.
   if (pintado) {
-    pintado = { ...pintado, r, h, firma: '' };
+    // El cartel y las horas se vuelven a pintar en contarEnDirecto, animados (con flechas si alguien cambia de puesto).
+    pintado = { ...pintado, r, h, firma: '', horas: '' };
     const yo = turno, vigente = () => yo === turno && enHistorial(vista), ver = pintado.ver;
     const himnos = vista.querySelector<HTMLElement>('#himnos')?.closest('section');
     if (himnos) conFlip(himnos, () => pintarHimnos(vista, r, h, vigente, ver.can));
+    pintarHoras(vista, r);
   }
   contarEnDirecto(vista);
 }
@@ -480,7 +487,7 @@ function indiceArtistas(h: Historial) {
  */
 function cartelEnVivo(vista: HTMLElement, porArtista: Map<number, number>, vivoDe: Set<number>, mas: number) {
   const p = pintado, cartel = vista.querySelector<HTMLElement>('#cartel');
-  if (!p || !cartel || !porArtista.size) return;
+  if (!p || !cartel) return;
   const suma = (a: number) => (porArtista.get(a) ?? 0) + (vivoDe.has(a) ? mas : 0);
   const lista = p.r.topArtistas.map((x) => ({ ...x, ms: x.ms + suma(x.a) }));
   // Un artista que aún no estaba en tu top 100 y entra con lo de hoy.
@@ -489,11 +496,50 @@ function cartelEnVivo(vista: HTMLElement, porArtista: Map<number, number>, vivoD
   const top = lista.slice(0, 100);
   const firma = top.map((x) => `${x.a}:${Math.round(x.ms / 60000)}`).join(',');
   if (firma === p.firma) return;
-  const primera = !p.firma;
+  const primera = p.inicial;
   p.firma = firma;
+  p.inicial = false;
+  // Recién pintado por pintarAnio: si no hay nada que sumar, ya está bien como está.
+  if (primera && !porArtista.size) return;
   const yo = turno, vigente = () => yo === turno && enHistorial(vista);
   const pinta = () => pintarCartel(vista, { ...p.r, topArtistas: top }, p.h, vigente, p.ver.art);
   if (primera) pinta(); else conFlip(cartel, pinta);
+}
+
+const franja = (h: number) => `de ${h}:00 a ${(h + 1) % 24}:00`;
+const COLORES_HORAS = { marca: 'var(--mark)', eje: 'var(--text-2)', valor: 'var(--ink)', linea: 'var(--line)' };
+
+/**
+ * A qué hora escuchas, con todo tu historial (o el año elegido): los minutos de cada hora del día, sumando todos los
+ * días. Como en Recientes, pero no cambia con las 50 últimas: solo va sumando, también lo que suena ahora.
+ */
+function pintarHoras(vista: HTMLElement, r: Resumen, extra: number[] = []) {
+  const fig = vista.querySelector<HTMLElement>('#horas'), p = vista.querySelector<HTMLElement>('#horas-p');
+  if (!fig || !p) return;
+  const porHora = Array.from({ length: 24 }, (_, x) => (r.calor.reduce((k, dia) => k + dia[x], 0) + (extra[x] ?? 0)) / 60000);
+  const hMax = porHora.indexOf(Math.max(...porHora));
+  const cuando = r.anio === null ? `desde ${new Date(r.desde).getFullYear()}` : `en ${r.anio}`;
+  p.textContent = `Tu hora fuerte: ${franja(hMax)}, con ${num(porHora[hMax])} min ${cuando}. Va sumando lo que escuchas.`;
+  const titulo = 'Minutos por hora del día, en todo tu historial';
+  fig.innerHTML = `<div class="columnas"></div><figcaption>Minutos de música en cada hora del día, sumando todos los días.</figcaption>${
+    tabla(titulo, ['Hora', 'Minutos'], porHora.flatMap((m, x) => (m > 0 ? [[`${x}:00`, `${num(m)} min`]] : [])))}`;
+  columnas(fig.querySelector<HTMLElement>('.columnas')!, porHora.map((m, x) => ({ valor: m, tip: `${num(m)} min|${franja(x)[0].toUpperCase()}${franja(x).slice(1)}` })), {
+    alto: 170, titulo, etiqueta: (x) => (x % 6 ? '' : `${x} h`), cifras: new Set([hMax]), formato: (v) => `${num(v)} min`, ...COLORES_HORAS,
+  });
+}
+
+/** Las horas con lo que aún no está apuntado: se vuelve a pintar solo cuando cambia algún minuto. */
+function horasEnVivo(vista: HTMLElement, porHora: number[], mas: number) {
+  const p = pintado;
+  if (!p) return;
+  const extra = porHora.slice();
+  extra[new Date().getHours()] += mas;
+  const firma = extra.map((m, x) => Math.round((p.r.calor.reduce((k, dia) => k + dia[x], 0) + m) / 60000)).join(',');
+  if (firma === p.horas) return;
+  const primera = !p.horas;
+  p.horas = firma;
+  if (primera && !extra.some(Boolean)) return;
+  pintarHoras(vista, p.r, extra);
 }
 
 /**
@@ -522,6 +568,11 @@ function contarEnDirecto(vista: HTMLElement) {
       if (o.vivo) vivoDe.add(a);
     }
   }
+  // Y por hora del día: cada escucha sin apuntar en la hora en que empezó; lo que va sonando, en la hora de ahora.
+  const porHora = new Array<number>(24).fill(0);
+  for (const o of falta) if (!o.vivo) porHora[new Date(o.ini).getHours()] += o.ms;
+  const vivo = falta.find((o) => o.vivo);
+  if (vivo) porHora[new Date().getHours()] += vivo.ms;
   const tic = () => {
     if (!fig.isConnected) { clearInterval(reloj); return; }
     const mas = Math.max(0, msAhora() - base);
@@ -532,6 +583,7 @@ function contarEnDirecto(vista: HTMLElement) {
     const u = num((heroUltimoMs + extra + mas) / 60000);
     if (celda && celda.textContent !== u) celda.textContent = u;
     cartelEnVivo(vista, porArtista, vivoDe, mas);
+    horasEnVivo(vista, porHora, mas);
   };
   tic();
   if (sonandoAhora()) reloj = window.setInterval(tic, 1000);
@@ -549,6 +601,8 @@ function progresivo<T>(cont: HTMLElement, items: T[], html: (x: T, i: number, f?
       if (!vigente() || !viejo) return;
       const conFoco = viejo.contains(document.activeElement);
       viejo.outerHTML = html(x, i, f);
+      // Si acababa de subir o bajar de puesto, la flecha sigue (la foto llega después de animar).
+      reponerFlechas(cont.closest('section') ?? cont);
       if (conFoco) cont.children[i]?.querySelector<HTMLElement>('a')?.focus();
       ajustarTextos(cont);
     });
