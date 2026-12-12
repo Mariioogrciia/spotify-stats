@@ -147,6 +147,8 @@ const usuario = (id, display_name) => ({ id, display_name, type: 'user', uri: `s
 const YO = usuario('usuario-prueba', 'Mario'), SPOTIFY_U = usuario('spotify', 'Spotify'), LUCIA = usuario('lucia-prueba', 'Lucía');
 // Alguien sin nombre a la vista: Spotify da su id, una tira larga sin espacios.
 const SIN_NOMBRE = usuario('31q2w3e4r5t6y7u8i9o0p1a2s3d4', null);
+// Otra cuenta de Spotify que se llama igual que tú (una vieja, por ejemplo): tiene otro id.
+const OTRO_YO = usuario('mario-cuenta-vieja', 'Mario');
 const sinMs = (ms) => new Date(ms).toISOString().replace('.000Z', 'Z');
 // Canciones de prueba para llenar: sin portada, a nombre de artistas de las maquetas o de prueba (alguna con dos),
 // con años de disco de 1968 a 2026.
@@ -180,7 +182,7 @@ const PLAYLISTS = [
   { id: 'pl-verano', name: 'Verano 2026', owner: YO, n: 45, tapa: 5, desc: 'Lo que sonó en la playa &amp; la piscina. <a href="spotify:playlist:pl-verano">Más aquí</a>', desde: '2026-06-01T10:00:00Z', hasta: '2026-09-15T21:30:00Z' },
   { id: 'pl-exitos', name: 'Éxitos España', owner: SPOTIFY_U, n: 50, tapa: 1, desc: 'Lo más escuchado ahora en España.', fuera: 'total' },
   { id: 'pl-gym', name: 'Gym', owner: YO, n: 130, tapa: 9, desde: '2023-01-10T08:00:00Z', hasta: '2026-11-30T19:00:00Z' },
-  { id: 'pl-lucia', name: 'Las de Lucía', owner: LUCIA, n: 33, tapa: 3, fuera: 'total' },
+  { id: 'pl-lucia', name: 'Las de Lucía', owner: LUCIA, n: 33, tapa: 3, colaborativa: true, desde: '2025-05-01T10:00:00Z', hasta: '2025-11-20T18:00:00Z' },
   { id: 'pl-vacia', name: 'Para mañana', owner: YO, n: 0, tapa: null },
   { id: 'pl-sin-tapa', name: 'Sin portada', owner: YO, n: 8, tapa: null, desde: '2025-03-02T09:00:00Z', hasta: '2025-03-02T09:40:00Z' },
   { id: 'pl-novedades', name: 'Novedades Viernes', owner: SPOTIFY_U, n: 100, tapa: 7, fuera: 'nada' },
@@ -192,7 +194,7 @@ const PLAYLISTS = [
   { id: 'pl-rock', name: 'Rock Clásico', owner: SPOTIFY_U, n: 80, tapa: 6, fuera: 'total' },
   { id: 'pl-clasicos', name: 'Clásicos', owner: YO, n: 18, tapa: 3, sinFechas: true },
   { id: 'pl-fiesta', name: 'Fiesta', owner: YO, n: 30, tapa: 0 },
-  { id: 'pl-indie', name: 'Indie de domingo', owner: LUCIA, n: 22, tapa: 9, fuera: 'total' },
+  { id: 'pl-indie', name: 'Indie de domingo', owner: OTRO_YO, n: 22, tapa: 9, fuera: 'total' },
 ];
 const MAS_PLAYLISTS = Array.from({ length: 59 }, (_, i) => ({ id: `pl-prueba-${i + 1}`, name: `Playlist de prueba ${i + 1}`, owner: i % 3 ? YO : LUCIA, n: 10 + i, tapa: null, ...(i % 3 ? {} : { fuera: 'total' }) }));
 // Una playlist enorme (1.230 canciones) con lo más nuevo al final: lo último que añadiste tiene que salir.
@@ -222,7 +224,7 @@ function dentroDe(x) {
   const desde = Date.parse(x.desde ?? '2024-01-01T12:00:00Z'), hasta = Date.parse(x.hasta ?? '2026-10-01T12:00:00Z');
   const fuera = cosas.map((c, k) => {
     const at = x.sinFechas ? '1970-01-01T00:00:00Z' : sinMs(Math.round((desde + ((hasta - desde) * k) / Math.max(1, cosas.length - 1)) / 1000) * 1000);
-    // En la colaborativa, una de cada dos la añadió Lucía.
+    // En las colaborativas, una de cada dos la añadió Lucía (en la suya, también).
     const quien = x.colaborativa && k % 2 ? LUCIA : YO;
     return { added_at: at, added_by: { id: quien.id, type: 'user' }, is_local: !!c?.is_local, [x.antigua ? 'track' : 'item']: c };
   });
@@ -2898,23 +2900,26 @@ const ESCENARIOS = {
     // Playlists
     const pls = await p.$$eval('#pls-1 li', (n) => n.map((x) => [x.querySelector('.nm').textContent, [...x.querySelectorAll('.by')].map((y) => y.textContent).join(' · '), x.querySelector('a').getAttribute('href'), x.querySelector('a').target]));
     ok(pls.length === 12 && pls.map((x) => x[0]).join('|') === PLAYLISTS.slice(0, 12).map((x) => x.name).join('|'), 'las 12 primeras playlists, en el orden de tu biblioteca', pls.map((x) => x[0]));
-    ok(pls[0][1] === '45 canciones · Tuya' && pls[1][1] === '50 canciones · De Spotify' && pls[4][1] === '0 canciones · Tuya' && pls[6][1] === 'De Spotify' && pls[9][1] === `27 canciones · De ${SIN_NOMBRE.id}`, 'bajo cada una, cuántas canciones y de quién', pls.map((x) => x[1]));
+    ok(pls[0][1] === '45 canciones · Tuya' && pls[1][1] === '50 canciones · De Spotify' && pls[4][1] === '0 canciones · Tuya' && pls[6][1] === 'De Spotify' && pls[9][1] === `27 canciones · De ${SIN_NOMBRE.id}` && pls[3][1] === '33 canciones · Colaboras · de Lucía', 'bajo cada una, cuántas canciones y de quién', pls.map((x) => x[1]));
     ok(pls.every((x) => x[2] === `#biblioteca/${PLAYLISTS.find((y) => y.name === x[0]).id}` && !x[3]), 'cada una abre su página aquí mismo', pls.slice(0, 2));
-    ok((await txt(p, '#pls-sub')) === '10 son tuyas y 6, de otras personas.', 'cuántas son tuyas', await txt(p, '#pls-sub'));
+    ok((await txt(p, '#pls-sub')) === '10 son tuyas, en 1 colaboras y 5 son de otras personas.', 'cuántas son tuyas, en cuántas colaboras y cuántas de otros', await txt(p, '#pls-sub'));
     ok((await p.$$('#pls-1 .sin-foto')).length === 2, 'las dos sin portada, con su hueco');
     const chips = await p.$$eval('#pls-filtro button', (n) => n.map((x) => [x.textContent.replace(/\s+/g, ' ').trim(), x.getAttribute('aria-pressed')]));
-    ok(JSON.stringify(chips) === JSON.stringify([['Todas 16', 'true'], ['Tuyas 10', 'false'], ['De otros 6', 'false']]), 'filtro: todas, tuyas y de otros, con cuántas', chips);
+    ok(JSON.stringify(chips) === JSON.stringify([['Todas 16', 'true'], ['Tuyas 10', 'false'], ['Colaboras 1', 'false'], ['Guardadas 5', 'false']]), 'filtro: todas, tuyas, colaboras y guardadas, con cuántas', chips);
     ok((await txt(p, '#ver-pls')) === 'Ver las 16', '«Ver las 16»');
     await p.click('#ver-pls');
     ok(await p.isVisible('#pls-2') && (await p.$$('#pls-2 li')).length === 4 && (await txt(p, '#ver-pls')) === 'Ver menos', 'al pulsar, las 4 que faltan');
     await p.click('#ver-pls');
     await p.click('#pls-filtro [data-filtro="mias"]');
     const mias = await p.$$eval('#pls-1 li .nm', (n) => n.map((x) => x.textContent));
-    ok(mias.join('|') === PLAYLISTS.filter((x) => !x.fuera).map((x) => x.name).join('|') && await p.isHidden('#ver-pls'), 'Tuyas: las 10, sin «Ver las…»', mias);
+    ok(mias.join('|') === PLAYLISTS.filter((x) => x.owner === YO).map((x) => x.name).join('|') && await p.isHidden('#ver-pls'), 'Tuyas: las 10, sin «Ver las…»', mias);
     await p.click('#pls-filtro [data-filtro="otros"]');
     const otras = await p.$$eval('#pls-1 li .nm', (n) => n.map((x) => x.textContent));
-    ok(otras.join('|') === PLAYLISTS.filter((x) => x.fuera).map((x) => x.name).join('|'), 'De otros: las 6', otras);
+    ok(otras.join('|') === PLAYLISTS.filter((x) => x.fuera).map((x) => x.name).join('|'), 'Guardadas: las 5 de otros', otras);
     ok(await p.evaluate(() => document.activeElement?.dataset.filtro === 'otros' && document.activeElement.getAttribute('aria-pressed') === 'true'), 'el foco sigue en el filtro pulsado');
+    await p.click('#pls-filtro [data-filtro="colabora"]');
+    const colab = await p.$$eval('#pls-1 li', (n) => n.map((x) => [x.querySelector('.nm, a')?.textContent?.trim(), x.textContent.replace(/\s+/g, ' ')]));
+    ok(colab.length === 1 && colab[0][1].includes('Las de Lucía') && colab[0][1].includes('Colaboras · de Lucía'), 'Colaboras: la de Lucía, y lo dice', colab);
     await p.click('#pls-filtro [data-filtro="todas"]');
     // Me gusta año a año y de qué época
     const anios = porAnios(mg);
@@ -3075,6 +3080,12 @@ const ESCENARIOS = {
     ok(cuenta(S, '/playlists/pl-exitos/') === 0, 'y no se piden sus canciones');
     await p.mouse.move(0, 0);
     await captura(p, 'biblioteca-playlist-ajena-escritorio');
+    await p.evaluate(() => { location.hash = '#biblioteca/pl-indie'; });
+    await esperarBiblioteca(p);
+    ok((await txt(p, 'h1')) === 'Playlist de Mario (otra cuenta)' && (await txt(p, '#hero p:not(.pl-desc)')).includes('otra cuenta de Spotify con tu nombre'), 'de otra cuenta que se llama como tú: se dice', [await txt(p, 'h1'), await txt(p, '#hero p:not(.pl-desc)')]);
+    await p.evaluate(() => { location.hash = '#biblioteca/pl-lucia'; });
+    await esperarBiblioteca(p);
+    ok((await txt(p, 'h1')) === 'Colaboras en la de Lucía' && (await txt(p, '#sub')).startsWith('33 canciones'), 'una en la que colaboras: de quién es y lo que tiene dentro', [await txt(p, 'h1'), await txt(p, '#sub')]);
     await p.evaluate(() => { location.hash = '#biblioteca/pl-novedades'; });
     await esperarBiblioteca(p);
     ok((await txt(p, '#sub')) === '' && (await txt(p, 'h1')) === 'Playlist de Spotify', 'si ni dice cuántas tiene, no se pone número');
@@ -3224,7 +3235,7 @@ const ESCENARIOS = {
     await esperarBiblioteca(p);
     await p.waitForFunction(() => !document.querySelector('#an-stats[aria-busy], #an-gen[aria-busy], #an-art[aria-busy]'), null, { timeout: 15000 });
     // Lo esperado, sacado de las mismas playlists simuladas: tuyas o colaborativas, solo canciones, solo las que añadiste tú.
-    const mias = PLAYLISTS.filter((x) => x.owner === YO);
+    const mias = PLAYLISTS.filter((x) => x.owner === YO || x.colaborativa);
     const anad = mias.flatMap((x) => dentroDe(x).map((it) => ({ x, it, c: it.item ?? it.track }))
       .filter(({ it, c }) => c && c.type !== 'episode' && it.added_by.id === YO.id));
     const conFecha = anad.filter(({ it }) => Date.parse(it.added_at) >= Date.UTC(2008, 0, 1));
