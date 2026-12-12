@@ -6,7 +6,7 @@ import './css/app.css';
 import './css/wrapped.css';
 import './css/ancho.css';
 import './css/bordes.css';
-import { ApiError, getMe } from './api';
+import { ApiError, getMe, soltarFreno, type User } from './api';
 import { getAccessToken, handleRedirect, tieneLlaveFondo, hasClientId, haySesion, login, logout, SinConexion } from './auth';
 import { apuntarRecientes, seguirApuntando } from './diario';
 import { ajustarTextos } from './fit';
@@ -51,12 +51,15 @@ function leerHash(): { tab: Tab; sub: string } {
 
 /** Mientras se arranca (vuelta de Spotify, /me): los cambios de dirección no repintan la portada. */
 let arrancando = false;
+/** La portada enseña que Spotify ha cortado el grifo: al acabar el plazo se vuelve a arrancar sola. */
+let errorDeCuota = false;
 
 /**
  * Sin sesión: la portada para entrar, con el aviso de lo que haya pasado. Con #tu-clave, cómo traer tu propio
  * Client ID; con #historial, el historial con solo tu zip, sin entrar.
  */
 function entrar(error?: unknown) {
+  errorDeCuota = error instanceof ApiError && error.status === 429 && haySesion();
   pararSonando();
   quitarShell();
   vista = null;
@@ -97,6 +100,7 @@ function soloZip() {
 
 function salir() {
   logout();
+  try { localStorage.removeItem(CLAVE_YO); } catch { /* nada */ }
   clearCache();
   entrar();
 }
@@ -130,6 +134,23 @@ function pintarVista(enfocar: boolean, suave = false) {
   ajustarTextos(vista);
 }
 
+// Quién eres (/me), recordado en este dispositivo: si Spotify ha cortado el grifo (429) al arrancar, se entra igual con
+// lo recordado y se ve lo guardado (Historial, la nube); cada sección dice cuándo vuelve lo de Spotify.
+const CLAVE_YO = 'ss.yo.v1';
+async function yo(): Promise<User> {
+  try {
+    const u = (await getMe())!;
+    try { localStorage.setItem(CLAVE_YO, JSON.stringify(u)); } catch { /* sin sitio */ }
+    return u;
+  } catch (e) {
+    if (!(e instanceof ApiError && e.status === 429)) throw e;
+    let u: User | null = null;
+    try { u = JSON.parse(localStorage.getItem(CLAVE_YO) ?? 'null') as User | null; } catch { /* nada */ }
+    if (!u?.id) throw e;
+    return u;
+  }
+}
+
 /** `vuelta`: en la app, la dirección con la que Spotify devolvió la entrada. */
 async function arrancar(vuelta?: string) {
   arrancando = true;
@@ -139,7 +160,7 @@ async function arrancar(vuelta?: string) {
     ({ tab: state.tab, sub: state.sub } = leerHash());
     const habia = haySesion();
     if (!(await getAccessToken())) { entrar(habia ? new ApiError(401, 'Sesión caducada') : undefined); return; }
-    state.user = await getMe();
+    state.user = await yo();
     // La primera vez que entra esta cuenta aquí, se activa solo contar en segundo plano (un rebote por Spotify). En la
     // web la página se va; en la app se abre fuera y esto sigue pintándose detrás.
     if (!tieneLlaveFondo() && (await activarSolo(cuentaNube())) && !esNativa) return;
@@ -173,6 +194,16 @@ function conNube() {
 addEventListener('diario', (e) => { if ((e as CustomEvent<string>).detail === cuentaNube()) sincronizarLuego(cuentaNube()); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.user) conNube(); });
 
+// Spotify vuelve a dejar preguntar: la portada (si se quedó en el aviso) vuelve a arrancar y la pestaña abierta se
+// repinta sin subir arriba.
+addEventListener('cuota-libre', () => {
+  if (arrancando) return;
+  if (!vista) { if (errorDeCuota) void arrancar(); return; }
+  const y = scrollY;
+  pintarVista(false, true);
+  scrollTo({ top: y });
+});
+
 addEventListener('hashchange', () => {
   // Sin sesión, la dirección elige entre la portada, «Tu propia clave» y el Historial solo con el zip.
   if (!vista) { if (!arrancando && !state.user) entrar(); return; }
@@ -182,6 +213,11 @@ addEventListener('hashchange', () => {
   state.sub = sub;
   pintarVista(true);
 });
+
+// Cualquier «Volver a probar» (de la portada o de una sección) pregunta de verdad, aunque Spotify hubiera frenado.
+document.addEventListener('click', (e) => {
+  if ((e.target as HTMLElement).closest('[data-action="reintentar"]')) soltarFreno();
+}, { capture: true });
 
 app.addEventListener('click', (e) => {
   const t = e.target as HTMLElement;

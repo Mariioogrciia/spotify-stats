@@ -145,6 +145,9 @@ export function pararSonando() {
 }
 
 // ---- Datos ----
+// Cada cuánto se pregunta a Spotify con la app a la vista (con la pestaña escondida, nada): sonando, lo que queda de
+// canción con un tope de 20 s; en pausa o sin nada, cada 30 s; la cola, al cambiar de canción, al volver y cada minuto.
+const SONANDO_CADA = 20_000, PAUSA_CADA = 30_000, COLA_CADA = 60_000;
 async function cargarCola(): Promise<Pieza[]> {
   if (!colaOk) return [];
   colaAt = performance.now();
@@ -226,8 +229,8 @@ async function consultar() {
         actual = p;
         pintarEstado();
         // La misma canción, pero la cola puede haber cambiado (canciones añadidas o quitadas en Spotify):
-        // se vuelve a pedir cada 20 s, o en el acto al volver a la pestaña. Solo se repinta si cambió algo.
-        if (!fuente.deMemoria && colaOk && (refrescarCola || performance.now() - colaAt > 20_000)) {
+        // se vuelve a pedir cada minuto, o en el acto al volver a la pestaña. Solo se repinta si cambió algo.
+        if (!fuente.deMemoria && colaOk && (refrescarCola || performance.now() - colaAt > COLA_CADA)) {
           const cola = await cargarCola();
           if (!vivo) return;
           if (cola.length) {
@@ -240,9 +243,10 @@ async function consultar() {
           }
         }
       }
-      // Se vuelve a mirar al acabar la canción (o cada 8 s, por si la cambian a mano: así se ven también las saltadas).
-      if (sonando) luego = Math.min(8_000, Math.max(2_000, p.ms - pos + 1_000));
-      else if (fuente.deMemoria) luego = 30_000;
+      // Se vuelve a mirar al acabar la canción (o cada 20 s, por si la cambian a mano: así se ven también las saltadas).
+      // Antes era cada 8 s y, con varias personas escuchando a la vez, se comía la cuota de Spotify.
+      if (sonando) luego = Math.min(SONANDO_CADA, Math.max(2_000, p.ms - pos + 1_000));
+      else luego = PAUSA_CADA;
     } else {
       const a = await cargarAntes(modo !== 'ultimo');
       if (!vivo) return;
@@ -253,13 +257,14 @@ async function consultar() {
       lista = a.slice(1).map(({ p: x, at }) => ({ p: x, der: haceCuanto(at) }));
       if (cambio) pintar(true);
       else { pintarEstado(); pintarLista(); }
-      luego = 30_000;
+      luego = PAUSA_CADA;
     }
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) { alCaducar(); return; }
     // Cuota, sin conexión o un fallo de Spotify: la tarjeta se queda como estaba y se vuelve a mirar luego.
     if (modo === 'cargando') { modo = 'nada'; actual = null; pintar(false); }
-    luego = 30_000;
+    // Con Spotify frenando (429), no se mira antes de que deje.
+    luego = e instanceof ApiError && e.hasta ? Math.max(PAUSA_CADA, e.hasta - Date.now() + 1_000) : PAUSA_CADA;
   }
   if (vivo && !document.hidden) timer = window.setTimeout(() => void consultar(), luego);
 }

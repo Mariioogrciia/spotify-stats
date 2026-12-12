@@ -9,7 +9,7 @@ import { conGeneros } from './generos';
 import { leerGuardado, ponerGuardado } from './history';
 import { fresco, guardado } from './store';
 
-const REFRESCO = 10 * 60_000;
+const REFRESCO = 30 * 60_000;
 
 export interface Anadida {
   t: Track;

@@ -457,6 +457,7 @@ async function api(route, req, u, S) {
   if (!S.validos.has(tok)) return r(401, { error: { status: 401, message: 'The access token expired' } });
   if (S.sinRed && S.sinRed(p)) { e.status = 'sin red'; return route.abort('internetdisconnected'); }
   if (p === '/me') {
+    if (S.me === 'cuota') return r(429, { error: { status: 429, message: 'Too many requests', reason: 'QUOTA_EXCEEDED' } }, { 'retry-after': '4' });
     if (S.me === 403) return r(403, { error: { status: 403, message: 'Check settings on developer.spotify.com/dashboard, the user may not be registered.' } });
     const res = r(200, {
       id: 'usuario-prueba', account_id: 'usuario-prueba', display_name: S.nombre, images: FOTOS_PERFIL[S.foto], type: 'user',
@@ -468,7 +469,7 @@ async function api(route, req, u, S) {
   if (p === '/me/top/artists' || p === '/me/top/tracks') {
     const rango = q.get('time_range') || 'medium_term', art = p.endsWith('artists');
     if (S.retraso?.[rango]) await dormir(S.retraso[rango]);
-    if (art && S.top === 'cuota') return r(429, { error: { status: 429, message: 'Quota exceeded', reason: 'QUOTA_EXCEEDED' } });
+    if (art && S.top === 'cuota') return r(429, { error: { status: 429, message: 'Quota exceeded', reason: 'QUOTA_EXCEEDED' } }, S.cuotaRA ? { 'retry-after': S.cuotaRA } : undefined);
     if (art && S.top === 'ritmo' && S.ritmo++ === 0) return r(429, { error: { status: 429, message: 'API rate limit exceeded' } }, { 'retry-after': '1' });
     if (S.top === 'vacio') return r(200, pagina([]));
     if (!art && S.topCanciones === 'cuota') return r(429, { error: { status: 429, message: 'Quota exceeded', reason: 'QUOTA_EXCEEDED' } });
@@ -1453,7 +1454,7 @@ const ESCENARIOS = {
   },
 
   async topsVivo(b) {
-    // Spotify cambia el top mientras miras Inicio: a los 10 minutos se ve, sin recargar, deslizándose.
+    // Spotify cambia el top mientras miras Inicio: a los 30 minutos se ve, sin recargar, deslizándose.
     const S = escenario();
     const { ctx, p, errs } = await abrir(b, S, { reloj: 'falso' });
     await esperarInicio(p);
@@ -1463,10 +1464,10 @@ const ESCENARIOS = {
     await p.evaluate(() => scrollTo({ top: 400 }));
     const pedidas = cuenta(S, '/me/top/artists');
     S.topGira = true;
-    await p.clock.fastForward('04:00');
+    await p.clock.fastForward('20:00');
     await p.waitForTimeout(300);
-    ok((await nm()) === n1, 'antes de 10 minutos no se pregunta', await nm());
-    await p.clock.fastForward('06:30');
+    ok((await nm()) === n1, 'antes de 30 minutos no se pregunta', await nm());
+    await p.clock.fastForward('10:30');
     await p.waitForFunction((n) => document.querySelector('#hero .nm')?.textContent === n, segundo, { timeout: 5000 });
     ok(true, `el nº 1 pasa a ser ${segundo} sin recargar`);
     ok((await p.$eval('#big li .nm', (n) => n.textContent)) === n1, 'y el de antes baja al nº 2', await p.$eval('#big li .nm', (n) => n.textContent));
@@ -1481,7 +1482,7 @@ const ESCENARIOS = {
       const r2 = await abrir(b, S2, { reloj: 'falso', hash: '#artistas' });
       await esperarInicio(r2.p);
       S2.topGira = 'medio';
-      await r2.p.clock.fastForward('10:30');
+      await r2.p.clock.fastForward('30:30');
       await r2.p.waitForSelector('.flip-mov', { timeout: 5000 }).catch(() => {});
       const fl = await r2.p.$$eval('.flip-mov .sr', (n) => n.map((x) => x.textContent));
       ok(fl.includes('Acaba de subir 1') && fl.includes('Acaba de bajar 1'), 'flechas de subida y bajada', fl);
@@ -1538,8 +1539,8 @@ const ESCENARIOS = {
     ok((await txt(p, `${CARD} .np-p-title`)) === 'SUPERESTRELLA', 'sigue sonando la misma');
     ok((await txt(p, '[data-np="bar"] .np-next')).includes('Mala Mujer'), 'la barra del móvil también');
     S.colaLista = [CANC[9], CANC[3], ...COLA];
-    await p.waitForFunction((n) => document.querySelector('[data-np="card"] .np-queue li b')?.textContent === n, CANC[9].name, { timeout: 30000 });
-    ok(true, 'sin tocar nada, la cola se pone al día sola');
+    await p.waitForFunction((n) => document.querySelector('[data-np="card"] .np-queue li b')?.textContent === n, CANC[9].name, { timeout: 75000 });
+    ok(true, 'sin tocar nada, la cola se pone al día sola (cada minuto)');
     const n = cuenta(S, '/me/player/queue') - pedidas;
     ok(n <= 3, 'sin pedir la cola a lo loco', n);
     ok(excepciones(errs).length === 0, 'sin excepciones', errs);
@@ -1622,11 +1623,11 @@ const ESCENARIOS = {
     const S = escenario({ top: 'cuota' });
     const { ctx, p, errs } = await abrir(b, S, { dsf: 2 });
     await esperarInicio(p);
-    ok((await txt(p, '#hero .aviso b')) === 'Esto no está disponible ahora mismo', 'cuota agotada: aviso en el nº 1');
+    ok((await txt(p, '#hero .aviso b')) === 'Spotify ha cortado el grifo un rato', 'cuota agotada: aviso en el nº 1');
     ok(await p.isHidden('#resto'), 'sin el resto del cartel');
     ok(cuenta(S, '/me/top/artists?time_range=short_term') === 1, 'la cuota agotada no se reintenta', cuenta(S, '/me/top/artists?time_range=short_term'));
     ok((await p.$$eval('#tracks li', (n) => n.length)) === 5, 'las canciones salen igual');
-    ok((await txt(p, '#new .aviso b')) === 'Esto no está disponible ahora mismo', '«Nuevos» también avisa');
+    ok((await txt(p, '#new .aviso b')) === 'Spotify ha cortado el grifo un rato', '«Nuevos» también avisa');
     const alt = await p.$$eval('.two > .card', (n) => n.map((x) => Math.round(x.getBoundingClientRect().height)));
     ok(alt[0] === alt[1], 'con un aviso, las tarjetas siguen parejas', alt);
     ok(excepciones(errs).length === 0, 'sin excepciones', errs);
@@ -1639,6 +1640,40 @@ const ESCENARIOS = {
     await p.waitForFunction(() => document.querySelectorAll('#new li').length === 5 && !document.querySelector('#new .aviso'));
     ok(true, '«Volver a probar» recupera «Nuevos»');
     await ctx.close();
+  },
+
+  async cuotaVuelve(b) {
+    // La cuota agotada con Retry-After: no se pregunta más hasta entonces (ni recargando) y luego vuelve sola.
+    const S = escenario({ top: 'cuota', cuotaRA: '5' });
+    const { ctx, p, errs } = await abrir(b, S);
+    await esperarInicio(p);
+    ok((await txt(p, '#hero .aviso p')).includes('Vuelve sola'), 'dice que vuelve sola', await txt(p, '#hero .aviso p'));
+    const antes = cuenta(S, '/me/top/artists');
+    await p.reload();
+    await esperarInicio(p);
+    ok(cuenta(S, '/me/top/artists') === antes, 'al recargar no se vuelve a gastar', [antes, cuenta(S, '/me/top/artists')]);
+    S.top = 'ok';
+    await p.waitForFunction(() => document.querySelector('#hero .nm')?.textContent === 'ROSALÍA', null, { timeout: 9000 });
+    ok(true, 'pasado el Retry-After, el cartel vuelve solo sin tocar nada');
+    ok(excepciones(errs).length === 0, 'sin excepciones', errs);
+    await ctx.close();
+    // /me agotado al arrancar: con la cuenta ya vista en este dispositivo se entra igual; la primera vez, aviso y vuelve sola.
+    const S2 = escenario();
+    const r2 = await abrir(b, S2);
+    await esperarInicio(r2.p);
+    S2.me = 'cuota';
+    await r2.p.reload();
+    await r2.p.waitForSelector('#vista', { timeout: 8000 });
+    ok(!!(await r2.p.$('#vista')), 'con /me agotado se entra con la cuenta recordada');
+    await r2.p.evaluate(() => { localStorage.removeItem('ss.yo.v1'); localStorage.removeItem('ss.freno.v1'); });
+    await r2.p.reload();
+    await r2.p.waitForSelector('.aviso', { timeout: 8000 });
+    ok((await txt(r2.p, '.aviso b')) === 'Spotify ha cortado el grifo un rato', 'la primera vez, aviso en la portada', await txt(r2.p, '.aviso b'));
+    S2.me = 200;
+    await r2.p.waitForSelector('#vista', { timeout: 9000 });
+    ok(true, 'y la portada arranca sola al pasar el plazo');
+    ok(excepciones(r2.errs).length === 0, 'sin excepciones', r2.errs);
+    await r2.ctx.close();
   },
 
   async ritmo(b) {
@@ -2197,11 +2232,11 @@ const ESCENARIOS = {
     const S = escenario({ top: 'cuota', topCanciones: 'cuota' });
     const { ctx, p, errs } = await abrir(b, S, { hash: '#artistas' });
     await esperarInicio(p);
-    ok((await txt(p, '#hero .aviso b')) === 'Esto no está disponible ahora mismo' && await p.$eval('#cartel', (n) => n.hidden), 'Artistas: aviso de cuota y sin cartel');
+    ok((await txt(p, '#hero .aviso b')) === 'Spotify ha cortado el grifo un rato' && await p.$eval('#cartel', (n) => n.hidden), 'Artistas: aviso de cuota y sin cartel');
     ok((await p.$$('#generos .vacio')).length === 1 && (await p.$$('#fieles .aviso')).length === 1, 'géneros y «Siempre en tu cartel» no se quedan cargando');
     await p.click('header nav a[data-tab="canciones"]');
     await esperarInicio(p);
-    ok((await txt(p, '#hero .aviso b')) === 'Esto no está disponible ahora mismo' && await p.$eval('#setlist', (n) => n.hidden), 'Canciones: aviso de cuota y sin setlist');
+    ok((await txt(p, '#hero .aviso b')) === 'Spotify ha cortado el grifo un rato' && await p.$eval('#setlist', (n) => n.hidden), 'Canciones: aviso de cuota y sin setlist');
     ok(cuenta(S, '/me/top/tracks?time_range=short_term') === 1, 'la cuota agotada no se reintenta');
     ok(excepciones(errs).length === 0, 'sin excepciones', errs);
     await ctx.close();

@@ -16,13 +16,29 @@ export function explicar(e: unknown, donde: 'cuenta' | 'seccion' = 'seccion'): {
     }
     if (e.status === 403) return { titulo: 'Spotify no deja ver esto', texto: 'Con las reglas del modo de pruebas, Spotify no da estos datos a la app.' };
     if (e.status === 429 && e.reason === 'QUOTA_EXCEEDED') {
-      return { titulo: 'Esto no está disponible ahora mismo', texto: 'La app ha gastado la cuota que le da Spotify. Vuelve a probar más tarde.' };
+      return {
+        titulo: 'Spotify ha cortado el grifo un rato',
+        texto: `La app ha gastado la cuota que le da Spotify (es de todos los que usan Escuchas, no solo tuya). ${volvera(e.hasta)}`,
+      };
     }
-    if (e.status === 429) return { titulo: 'Spotify pide calma', texto: 'Han sido demasiadas peticiones seguidas. Espera un momento y vuelve a probar.' };
+    if (e.status === 429) return { titulo: 'Spotify pide calma', texto: `Han sido demasiadas peticiones seguidas. ${volvera(e.hasta)}` };
     if (e.status === 0) return { titulo: 'Sin conexión con Spotify', texto: 'Revisa tu conexión y vuelve a probar.' };
     if (e.status >= 500) return { titulo: 'Spotify no responde', texto: 'Parece un fallo suyo. Prueba otra vez en un rato.' };
   }
   return { titulo: 'Algo ha fallado', texto: e instanceof Error ? e.message : String(e) };
+}
+
+/** «Vuelve sola hacia las 14:30»: cuándo deja Spotify volver a preguntar, en la hora de quien mira. */
+export function volvera(hasta?: number): string {
+  const falta = (hasta ?? 0) - Date.now();
+  if (!(falta > 0)) return 'Vuelve a probar en un momento.';
+  if (falta < 90_000) return 'Vuelve sola en un minuto, sin tocar nada.';
+  if (falta < 60 * 60_000) return `Vuelve sola en unos ${Math.ceil(falta / 60_000)} minutos, sin tocar nada.`;
+  const d = new Date(hasta!), hoy = new Date();
+  const hora = d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+  const manana = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + 1);
+  const dia = d.toDateString() === hoy.toDateString() ? '' : d.toDateString() === manana.toDateString() ? 'mañana ' : `el ${d.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric' })} `;
+  return `Vuelve sola ${dia}hacia las ${hora}, sin tocar nada.`;
 }
 
 export function avisoHtml(e: unknown, opts: { donde?: 'cuenta' | 'seccion'; reintentar?: boolean } = {}): string {

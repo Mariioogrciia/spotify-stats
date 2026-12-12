@@ -1,5 +1,5 @@
 // Tu biblioteca de Spotify: playlists, me gusta, álbumes guardados y artistas que sigues, y lo que cuentan.
-// Se pide en páginas de 50 (de cuatro en cuatro las de me gusta) y se guarda en memoria diez minutos.
+// Se pide en páginas de 50 (de cuatro en cuatro las de me gusta) y se guarda en memoria media hora.
 // Si una página falla (cuota, red), se cuenta con lo que haya llegado y se dice; sin sesión (401) o sin
 // permiso (403), se corta para que la vista lo explique.
 import {
@@ -11,7 +11,7 @@ import { fresco } from './store';
 /** Como mucho se leen 5000 me gusta (100 páginas), 500 playlists, 1000 artistas seguidos y 1000 canciones de una playlist. */
 export const MAX_ME_GUSTA = 5000;
 const MAX_PLAYLISTS = 500, MAX_SEGUIDOS = 1000, MAX_EN_PLAYLIST = 1000;
-const REFRESCO = 10 * 60_000;
+const REFRESCO = 30 * 60_000;
 
 /** Una lista leída entera o en parte: `fallo`, alguna página no llegó; si no, y hay menos que `total`, es por el tope. */
 export interface Lista<T> { items: T[]; total: number; fallo: boolean }
