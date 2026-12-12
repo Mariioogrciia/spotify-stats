@@ -13,6 +13,7 @@ import { ajustarTextos } from './fit';
 import { marca } from './logo';
 import { alVolverDeSpotify, urlDeArranque } from './nativo';
 import { sincronizar, sincronizarLuego } from './nube';
+import { entregarLlave } from './fondo';
 import { colorDeBarra, seguirAlSistema } from './paleta';
 import { marcarPestana, pintarShell, quitarShell } from './shell';
 import { montarSonando, pararSonando } from './sonando';
@@ -154,6 +155,8 @@ async function arrancar(vuelta?: string) {
   // Después de pintar: si la pestaña es Recientes, comparten la misma petición.
   apuntarRecientes();
   conNube();
+  // Si se vuelve de dar el permiso del segundo plano, se le entrega a la nube y luego se trae lo que apuntó.
+  void entregarLlave().then((ok) => { if (ok) { ultimaNube = -Infinity; conNube(); } });
 }
 
 // La nube: al abrir y al volver a la app se trae lo de tus otros dispositivos; lo que se apunta aquí, se sube.

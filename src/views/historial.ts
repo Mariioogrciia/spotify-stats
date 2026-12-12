@@ -6,6 +6,7 @@ import { anioCancion, enlaceBusqueda, enlaceCancion, fichaArtista, fichaCancion,
 import { haySesion } from '../auth';
 import { cargarDiario, borrarDiario, conDiario, versionDiario } from '../diario';
 import { borrarDeLaNube, sincronizarLuego } from '../nube';
+import { pintarFondo } from '../fondo';
 import { msAhora, sinApuntar, sonandoAhora } from '../envivo';
 import { ajustarTextos } from '../fit';
 import { conFlip } from '../flip';
@@ -127,7 +128,7 @@ function pintarSubida(vista: HTMLElement, cuenta: string, mensaje: string) {
         </ol>
         ${QUE_SUBIR}
         <p class="privado">${icon('candado')}<span>${state.user ? 'Se lee en este navegador y se guarda también en la nube de Escuchas, para tenerlo en todos tus dispositivos; el dueño de la app puede verlo.' : 'Se lee y se guarda solo en este navegador: sin entrar con Spotify, tu historial no sale de aquí.'} Del zip solo se abren los ficheros de tus escuchas.</span></p>
-        ${state.user ? `<p class="privado">${icon('clock')}<span>Mientras tanto, la app apunta lo que escuchas cada vez que la abres (Spotify solo da tus 50 últimas canciones): en cuanto haya algo, sale aquí. Ese diario también va a la nube de Escuchas.</span></p>` : ''}
+        ${state.user ? `<p class="privado">${icon('clock')}<span>Mientras tanto, la app apunta lo que escuchas cada vez que la abres (Spotify solo da tus 50 últimas canciones): en cuanto haya algo, sale aquí. Ese diario también va a la nube de Escuchas.</span></p><div class="borrar" id="fondo-zona" hidden></div>` : ''}
       </div>
       <div class="subir-zona">
         <label class="soltar" id="soltar">
@@ -143,6 +144,8 @@ function pintarSubida(vista: HTMLElement, cuenta: string, mensaje: string) {
     ${credito()}`;
   const input = vista.querySelector<HTMLInputElement>('#fichero')!;
   input.addEventListener('change', () => { void procesar(vista, cuenta, [...(input.files ?? [])]); input.value = ''; });
+  const fondo = vista.querySelector<HTMLElement>('#fondo-zona');
+  if (fondo) void pintarFondo(fondo);
 }
 
 /** Soltar ficheros en cualquier sitio de la pestaña los sube (y el navegador no se va a abrirlos). */
@@ -337,6 +340,7 @@ function pintarDatos(vista: HTMLElement, cuenta: string, h: Historial, mensaje: 
       <ol class="lista100" id="can-100-l"></ol>
     </section>
     ${htmlSiguiente()}
+    <div class="borrar" id="fondo-zona" hidden></div>
     <div class="borrar" id="borrar-zona"></div>
     ${credito()}`;
   activarPestanas(vista, 'historial', PESTANAS);
@@ -363,6 +367,7 @@ function pintarDatos(vista: HTMLElement, cuenta: string, h: Historial, mensaje: 
   });
 
   pintarBorrar(vista, cuenta);
+  if (state.user) void pintarFondo(q('fondo-zona'));
   pintarLogros(vista, h);
   pintarAnio(vista, h, ver);
 }

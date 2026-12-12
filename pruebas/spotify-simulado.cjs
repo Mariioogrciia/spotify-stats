@@ -303,6 +303,7 @@ async function enrutar(route, S) {
   if (u.hostname === 'musicbrainz.org') return musicbrainz(route, u, S);
   if (u.pathname.endsWith('/api/sync')) return nube(route, req, S);
   if (u.pathname.endsWith('/api/admin')) return admin(route, req, u, S);
+  if (u.pathname.endsWith('/api/fondo')) return fondo(route, req, S);
   S.fuera.push(req.url());
   return route.abort();
 }
@@ -342,6 +343,20 @@ async function nube(route, req, S) {
   if (req.method() === 'PUT') { almacen.datos = req.postDataBuffer(); return route.fulfill({ status: 204, headers: h, body: '' }); }
   if (req.method() === 'DELETE') { almacen.datos = null; return route.fulfill({ status: 204, headers: h, body: '' }); }
   return route.fulfill({ status: 405, headers: h, body: '' });
+}
+
+// Escuchas en segundo plano (api/fondo.ts). `S.fondo`: { activo, llave, peticiones }; sin `S.fondo`, la nube no lo ofrece.
+async function fondo(route, req, S) {
+  const h = { ...CORS, 'access-control-allow-methods': 'GET, PUT, DELETE, OPTIONS' };
+  if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: h });
+  const tok = (req.headers().authorization || '').replace(/^Bearer /, '');
+  if (!S.validos.has(tok)) return route.fulfill({ status: 401, headers: h, body: '' });
+  if (!S.fondo) return json(route, 200, { disponible: false, activo: false });
+  const F = S.fondo;
+  F.peticiones.push(req.method());
+  if (req.method() === 'PUT') { F.llave = JSON.parse(req.postData() || 'null'); F.activo = true; F.visto = Date.now(); }
+  if (req.method() === 'DELETE') { F.llave = null; F.activo = false; return route.fulfill({ status: 204, headers: h, body: '' }); }
+  return json(route, 200, { disponible: true, activo: !!F.activo, caducada: !!F.caducada, ...(F.activo ? { alta: Date.now(), visto: F.visto ?? Date.now(), total: 3 } : {}) });
 }
 
 // El panel de administración (api/admin.ts): la lista de la nube y el fichero de cada uno. `S.admin`: true si la cuenta
@@ -2508,6 +2523,46 @@ const ESCENARIOS = {
     ok(movil.errs.length === 0 && pc.errs.length === 0, 'sin errores de consola', [...movil.errs, ...pc.errs]);
     await movil.ctx.close();
     await pc.ctx.close();
+  },
+
+  // Contar en segundo plano: el botón pide a Spotify una llave aparte y se la da a la nube, sin tocar la sesión.
+  async segundoPlano(b) {
+    const S = escenario({ ahora: 'nada', recientes: 'vacio' });
+    S.fondo = { activo: false, llave: null, peticiones: [] };
+    const { ctx, p, errs } = await abrir(b, S, { hash: '#historial' });
+    await p.waitForSelector('#fondo-zona:not([hidden]) #fondo-btn');
+    ok(/cada hora/.test(await txt(p, '#fondo-zona')) && (await txt(p, '#fondo-btn')) === 'Contar aunque no abra Escuchas', 'se ofrece contar en segundo plano', await txt(p, '#fondo-zona'));
+    const antes = await p.evaluate(() => localStorage.getItem('ss.token'));
+    await Promise.all([p.waitForURL(/accounts\.spotify\.com\/authorize/), p.click('#fondo-btn')]);
+    await p.waitForURL(`${BASE}#historial`);
+    await p.waitForFunction(() => /Contando aunque no abras/.test(document.querySelector('#fondo-zona')?.textContent ?? ''), null, { timeout: 15000 });
+    ok(S.fondo.llave?.rt === 'ref-1' && S.fondo.llave?.cid === 'prueba', 'la nube recibe su propia llave', S.fondo.llave);
+    ok((await p.evaluate(() => localStorage.getItem('ss.token'))) === antes, 'la sesión de este dispositivo no cambia');
+    ok(await p.evaluate(() => sessionStorage.getItem('ss.fondo') === null), 'la marca de la entrada se borra');
+    await p.click('#fondo-btn');
+    await p.waitForFunction(() => document.querySelector('#fondo-btn')?.textContent === 'Contar aunque no abra Escuchas');
+    ok(S.fondo.llave === null && S.fondo.peticiones.includes('DELETE'), 'al apagarlo, la nube olvida la llave', S.fondo.peticiones);
+    ok(errs.length === 0, 'sin errores de consola', errs);
+    await ctx.close();
+    // Si se cancela en Spotify, no pasa nada: la sesión sigue y el botón también.
+    const S2 = escenario({ ahora: 'nada', recientes: 'vacio' });
+    S2.fondo = { activo: false, llave: null, peticiones: [] };
+    const r = await abrir(b, S2, { hash: '#historial' });
+    await r.p.waitForSelector('#fondo-zona:not([hidden]) #fondo-btn');
+    S2.cancelar = true;
+    await Promise.all([r.p.waitForURL(/authorize/), r.p.click('#fondo-btn')]);
+    await r.p.waitForURL(`${BASE}#historial`);
+    await r.p.waitForSelector('#fondo-zona:not([hidden]) #fondo-btn');
+    ok((await txt(r.p, '#fondo-btn')) === 'Contar aunque no abra Escuchas' && !S2.fondo.llave && await r.p.isVisible('.subir'), 'cancelar en Spotify deja todo como estaba');
+    ok(r.errs.length === 0, 'sin errores de consola (cancelar)', r.errs);
+    await r.ctx.close();
+    // Sin la nube preparada (sin CLAVE_FONDO), no sale.
+    const S3 = escenario({ ahora: 'nada', recientes: 'vacio' });
+    const t = await abrir(b, S3, { hash: '#historial' });
+    await t.p.waitForSelector('.subir');
+    await t.p.waitForTimeout(1500);
+    ok(await t.p.$eval('#fondo-zona', (e) => e.hidden), 'si la nube no lo ofrece, no sale');
+    await t.ctx.close();
   },
 
   // El panel de administración: solo para la cuenta de ADMIN_IDS; la lista de la nube y las cifras de cada uno.

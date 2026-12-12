@@ -5,6 +5,7 @@
 // Necesita un almacén de Vercel Blob privado conectado al proyecto (BLOB_READ_WRITE_TOKEN).
 import { del, get, put } from '@vercel/blob';
 import { apuntarPerfil, hashDe, quien, responder, rutaHistorial, rutaPerfil } from './_comun.js';
+import { borrarLlave } from './_fondo.js';
 
 const MAX = 4 * 1024 * 1024; // lo que deja pasar una función de Vercel, con margen
 
@@ -36,6 +37,7 @@ export async function DELETE(req: Request) {
   const me = await quien(req);
   if (!me) return responder(req, 401);
   const hash = await hashDe(me.id);
-  await Promise.all([del(rutaHistorial(hash)).catch(() => {}), del(rutaPerfil(hash)).catch(() => {})]);
+  // También se deja de contar en segundo plano: si no, el diario volvería a llenarse.
+  await Promise.all([del(rutaHistorial(hash)).catch(() => {}), del(rutaPerfil(hash)).catch(() => {}), borrarLlave(hash)]);
   return responder(req, 204);
 }

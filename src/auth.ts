@@ -46,6 +46,8 @@ const VERIFIER_KEY = 'ss.verifier';
 const STATE_KEY = 'ss.state';
 /** La pestaña desde la que se fue a entrar (por ejemplo, para dar un permiso nuevo): se vuelve a ella. */
 const VOLVER_KEY = 'ss.volver';
+/** Si la entrada en curso es para dar a la nube su propia llave (segundo plano) y no para la sesión de aquí. */
+const FONDO_KEY = 'ss.fondo';
 
 interface StoredToken {
   access_token: string;
@@ -97,13 +99,30 @@ async function challengeFrom(verifier: string): Promise<string> {
   return base64url(new Uint8Array(digest));
 }
 
-export async function login(): Promise<void> {
+/**
+ * Pide a Spotify una llave aparte para la nube (escuchas en segundo plano): es otra entrada, con su propio refresh
+ * token, para que la nube y este dispositivo no se pisen al renovar. Al volver, se recoge con `tomarLlaveFondo`.
+ */
+export async function loginFondo(): Promise<void> {
+  await login(true);
+}
+let llaveFondo: { rt: string; cid: string } | null = null;
+/** La llave para la nube que acaba de llegar de Spotify (una sola vez). */
+export function tomarLlaveFondo() {
+  const l = llaveFondo;
+  llaveFondo = null;
+  return l;
+}
+
+export async function login(fondo = false): Promise<void> {
   const CLIENT_ID = clientId();
   if (!CLIENT_ID) throw new Error('Falta el Client ID de Spotify');
   const verifier = randomString(64);
   const state = randomString(16);
   temporal().setItem(VERIFIER_KEY, verifier);
   temporal().setItem(STATE_KEY, state);
+  if (fondo) temporal().setItem(FONDO_KEY, '1');
+  else temporal().removeItem(FONDO_KEY);
   if (window.location.hash) temporal().setItem(VOLVER_KEY, window.location.hash);
   else temporal().removeItem(VOLVER_KEY);
   const params = new URLSearchParams({
@@ -127,7 +146,7 @@ export function logout(): void {
   temporal().removeItem(STATE_KEY);
 }
 
-async function requestToken(body: Record<string, string>): Promise<StoredToken> {
+async function pedirToken(body: Record<string, string>): Promise<{ access_token: string; refresh_token?: string; expires_in: number; scope?: string }> {
   let res: Response;
   try {
     res = await fetch('https://accounts.spotify.com/api/token', {
@@ -139,7 +158,11 @@ async function requestToken(body: Record<string, string>): Promise<StoredToken> 
     throw new SinConexion('Sin conexión con Spotify');
   }
   if (!res.ok) throw new Error(`Spotify rechazó el token (${res.status}): ${await res.text()}`);
-  const json = await res.json();
+  return res.json();
+}
+
+async function requestToken(body: Record<string, string>): Promise<StoredToken> {
+  const json = await pedirToken(body);
   const prev = readToken();
   const token: StoredToken = {
     access_token: json.access_token,
@@ -179,6 +202,8 @@ export async function handleRedirect(href: string = window.location.href): Promi
   const verifier = temporal().getItem(VERIFIER_KEY);
   const expected = temporal().getItem(STATE_KEY);
   const volver = temporal().getItem(VOLVER_KEY) ?? '';
+  const fondo = temporal().getItem(FONDO_KEY) === '1';
+  temporal().removeItem(FONDO_KEY);
   temporal().removeItem(VERIFIER_KEY);
   temporal().removeItem(STATE_KEY);
   temporal().removeItem(VOLVER_KEY);
@@ -186,18 +211,22 @@ export async function handleRedirect(href: string = window.location.href): Promi
   // En la app la página no se ha ido a ningún sitio: solo se vuelve a la pestaña de antes.
   if (esNativa) { if (pestana) window.history.replaceState({}, '', pestana); }
   else window.history.replaceState({}, '', redirectUri() + pestana);
+  // Lo del segundo plano no toca la sesión: si sale mal, se queda sin activar y ya está.
+  if (fondo && (error || !verifier || state !== expected)) return;
   if (error === 'access_denied') throw new EntradaFallida('Has cancelado la entrada', 'No pasa nada: cuando quieras, vuelve a probar.');
   if (error) throw new EntradaFallida('Spotify no ha dejado entrar', `Spotify respondió «${error}». Vuelve a probar en un momento.`);
   if (!verifier || state !== expected) {
     throw new EntradaFallida('La entrada no coincide', 'Empezaste a entrar en otra pestaña o ha pasado demasiado rato. Vuelve a probar desde aquí.');
   }
+  const canje = { grant_type: 'authorization_code', code: code!, redirect_uri: redirectUri(), code_verifier: verifier };
   try {
-    await requestToken({
-      grant_type: 'authorization_code',
-      code: code!,
-      redirect_uri: redirectUri(),
-      code_verifier: verifier,
-    });
+    if (fondo) {
+      // La llave es para la nube: la sesión de este dispositivo se queda como estaba.
+      const j = await pedirToken(canje).catch(() => null);
+      if (j?.refresh_token) llaveFondo = { rt: j.refresh_token, cid: clientId() ?? '' };
+      return;
+    }
+    await requestToken(canje);
   } catch (e) {
     if (e instanceof SinConexion) throw e;
     throw new EntradaFallida('No se pudo completar la entrada', 'Spotify no aceptó el código de entrada. Vuelve a probar.');
