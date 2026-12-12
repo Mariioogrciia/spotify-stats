@@ -105,7 +105,8 @@
 .wr-horas i { flex: 0 0 3px; border-radius: 0; }
 .wr-horas i.pico { background: var(--acento); flex-basis: 9px; }
 
-.wr-tipo-portada .wr-marca { margin-bottom: auto; }
+.wr-tipo-portada .wr-marca { margin-bottom: 22px; }
+.wr-tipo-portada .wr-datos { margin-bottom: auto; }
 .wr-titulo { display: grid; font: 700 34px/1 var(--sans); letter-spacing: -.03em; padding-bottom: 12px; }
 .wr-titulo .wr-fig { --llenar-max: 400px; font: 900 200px/.8 var(--display); letter-spacing: -.01em; color: var(--acento); margin: 4px -4px 8px; }
 .wr-pista { padding-top: 10px; }
@@ -174,6 +175,41 @@
 @keyframes wr-voltea { from { transform: perspective(400px) rotateX(-110deg); opacity: 0; } 40% { opacity: 1; } }
 @keyframes wr-baldosa { from { transform: perspective(200px) rotateY(180deg); opacity: 0; } 50% { opacity: 1; } }
 
+
+/* ---- Lo que llena las pantallas: barras pequeñas (meses, días de la semana), cifras en fila, la barra de cada puesto
+   del top, la canción del día récord y un cuadrito por día de la racha. ---- */
+.wr-barritas { display: flex; align-items: stretch; gap: 5px; height: 176px; }
+.wr-barritas span { flex: 1 1 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; min-width: 0; }
+.wr-barritas i { display: block; height: calc(var(--v) * 100%); background: currentColor; opacity: .85; }
+.wr-barritas i.pico { background: var(--acento); opacity: 1; }
+.wr-barritas b { font: 700 11px/1 var(--sans); text-align: center; opacity: .8; }
+.wr-semana { height: 150px; gap: 8px; margin-bottom: 4px; }
+.wr-semana b { font-size: 13px; }
+.wr-datos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.wr-datos dd { margin: 0; font: 900 34px/.9 var(--display); color: var(--acento); white-space: nowrap; overflow: hidden; }
+.wr-datos dt { font: 700 12px/1.2 var(--sans); margin-top: 6px; opacity: .85; }
+.wr-tipo-foto .wr-datos { margin-top: auto; }
+.wr-barra { display: block; height: 5px; width: calc(var(--p) * 100%); background: var(--acento); margin-top: 7px; transform-origin: 0 50%; }
+.wr-top li:first-child { grid-template-columns: 52px 128px minmax(0, 1fr); padding: 14px 0 16px; }
+.wr-top li:first-child .wr-mini { width: 128px; height: 128px; }
+.wr-top li { padding: 13px 0; }
+.wr-top li:first-child .wr-n { font-size: 96px; }
+.wr-top li:first-child b { font: 900 30px/.95 var(--display); text-transform: uppercase; white-space: normal; text-wrap: balance; }
+.wr-top li:first-child b small { font: 600 14px/1.3 var(--sans); text-transform: none; margin-top: 4px; }
+.wr-top li:first-child .wr-v { grid-column: 3; font-size: 14px; margin-top: -6px; }
+.wr-top li:first-child .wr-barra { height: 8px; }
+.wr-cancion { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; align-items: center; color: inherit; text-decoration: none; }
+.wr-cancion .wr-mini { width: 56px; height: 56px; }
+.wr-cancion b { font-size: 15px; line-height: 1.25; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wr-cancion b small { display: block; font-size: 13px; font-weight: 500; opacity: .75; overflow: hidden; text-overflow: ellipsis; }
+.wr-cancion[href]:hover b { text-decoration: underline; }
+.wr-dias-racha { grid-template-columns: repeat(12, 1fr); gap: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .wr-s:not([hidden]) .wr-barritas i { transform-origin: 50% 100%; animation: wr-crece .8s cubic-bezier(.16, 1, .3, 1) both; animation-delay: calc(.35s + var(--k) * 45ms); }
+  .wr-s:not([hidden]) .wr-barritas i.pico { animation: wr-crece .8s cubic-bezier(.16, 1, .3, 1) calc(.35s + var(--k) * 45ms) both, wr-late 1.6s ease-in-out 1.8s infinite; }
+  .wr-s:not([hidden]) .wr-barra { animation: wr-estira .9s cubic-bezier(.16, 1, .3, 1) both; animation-delay: calc(.7s + var(--k) * 110ms); }
+}
+@keyframes wr-estira { from { transform: scaleX(0); } }
 
 @media (max-width: 720px) {
   .wr { width: 100vw; height: 100dvh; border-radius: 0; }

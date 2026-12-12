@@ -24,6 +24,17 @@ const abrir = `<a class="wr-abrir" ${FUERA} hidden>ABRIR SPOTIFY ${icon('out')}<
 const letras = (t: string) => [...t].map((c, k) => (c === ' ' ? ' ' : `<span class="wr-ch" style="--k:${k}">${esc(c)}</span>`)).join('');
 const cifra = (n: string, extra = '') => `<p class="wr-fig wr-llena${extra}">${letras(n)}</p>`;
 
+/** Tres cifras en fila, con su rótulo debajo, como la ficha técnica de un disco. Las cifras voltean al entrar. */
+const datos = (xs: [string, string][]) => `<dl class="wr-datos">${xs.map(([v, t]) => `<div><dd>${letras(v)}</dd><dt>${esc(t)}</dt></div>`).join('')}</dl>`;
+/** Barras en fila (meses, días…): la más alta (o la `marcada`) en el color de la paleta. `ks` son los rótulos de debajo. */
+const barras = (vs: number[], ks: string[], etiqueta: string, cls: string, marcada?: number) => {
+  const max = Math.max(...vs) || 1, pico = marcada ?? vs.indexOf(max);
+  return `<div class="wr-barritas ${cls}" role="img" aria-label="${esc(etiqueta)}">${vs.map((v, k) =>
+    `<span style="--k:${k}"><i${k === pico ? ' class="pico"' : ''} style="--v:${Math.max(0.03, v / max).toFixed(3)}"></i><b>${esc(ks[k] ?? '')}</b></span>`).join('')}</div>`;
+};
+const barra = (p: number) => `<span class="wr-barra" style="--p:${Math.max(0.04, p).toFixed(3)}" aria-hidden="true"></span>`;
+const MESES = ['E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+
 /** Las historias que se pueden contar con lo que hay: cada una solo si tiene datos. */
 function historias(r: Resumen, h: Historial): Historia[] {
   const g = h.g, xs: Historia[] = [];
@@ -33,6 +44,8 @@ function historias(r: Resumen, h: Historial): Historia[] {
 
   xs.push({ tono: 'papel', tipo: 'portada', html: `
     <p class="wr-marca">Escuchas<i></i></p>
+    ${portadaBarras(r)}
+    ${datos([[num(r.reproducciones), 'reproducciones'], [num(r.canciones), 'canciones'], [num(r.artistas), 'artistas']])}
     <h2 class="wr-titulo"><span class="wr-l">${r.anio === null ? 'Toda' : 'Tu'}</span>${r.anio === null
       ? '<span class="wr-l">tu</span><span class="wr-l wr-fig wr-llena">vida</span>'
       : `<span class="wr-l wr-fig wr-llena">${letras(String(r.anio))}</span>`}<span class="wr-l">en música</span></h2>
@@ -60,7 +73,8 @@ function historias(r: Resumen, h: Historial): Historia[] {
     xs.push({
       tono: 'papel', tipo: 'foto',
       html: `<h2 class="wr-frase">Quien más sonó</h2>${hueco('wr-big', 'mic')}<p class="wr-nm wr-llena">${letras(g.artistas[a1.a])}</p>${abrir}
-        <p class="wr-t">${num(a1.ms / 60000)} minutos: el ${num((a1.ms / r.ms) * 100)} % de todo lo que escuchaste.</p>`,
+        <p class="wr-t">${num(a1.ms / 60000)} minutos: el ${num((a1.ms / r.ms) * 100)} % de todo lo que escuchaste.</p>
+        ${datos([[num(a1.ms / 60000), 'minutos'], [`${num((a1.ms / r.ms) * 100)} %`, 'de tu música'], [num(a1.ms / 3.6e6), 'horas']])}`,
       fichas: [{ sel: '.wr-big', f: fa(a1.a, a1.c) }],
     });
   }
@@ -69,7 +83,7 @@ function historias(r: Resumen, h: Historial): Historia[] {
     xs.push({
       tono: 'fondo', tipo: 'lista',
       html: `<h2 class="wr-frase">Tu cartel</h2><ol class="wr-top">${top.map((x, i) =>
-        `<li style="--k:${i}"><span class="wr-n">${i + 1}</span>${hueco(`wr-mini wr-a${i}`, 'mic')}<b>${esc(g.artistas[x.a])}</b><span class="wr-v">${num(x.ms / 60000)} min</span></li>`).join('')}</ol>`,
+        `<li style="--k:${i}"><span class="wr-n">${i + 1}</span>${hueco(`wr-mini wr-a${i}`, 'mic')}<b>${esc(g.artistas[x.a])}${barra(x.ms / top[0].ms)}</b><span class="wr-v">${num(x.ms / 60000)} min</span></li>`).join('')}</ol>`,
       fichas: top.map((x, i) => ({ sel: `.wr-a${i}`, f: fa(x.a, x.c) })),
     });
   }
@@ -78,7 +92,8 @@ function historias(r: Resumen, h: Historial): Historia[] {
     xs.push({
       tono: 'tinta', tipo: 'foto',
       html: `<h2 class="wr-frase">Tu himno</h2>${hueco('wr-big', 'note')}<p class="wr-nm wr-llena">${letras(g.canciones[c1.c])}</p>${abrir}
-        <p class="wr-t">De ${esc(conPunto(autor(c1.c)))} La pusiste ${veces(c1.veces)}.</p>`,
+        <p class="wr-t">De ${esc(conPunto(autor(c1.c)))} La pusiste ${veces(c1.veces)}.</p>
+        ${datos([[num(c1.veces), c1.veces === 1 ? 'vez' : 'veces'], [num(c1.ms / 60000), 'minutos'], [num(c1.veces / Math.max(1, (r.hasta - r.desde) / 864e5) * 7), 'a la semana']])}`,
       fichas: [{ sel: '.wr-big', f: fc(c1.c) }],
     });
   }
@@ -87,7 +102,7 @@ function historias(r: Resumen, h: Historial): Historia[] {
     xs.push({
       tono: 'fondo', tipo: 'lista',
       html: `<h2 class="wr-frase">Lo que más pusiste</h2><ol class="wr-top">${top.map((x, i) =>
-        `<li style="--k:${i}"><span class="wr-n">${i + 1}</span>${hueco(`wr-mini wr-c${i}`, 'note')}<b>${esc(g.canciones[x.c])}<small>${esc(autor(x.c))}</small></b><span class="wr-v">${veces(x.veces)}</span></li>`).join('')}</ol>`,
+        `<li style="--k:${i}"><span class="wr-n">${i + 1}</span>${hueco(`wr-mini wr-c${i}`, 'note')}<b>${esc(g.canciones[x.c])}<small>${esc(autor(x.c))}</small>${barra(x.veces / top[0].veces)}</b><span class="wr-v">${veces(x.veces)}</span></li>`).join('')}</ol>`,
       fichas: top.map((x, i) => ({ sel: `.wr-c${i}`, f: fc(x.c) })),
     });
   }
@@ -100,7 +115,9 @@ function historias(r: Resumen, h: Historial): Historia[] {
   const picoH = porHora.indexOf(maxH);
   if (r.ms > 0) {
     const dia = DIAS[pd].toLowerCase();
+    const porDia = r.calor.map((f) => f.reduce((a, b) => a + b, 0));
     xs.push({ tono: 'papel', tipo: 'horas', html: `<h2 class="wr-frase">Tu momento</h2>
+      ${barras(porDia, ['L', 'M', 'X', 'J', 'V', 'S', 'D'], 'Minutos por día de la semana', 'wr-semana', pd)}
       <p class="wr-nm">Los ${esc(dia.endsWith('s') ? dia : `${dia}s`)}, a las ${ph}:00</p>
       <div class="wr-graf" role="img" aria-label="Minutos por hora del día">
         <div class="wr-horas">${porHora.map((v, hr) => `<i${hr === picoH ? ' class="pico"' : ''} style="--k:${hr};--v:${Math.max(0.02, v / maxH).toFixed(3)}"></i>`).join('')}</div>
@@ -112,11 +129,14 @@ function historias(r: Resumen, h: Historial): Historia[] {
     const { dia, ms, c } = r.diaRecord;
     xs.push({ tono: 'tinta', tipo: 'cifra', html: `<h2 class="wr-frase">Tu día récord</h2>
       ${cifra(num(ms / 60000))}<p class="wr-u">minutos en un solo día</p>
-      <p class="wr-t">Fue el ${esc(fechaDia(dia))}. Lo que más sonó: ${esc(g.canciones[c])}, de ${esc(conPunto(autor(c)))}</p>` });
+      <a class="wr-cancion" ${FUERA}>${hueco('wr-mini wr-rec', 'note')}<b>${esc(g.canciones[c])}<small>${esc(autor(c))}</small></b></a>
+      <p class="wr-t">Fue el ${esc(fechaDia(dia))}. Lo que más sonó: ${esc(g.canciones[c])}, de ${esc(conPunto(autor(c)))}</p>`,
+      fichas: [{ sel: '.wr-rec', f: fc(c) }] });
   }
   if (r.racha) {
     xs.push({ tono: 'fondo', tipo: 'cifra', html: `<h2 class="wr-frase">Tu racha</h2>
       ${cifra(num(r.racha.dias))}<p class="wr-u">días seguidos con música</p>
+      <div class="wr-dias wr-dias-racha" aria-hidden="true">${Array.from({ length: Math.min(366, r.racha.dias) }, (_, k) => `<i style="--k:${Math.floor(k / 4)}"></i>`).join('')}</div>
       <p class="wr-t">Del ${esc(fechaDia(r.racha.desde))} al ${esc(fechaDia(r.racha.hasta))}.</p>` });
   }
   if (r.nuevos) {
@@ -124,12 +144,25 @@ function historias(r: Resumen, h: Historial): Historia[] {
     xs.push({
       tono: 'papel', tipo: 'foto',
       html: `<h2 class="wr-frase">Tu descubrimiento</h2>${hueco('wr-big', 'mic')}<p class="wr-nm wr-llena">${letras(g.artistas[a])}</p>${abrir}
-        <p class="wr-t">Antes de ${r.anio} no te había sonado nunca y le diste ${num(ms / 60000)} minutos. Ese año descubriste ${num(cuantos)} ${cuantos === 1 ? 'artista' : 'artistas'}.</p>`,
+        <p class="wr-t">Antes de ${r.anio} no te había sonado nunca y le diste ${num(ms / 60000)} minutos. Ese año descubriste ${num(cuantos)} ${cuantos === 1 ? 'artista' : 'artistas'}.</p>
+        ${datos([[num(ms / 60000), 'minutos'], [num(cuantos), cuantos === 1 ? 'descubierto' : 'descubiertos'], [String(r.anio), 'su año']])}`,
       fichas: [{ sel: '.wr-big', f: fa(a, c) }],
     });
   }
   xs.push({ tono: 'fondo', tipo: 'cartel', html: cartelHtml(r, h) });
   return xs;
+}
+
+/** La portada: tus meses (o tus años, si se mira toda la vida) en barras. */
+function portadaBarras(r: Resumen): string {
+  if (r.unidad === 'mes' && r.anio !== null) {
+    const anio = r.anio;
+    const vs = MESES.map((_, m) => r.periodos.find((p) => p.clave === anio * 12 + m)?.ms ?? 0);
+    return barras(vs, MESES, 'Minutos por mes', 'wr-meses');
+  }
+  if (r.periodos.length < 2) return '';
+  const ks = r.periodos.map((p) => (r.unidad === 'mes' ? MESES[p.clave % 12] : `’${String(p.clave).slice(-2)}`));
+  return barras(r.periodos.map((p) => p.ms), ks, r.unidad === 'mes' ? 'Minutos por mes' : 'Minutos por año', 'wr-meses');
 }
 
 /** La última: el cartel tal cual se guarda (la imagen se dibuja al llegar), con los botones para guardarlo o compartirlo. */
@@ -244,12 +277,17 @@ export function abrirWrapped(r: Resumen, h: Historial, origen: HTMLElement) {
   // Las fotos y portadas, cuando lleguen: enteras, sin recortar ni nada encima.
   xs.forEach((x, i) => x.fichas?.forEach(({ sel, f }) => {
     void f.then((fi) => {
-      const el = ss[i].querySelector<HTMLElement>(sel), src = pickImage(fi.imgs, el?.classList.contains('wr-big') ? 320 : 64);
+      const el = ss[i].querySelector<HTMLElement>(sel);
+      // La grande, a 320; el nº 1 de los tops, a 160; las demás, a 64.
+      const lado = el?.classList.contains('wr-big') ? 320 : el?.closest('li:first-child') ? 160 : 64;
+      const src = pickImage(fi.imgs, lado);
       const enlace = el?.classList.contains('wr-big') ? ss[i].querySelector<HTMLAnchorElement>('.wr-abrir') : null;
       if (enlace && fi.url) { enlace.href = fi.url; enlace.hidden = false; }
+      const cancion = el?.closest<HTMLAnchorElement>('a.wr-cancion');
+      if (cancion && fi.url) cancion.href = fi.url;
       if (!el || !src) return;
       const im = new Image();
-      im.alt = ''; im.src = src; im.width = im.height = el.classList.contains('wr-big') ? 320 : 64;
+      im.alt = ''; im.src = src; im.width = im.height = lado;
       im.referrerPolicy = 'no-referrer';
       im.addEventListener('load', () => { el.replaceChildren(im); el.classList.add('con-foto'); }, { once: true });
     }).catch(() => {});
@@ -272,7 +310,7 @@ export function abrirWrapped(r: Resumen, h: Historial, origen: HTMLElement) {
       vieja.hidden = true;
       if (!quieto()) paso = cambio(vieja, nueva, i > antes);
     }
-    nueva.querySelectorAll<HTMLElement>('.wr-tipo-cifra > .wr-fig').forEach(solapas);
+    nueva.querySelectorAll<HTMLElement>('.wr-tipo-cifra > .wr-fig, .wr-datos dd').forEach(solapas);
     if (i === ss.length - 1) pintarCartel();
     barras.forEach((b, k) => b.classList.toggle('hecha', k <= i));
     d.querySelector<HTMLButtonElement>('.wr-atras')!.disabled = i === 0;
