@@ -272,7 +272,7 @@ function bloque(s: Sesion) {
 
 const fila = (e: Escucha, oculta: boolean) =>
   `<li${oculta ? ' hidden' : ''}>${foto(e.t.album?.images, 44)}<div><b><a href="${esc(enlace(e.t.external_urls))}" ${FUERA} title="${esc(e.t.name)}">${esc(e.t.name)}</a></b><span class="meta">${
-    e.vivo ? '<span class="t vivo">Sonando ahora ·</span>' : `<span class="t">${hora(e.ini)} ·</span>`}${
+    e.vivo ? '<span class="t vivo">Sonando ahora</span>' : `<span class="t">${hora(e.ini)} ·</span>`}${
     e.t.explicit ? EXPLICITA : ''}<span title="${esc(nombres(e.t))}">${esc(nombres(e.t))}</span></span></div><span class="d">${fmtClock(e.t.duration_ms)}</span></li>`;
 
 /** El último día con música: cuánta, quién más ha sonado y cómo se reparte por horas. */

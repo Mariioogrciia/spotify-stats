@@ -198,6 +198,8 @@ function pintarCifras(ul: HTMLElement, sub: HTMLElement, tracks: Track[]) {
 }
 
 const COLORES = { marca: 'var(--mark)', eje: 'var(--text-2)', valor: 'var(--ink)', linea: 'var(--line)' };
+/** Los índices con algo, para poner la cifra encima de cada columna (no solo de la más alta). */
+const conValor = (xs: { n: number }[]) => new Set(xs.flatMap((x, i) => (x.n ? [i] : [])));
 const masAlta = (xs: { n: number }[]) => xs.reduce((m, x, i, a) => (x.n > a[m].n ? i : m), 0);
 
 /** De qué época es tu top: canciones por década en que salieron y cuántos años tienen de media. */
@@ -209,14 +211,27 @@ function pintarDecadas(fig: HTMLElement, sub: HTMLElement, tracks: Track[]) {
     fig.innerHTML = `<p class="vacio">${tracks.length ? 'Spotify no dice de qué año son.' : 'Aún no hay canciones en tu top de este periodo.'}</p>`;
     return;
   }
-  const xs = e.porDecada, max = masAlta(xs), titulo = 'Canciones de tu top por década';
   const edad = Math.round(e.edadMedia);
-  sub.textContent = `${edad >= 1 ? `De media, salieron hace ${cuantos(edad, 'año', 'años')}.` : 'De media, son de este mismo año.'} Tu década: los ${xs[max].decada}.`;
+  const media = edad >= 1 ? `De media, salieron hace ${cuantos(edad, 'año', 'años')}.` : 'De media, son de este mismo año.';
+  // Con una o dos décadas, una barra por año dice más (47 de 50 de 2026 eran una sola barra «2020»).
+  if (e.porDecada.length <= 2 && e.porAnio.length >= 2) {
+    const ys = e.porAnio, max = masAlta(ys), titulo = 'Canciones de tu top por año';
+    sub.textContent = `${media} Tu año: ${ys[max].anio}.`;
+    fig.innerHTML = `<div class="columnas"></div><figcaption>Según el año en que salió el disco de cada una.</figcaption>${
+      tabla(titulo, ['Año', 'Canciones'], ys.map((x) => [String(x.anio), num(x.n)]))}`;
+    columnas(fig.querySelector<HTMLElement>('.columnas')!, ys.map((x) => ({ valor: x.n, tip: `${cuantos(x.n, 'canción', 'canciones')}|${x.anio}` })), {
+      alto: 170, titulo, etiqueta: (i) => (ys.length <= 6 ? String(ys[i].anio) : `’${String(ys[i].anio).slice(2)}`),
+      cifras: conValor(ys), formato: num, ...COLORES,
+    });
+    return;
+  }
+  const xs = e.porDecada, max = masAlta(xs), titulo = 'Canciones de tu top por década';
+  sub.textContent = `${media} Tu década: los ${xs[max].decada}.`;
   fig.innerHTML = `<div class="columnas"></div><figcaption>Según el año en que salió el disco de cada una.</figcaption>${
     tabla(titulo, ['Década', 'Canciones'], xs.map((x) => [decadaLarga(x.decada), num(x.n)]))}`;
   columnas(fig.querySelector<HTMLElement>('.columnas')!, xs.map((x) => ({ valor: x.n, tip: `${cuantos(x.n, 'canción', 'canciones')}|${decadaLarga(x.decada)}` })), {
     alto: 170, titulo, etiqueta: (i) => (xs.length <= 6 || i % 2 === 0 ? String(xs[i].decada) : ''),
-    cifras: new Set([max]), formato: num, ...COLORES,
+    cifras: xs.length <= 8 ? conValor(xs) : new Set([max]), formato: num, ...COLORES,
   });
 }
 
@@ -237,13 +252,13 @@ function pintarDuraciones(fig: HTMLElement, sub: HTMLElement, tracks: Track[]) {
   const xs = TRAMOS.map(([a, b, corta, larga]) => ({
     corta, larga, n: tracks.filter((t) => t.duration_ms >= a * 60000 && t.duration_ms < b * 60000).length,
   }));
-  const max = masAlta(xs), titulo = 'Canciones de tu top por duración';
+  const titulo = 'Canciones de tu top por duración';
   const media = tracks.reduce((s, t) => s + t.duration_ms, 0) / tracks.length;
   const larga = tracks.reduce((m, t) => (t.duration_ms > m.duration_ms ? t : m));
   sub.innerHTML = `De media, ${esc(fmtClock(media))}. La más larga: <a href="${esc(enlace(larga.external_urls))}" ${FUERA}>${esc(larga.name)}</a> (${esc(fmtClock(larga.duration_ms))}).`;
   fig.innerHTML = `<div class="columnas"></div><figcaption>Cuántas canciones de tu top hay en cada tramo de duración.</figcaption>${
     tabla(titulo, ['Duración', 'Canciones'], xs.map((x) => [x.larga, num(x.n)]))}`;
   columnas(fig.querySelector<HTMLElement>('.columnas')!, xs.map((x) => ({ valor: x.n, tip: `${cuantos(x.n, 'canción', 'canciones')}|${x.larga}` })), {
-    alto: 170, titulo, etiqueta: (i) => `${xs[i].corta} min`, cifras: new Set([max]), formato: num, ...COLORES,
+    alto: 170, titulo, etiqueta: (i) => `${xs[i].corta} min`, cifras: conValor(xs), formato: num, ...COLORES,
   });
 }

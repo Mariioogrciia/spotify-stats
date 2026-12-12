@@ -186,7 +186,10 @@ details.tabla th, details.tabla td { padding: 3px 12px 3px 0; text-align: left; 
 .setlist.rec { margin-top: 0; }
 .setlist.rec .t { font-size: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .setlist.rec li[hidden] { display: none; }
-.setlist.rec .t.vivo { color: var(--ink); font-weight: 700; }
+.setlist.rec .t.vivo { color: var(--bg); background: var(--ink); font-weight: 700; font-size: 12px; padding: 1px 6px; border-radius: 3px; }
+/* La hora y el artista no se comen: el artista se corta con «…» pero nunca hasta desaparecer (dejaba el «·» colgando). */
+.setlist .meta .t { flex: none; }
+.setlist .meta > span:last-child { min-width: 4ch; }
 /* De dónde salen los datos (Recientes e Historial). */
 .explica { display: flex; gap: 12px; align-items: flex-start; padding: 16px 20px; border-radius: 16px; background: var(--bg); font-size: 14px; color: var(--text-2); }
 .explica > .ico { width: 20px; height: 20px; flex: none; color: var(--ink); margin-top: 1px; }
@@ -312,3 +315,6 @@ html.paleta-cambia * { transition: background-color .35s ease, color .35s ease, 
 .an-cab h2 { font-size: 40px; }
 #an-aviso:empty { display: none; }
 @media (max-width: 720px) { .an-cab { margin-top: 8px; } .an-cab h2 { font-size: 30px; } }
+/* «Ver los N» de una lista de cinco: como los enlaces de la cabecera. */
+.sec-mas { font: inherit; font-size: 14px; font-weight: 600; color: var(--text-2); background: none; border: 0; padding: 6px 0; cursor: pointer; white-space: nowrap; flex: none; text-decoration: underline; text-underline-offset: 3px; }
+.sec-mas:hover { color: var(--text); }

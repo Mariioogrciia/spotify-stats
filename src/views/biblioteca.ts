@@ -14,7 +14,7 @@ import { activarPestanas, cifraPestana, htmlPestanas, htmlSiguiente } from '../p
 import { cargarAnadidas, htmlAnadidas } from './anadidas';
 import { barras, columnas, num, tabla } from '../graficos';
 import { RANGES, state } from '../store';
-import { cuantos, decadaLarga, durText, esc, haceCuanto, icon } from '../ui';
+import { conPunto, cuantos, decadaLarga, durText, esc, haceCuanto, icon } from '../ui';
 import {
   conAviso, credito, enlace, enlaceArtista, EXPLICITA, esqueletoFilas, esqueletoFotos, esqueletoHero, filaCancion, foto,
   fotosDeArtistas, FUERA, nombres, siFalla, topArtistas, verTodo,
@@ -346,7 +346,7 @@ function pintarHero(hero: HTMLElement, x: SavedTrack | null, total: number) {
   const desde = total > 1 ? `; desde entonces, ${cuantos(total - 1, 'canción', 'canciones')} más` : '';
   hero.innerHTML = `${foto(t.album?.images, 400, { cls: 'hero-art', alt: `Portada de ${t.album?.name || t.name}`, lazy: false })}
     <div class="hero-text"><a class="nm" data-fit="128" href="${esc(url)}" ${FUERA} title="${esc(t.name)}">${esc(t.name)}</a>
-      <p><strong>Tu primer me gusta.</strong> De ${esc(nombres(t))}.${Number.isFinite(cuando) ? ` Lo guardaste el ${esc(fecha(cuando))}${desde}.` : ''}</p>
+      <p><strong>Tu primer me gusta.</strong> De ${esc(conPunto(nombres(t)))}${Number.isFinite(cuando) ? ` Lo guardaste el ${esc(fecha(cuando))}${desde}.` : ''}</p>
       <div class="actions"><a class="btn btn-ink" href="${esc(url)}" ${FUERA}>ESCUCHAR EN SPOTIFY ${icon('out')}</a></div></div>`;
   ajustarTextos(hero);
 }

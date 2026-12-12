@@ -1,11 +1,13 @@
 // Lo que añades a tus playlists: cada canción que metiste tú en una playlist tuya (o en una colaborativa), con cuándo.
 // Para quien no usa el corazón y guarda la música en playlists. Spotify da `added_at` y `added_by` de cada canción
 // solo en las playlists propias y colaborativas: de esas se lee todo (hasta 10.000 canciones por playlist).
-import { ApiError, getArtist, getItemsDePlaylist, type PlaylistItem, type PlaylistLite, type Track } from './api';
+import { ApiError, getItemsDePlaylist, type Artist, type Paging, type PlaylistItem, type PlaylistLite, type Track } from './api';
 import {
   aLaVez, cuantasTiene, DESDE_SPOTIFY, esCancion, esPlaylistMia, misPlaylists, type ArtistaCuenta,
 } from './biblioteca';
-import { fresco, once } from './store';
+import { conGeneros } from './generos';
+import { leerGuardado, ponerGuardado } from './history';
+import { fresco, guardado } from './store';
 
 const REFRESCO = 10 * 60_000;
 
@@ -42,26 +44,32 @@ export function soloLasMias(p: Pick<PlaylistLite, 'owner'>, items: PlaylistItem[
 const PAGINA = 50, MAX_POR_PLAYLIST = 10_000, A_LA_VEZ = 6;
 
 // Lo leído se guarda en el navegador por playlist, con su `snapshot_id`: si la playlist no ha cambiado, no se
-// vuelve a pedir. Se guarda solo lo que se usa de cada canción, para que quepa.
-const CLAVE = (yo: string) => `ss.anadidas.${yo}`;
+// vuelve a pedir. Se guarda solo lo que se usa de cada canción. En IndexedDB: en localStorage no cabía con muchas
+// playlists y entonces se volvían a pedir todas (60 peticiones) en cada carga.
+const CLAVE = (yo: string) => `ss.anadidas.${yo}`, CLAVE_IDB = (yo: string) => `anadidas:${yo}`;
 type Guardadas = Record<string, { s: string; xs: Anadida[] }>;
 const recortar = (t: Track): Track => ({
   id: t.id, name: t.name, duration_ms: t.duration_ms, explicit: t.explicit, external_urls: t.external_urls,
   artists: (t.artists ?? []).map((a) => ({ id: a.id, name: a.name, external_urls: a.external_urls })),
   album: { name: t.album?.name ?? '', images: (t.album?.images ?? []).slice(-2), release_date: t.album?.release_date },
 });
-function leerGuardadas(yo: string): Guardadas {
+async function leerGuardadas(yo: string): Promise<Guardadas> {
+  let g: Guardadas | undefined;
+  try { g = await leerGuardado<Guardadas>(CLAVE_IDB(yo)); } catch { /* sin IndexedDB */ }
+  if (g) return g;
   try { return JSON.parse(localStorage.getItem(CLAVE(yo)) ?? '{}') as Guardadas; } catch { return {}; }
 }
-function guardar(yo: string, g: Guardadas) {
-  try { localStorage.setItem(CLAVE(yo), JSON.stringify(g)); } catch { /* sin sitio: la próxima vez se vuelve a pedir */ }
+async function guardar(yo: string, g: Guardadas) {
+  try { await ponerGuardado(CLAVE_IDB(yo), g); localStorage.removeItem(CLAVE(yo)); } catch {
+    try { localStorage.setItem(CLAVE(yo), JSON.stringify(g)); } catch { /* sin sitio: la próxima vez se vuelve a pedir */ }
+  }
 }
 
 /** `alAvanzar(leidas, total)`: cuántas playlists van leídas, para decirlo mientras carga. */
 export const misAnadidas = (yo: string, alAvanzar?: (hechas: number, de: number) => void) => fresco(`an-${yo}`, REFRESCO, async (): Promise<Anadidas> => {
   const l = await misPlaylists();
   const pls = l.items.filter((p) => esPlaylistMia(p, yo) || p.collaborative);
-  const viejas = leerGuardadas(yo), nuevas: Guardadas = {};
+  const viejas = await leerGuardadas(yo), nuevas: Guardadas = {};
   const porPl = new Map<string, Anadida[]>();
   const pendientes: PlaylistLite[] = [];
   for (const p of pls) {
@@ -116,7 +124,7 @@ export const misAnadidas = (yo: string, alAvanzar?: (hechas: number, de: number)
     if (--x.faltan === 0) acabar(id);
   });
   if (pendientes.length && fallidas === pendientes.length && !porPl.size) throw new ApiError(0, 'Sin conexión');
-  guardar(yo, nuevas);
+  void guardar(yo, nuevas);
   return { items: pls.flatMap((p) => porPl.get(p.id) ?? []), playlists: pls.length, fallidas, aMedias };
 });
 
@@ -172,15 +180,21 @@ export function dondeMas(xs: Anadida[], cuantas = 5): { id: string; nombre: stri
  * Spotify puede no dar géneros (null si ninguno trae): entonces no se inventan.
  */
 export async function generos(top: ArtistaCuenta[], cuantos = 5): Promise<{ nombre: string; n: number }[] | null> {
-  const ids = top.map((a) => a.id).filter((id): id is string => !!id);
-  const r = await Promise.allSettled(ids.map((id) => once(`ar-${id}`, () => getArtist(id))));
+  // Spotify ya no da géneros a las apps en modo desarrollo: en vez de pedir cada artista (20 peticiones que solo
+  // traían géneros vacíos), salen directamente de MusicBrainz (src/generos.ts), con lo guardado al momento.
+  // Si Spotify sí da géneros (apps con más permisos), se aprovechan los de tus tops, que ya están pedidos.
+  const deTops = new Map<string, string[]>();
+  for (const r of ['short_term', 'medium_term', 'long_term']) {
+    const d = await guardado<Paging<Artist> | null>(`ta-${r}`)?.catch(() => null);
+    for (const a of d?.items ?? []) if (a.genres?.length) deTops.set(a.id, a.genres);
+  }
+  const arts = top.filter((a): a is ArtistaCuenta & { id: string } => !!a.id)
+    .map((a) => ({ id: a.id, name: a.nombre, genres: [...(deTops.get(a.id) ?? [])], external_urls: { spotify: a.url ?? '' } }));
+  await conGeneros(arts);
   const peso = new Map(top.map((a) => [a.id, a.n]));
   const m = new Map<string, number>();
   let alguno = false;
-  for (const x of r) {
-    if (x.status !== 'fulfilled' || !x.value) continue;
-    for (const g of x.value.genres ?? []) { alguno = true; m.set(g, (m.get(g) ?? 0) + (peso.get(x.value.id) ?? 1)); }
-  }
+  for (const x of arts) for (const g of x.genres) { alguno = true; m.set(g, (m.get(g) ?? 0) + (peso.get(x.id) ?? 1)); }
   if (!alguno) return null;
   return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, cuantos).map(([nombre, n]) => ({ nombre, n }));
 }

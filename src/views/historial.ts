@@ -17,7 +17,7 @@ import {
   type Apunte, type Lectura, type Resumen,
 } from '../history';
 import { state } from '../store';
-import { cuantos, esc, icon } from '../ui';
+import { conPunto, cuantos, esc, icon } from '../ui';
 import { credito, explicacion, foto, FUERA, rk, tile, verTodo } from './piezas';
 
 const PRIVACIDAD = 'https://www.spotify.com/es/account/privacy/';
@@ -63,7 +63,7 @@ const QUE_SUBIR = explicacion('Qué tienes que subir', [
 const EXPLICA = explicacion('De dónde sale tu historial', [
   'Junta dos cosas: <strong>tu descarga de datos de Spotify</strong>, que lo trae todo hasta el día en que la pediste, y <strong>tu diario de escuchas</strong>: Spotify solo da las 50 últimas, así que la app las va guardando cada vez que la abres y mientras la tienes abierta.',
   'Si entre una vez y otra escuchas <strong>más de 50 canciones</strong>, las de en medio no llegan al diario. Para recuperarlas (y poner al día «Cómo escuchas», que solo sale de la descarga), vuelve a pedir tu descarga de datos y súbela con «Actualizar datos».',
-  'El diario y tu descarga se guardan <strong>en este navegador y en la nube de Escuchas</strong>, para verlos igual en todos tus dispositivos. El dueño de la app puede ver lo que hay en la nube. «Borrar mi historial» lo quita de los dos sitios.',
+  'El diario y tu descarga se guardan <strong>en este navegador y en la nube de Escuchas</strong>, para verlos igual en todos tus dispositivos. El dueño de la app puede ver lo que hay en la nube. «Borrar mi historial» lo quita de los dos sitios. Más en <a href="privacidad.html">Privacidad</a>.',
   'Lo que suena ahora <strong>se suma en directo</strong> a tus minutos, sin recargar la página.',
   '<strong>Saltadas</strong> son las que pasas antes de 30 segundos. Spotify no las da en tus últimas escuchas, así que el diario solo cuenta las que saltas <strong>con la app abierta</strong> (si pasas varias muy seguidas, alguna se puede escapar). La descarga de datos sí las trae todas.',
 ]);
@@ -273,7 +273,7 @@ function pintarDatos(vista: HTMLElement, cuenta: string, h: Historial, mensaje: 
     ${h.anios.length > 1 ? `<div class="chips anios" role="group" aria-label="Año" id="anios">${[null, ...h.anios].map((y) =>
       `<button type="button" data-anio="${y ?? 'todo'}" aria-pressed="${y === anioElegido}">${y ?? 'Todo'}</button>`).join('')}</div>` : ''}
     <section class="card hero hero-num" id="hero" aria-label="Tus minutos"></section>
-    <section class="card wr-entrada" aria-labelledby="wr-h"><div><h2 id="wr-h"></h2><p>En historias, una cifra por pantalla, y al final un cartel para guardar y compartir.</p></div>
+    <section class="card wr-entrada" id="wr-card" aria-labelledby="wr-h"><div><h2 id="wr-h"></h2><p>En historias, una cifra por pantalla, y al final un cartel para guardar y compartir.</p></div>
       <button class="btn btn-ink" type="button" id="wr-abrir">VER TU WRAPPED</button></section>
     <div class="stats" id="stats"></div>
     ${htmlPestanas('historial', PESTANAS, 'Qué parte de tu historial')}
@@ -367,6 +367,9 @@ function pintarDatos(vista: HTMLElement, cuenta: string, h: Historial, mensaje: 
   pintarAnio(vista, h, ver);
 }
 
+/** Días de historial a partir de los que salen el Wrapped y el calendario. */
+const DIAS_MIN = 30;
+
 type Ver = Record<'art' | 'can', ReturnType<typeof verTodo>>;
 
 /** Todo lo que depende del año elegido. */
@@ -378,6 +381,11 @@ function pintarAnio(vista: HTMLElement, h: Historial, ver: Ver) {
   pintado = { r, h, ver, firma: '' };
   q('wr-h').textContent = r.anio === null ? 'Tu Wrapped de toda tu vida' : `Tu Wrapped de ${r.anio}`;
   q('wr-abrir').onclick = () => abrirWrapped(r, h, q('wr-abrir'));
+  // Con pocos días (p. ej. solo el diario de esta semana), un Wrapped «de toda tu vida» o el calendario del año
+  // entero dicen poco: salen a partir de un mes de datos.
+  const pocos = (r.hasta - r.desde) / 864e5 < DIAS_MIN;
+  q('wr-card').hidden = pocos;
+  q('cal-card').hidden = pocos;
   q('stats').innerHTML = cifras(r);
   pintarCartel(vista, r, h, vigente, ver.art);
   pintarCuando(vista, r);
@@ -395,10 +403,11 @@ function pintarAnio(vista: HTMLElement, h: Historial, ver: Ver) {
 }
 
 /** Lo que suma la cifra grande sin lo de en directo (para el año o para todo). */
-let heroMs = 0;
+let heroMs = 0, heroUltimoMs = 0;
 
 function pintarHero(el: HTMLElement, r: Resumen, h: Historial) {
   heroMs = r.ms;
+  heroUltimoMs = r.periodos[r.periodos.length - 1]?.ms ?? 0;
   const min = r.ms / 60000, dias = min / 1440, ini = new Date(r.desde);
   const cuando = r.anio === null ? `desde ${MESES[ini.getMonth()]} de ${ini.getFullYear()}` : `en ${r.anio}`;
   // Seguidos: en días desde dos y en horas desde hora y media; con menos, ya lo dicen los minutos.
@@ -518,6 +527,10 @@ function contarEnDirecto(vista: HTMLElement) {
     const mas = Math.max(0, msAhora() - base);
     const t = num((total + extra + mas) / 60000);
     if (fig.textContent !== t) { fig.textContent = t; ajustarTextos(fig.parentElement!); }
+    // La tabla de debajo, igual: lo de en directo cae en el último mes (o año). Si no, decía 436 y la cifra 437.
+    const celda = fig.closest('.hero')?.querySelector<HTMLElement>('.tabla tbody tr:last-child td:last-child');
+    const u = num((heroUltimoMs + extra + mas) / 60000);
+    if (celda && celda.textContent !== u) celda.textContent = u;
     cartelEnVivo(vista, porArtista, vivoDe, mas);
   };
   tic();
@@ -792,11 +805,13 @@ function pintarRecords(ul: HTMLElement, r: Resumen, h: Historial, vigente: () =>
   const g = h.g, xs: Curiosidad[] = [];
   if (r.diaRecord) {
     const { dia, ms, c } = r.diaRecord;
-    xs.push({ icono: 'fuego', titulo: duracion(ms), texto: `Tu día con más música: el ${fechaDia(dia)}. La que más sonó, ${g.canciones[c]}.` });
+    xs.push({ icono: 'fuego', titulo: duracion(ms), texto: `Tu día con más música: el ${fechaDia(dia)}. La que más sonó, ${conPunto(g.canciones[c])}` });
   }
   if (r.maraton && r.maraton.ms >= 3600_000) {
     const { ms, ini, fin, n } = r.maraton, otroDia = new Date(ini).toDateString() !== new Date(fin).toDateString();
-    xs.push({ icono: 'clock', titulo: `${duracion(ms)} sin parar`, texto: `Tu maratón: el ${fecha(ini)}, de ${hora(ini)} a ${hora(fin)}${otroDia ? ' del día siguiente' : ''}, ${cuantos(n, 'canción', 'canciones')} sin una pausa de media hora.` });
+    // Mide de la primera a la última canción, con las pausas cortas dentro: no es «sin parar» (y puede pasar del
+    // día con más música, porque cruza la medianoche o cuenta esas pausas).
+    xs.push({ icono: 'clock', titulo: `${duracion(ms)} de sesión`, texto: `Tu sesión más larga: el ${fecha(ini)}, de ${hora(ini)} a ${hora(fin)}${otroDia ? ' del día siguiente' : ''}, ${cuantos(n, 'canción', 'canciones')} sin parar más de media hora entre una y otra.` });
   }
   if (r.bucle && r.bucle.veces >= 3) {
     const { c, veces, dia } = r.bucle;
@@ -872,7 +887,7 @@ function pintarPodcast(vista: HTMLElement, r: Resumen, h: Historial) {
 function pintarBorrar(vista: HTMLElement, cuenta: string) {
   const zona = vista.querySelector<HTMLElement>('#borrar-zona')!;
   zona.innerHTML = `<p>${icon('candado')}<span>${state.user ? 'Tu historial está guardado en este navegador y en la nube de Escuchas, donde el dueño de la app puede verlo.' : 'Tu historial está guardado solo en este navegador.'}</span></p>
-    <button type="button" class="enlace" id="borrar">Borrar mi historial de este navegador</button>
+    <button type="button" class="enlace" id="borrar">${state.user ? 'Borrar mi historial de aquí y de la nube' : 'Borrar mi historial de este navegador'}</button>
     <div class="confirmar" id="confirmar" hidden>
       <p>¿Lo borro? Se quita de este dispositivo y de tus otros dispositivos, también tu diario de escuchas; tus ficheros siguen en tu ordenador por si quieres volver a subirlos.</p>
       <div class="actions"><button class="btn btn-ink" type="button" id="si">SÍ, BORRAR</button><button class="btn btn-line" type="button" id="no">CANCELAR</button></div>

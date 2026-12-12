@@ -5,7 +5,7 @@ import { fichaArtista, fichaCancion, type Ficha } from './fichas';
 import { DIAS, num } from './graficos';
 import { resumir, type Historial, type Resumen } from './history';
 import logoBlanco from './assets/spotify-logo-blanco.svg';
-import { esc, icon, pickImage } from './ui';
+import { conPunto, esc, icon, pickImage } from './ui';
 import { FUERA } from './views/piezas';
 
 interface Historia { tono: 'papel' | 'tinta' | 'fondo'; tipo: 'portada' | 'cifra' | 'foto' | 'lista' | 'horas' | 'cartel'; html: string; fichas?: { sel: string; f: Promise<Ficha> }[] }
@@ -78,7 +78,7 @@ function historias(r: Resumen, h: Historial): Historia[] {
     xs.push({
       tono: 'tinta', tipo: 'foto',
       html: `<h2 class="wr-frase">Tu himno</h2>${hueco('wr-big', 'note')}<p class="wr-nm wr-llena">${letras(g.canciones[c1.c])}</p>${abrir}
-        <p class="wr-t">De ${esc(autor(c1.c))}. La pusiste ${veces(c1.veces)}.</p>`,
+        <p class="wr-t">De ${esc(conPunto(autor(c1.c)))} La pusiste ${veces(c1.veces)}.</p>`,
       fichas: [{ sel: '.wr-big', f: fc(c1.c) }],
     });
   }
@@ -112,7 +112,7 @@ function historias(r: Resumen, h: Historial): Historia[] {
     const { dia, ms, c } = r.diaRecord;
     xs.push({ tono: 'tinta', tipo: 'cifra', html: `<h2 class="wr-frase">Tu día récord</h2>
       ${cifra(num(ms / 60000))}<p class="wr-u">minutos en un solo día</p>
-      <p class="wr-t">Fue el ${esc(fechaDia(dia))}. Lo que más sonó: ${esc(g.canciones[c])}, de ${esc(autor(c))}.</p>` });
+      <p class="wr-t">Fue el ${esc(fechaDia(dia))}. Lo que más sonó: ${esc(g.canciones[c])}, de ${esc(conPunto(autor(c)))}</p>` });
   }
   if (r.racha) {
     xs.push({ tono: 'fondo', tipo: 'cifra', html: `<h2 class="wr-frase">Tu racha</h2>

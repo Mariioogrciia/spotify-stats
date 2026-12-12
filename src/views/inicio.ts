@@ -5,8 +5,8 @@ import { ajustarTextos } from '../fit';
 import { PERIODO, state, type Tab } from '../store';
 import { esc, fechasPeriodo, icon, primerNombre } from '../ui';
 import {
-  conAviso, credito, enlace, escucharPeriodo, esqueletoFilas, esqueletoFotos, esqueletoHero, filaCancion, foto, FUERA,
-  segHtml, siFalla, tile, topArtistas, topCanciones,
+  btnMas, conAviso, credito, enlace, escucharPeriodo, esqueletoFilas, esqueletoFotos, esqueletoHero, filaCancion, foto, FUERA,
+  masEnLista, segHtml, siFalla, tile, topArtistas, topCanciones,
 } from './piezas';
 
 const ver = (tab: Tab, texto: string) => `<a href="#${tab}">${texto}</a>`;
@@ -34,7 +34,7 @@ export function pintarInicio(vista: HTMLElement, { alCaducar }: { alCaducar: () 
         <ol class="setlist fill" id="tracks"></ol>
       </section>
       <section class="card" data-pest="nuevos">
-        <div class="sec-head"><div><h2>Nuevos en tu cartel</h2><p>Este mes sí, en todo el año no.</p></div>${ver('artistas', 'Ver todos')}</div>
+        <div class="sec-head"><div><h2>Nuevos en tu cartel</h2><p>Este mes sí, en todo el año no.</p></div>${btnMas('new-ver', 'new')}</div>
         <ol class="plist fill" id="new"></ol>
       </section>
     </div>
@@ -132,9 +132,9 @@ async function nuevos(vista: HTMLElement, alCaducar: () => void) {
     if (!ol.isConnected) return;
     const de = new Set((largo?.items ?? []).map((a) => a.id));
     const mes = corto?.items ?? [];
-    const n = mes.map((a, i) => ({ a, i })).filter(({ a }) => !de.has(a.id)).slice(0, 5);
+    const n = mes.map((a, i) => ({ a, i })).filter(({ a }) => !de.has(a.id));
     ol.innerHTML = n.length
-      ? n.map(({ a, i }) => `<li><a href="${esc(enlace(a.external_urls))}" ${FUERA} title="${esc(a.name)}">${foto(a.images, 56, { icono: 'mic' })}<span><b>${esc(a.name)}</b><span>nº ${i + 1} este mes</span></span></a></li>`).join('')
+      ? n.map(({ a, i }) => `<li><a href="${esc(enlace(a.external_urls))}" ${FUERA} title="${esc(a.name)}">${foto(a.images, 56, { icono: 'mic' })}<span><b>${esc(a.name)}</b><span>nº ${i + 1} en 4 semanas</span></span></a></li>`).join('')
       : mes.length
         ? '<li class="vacio">Este mes repites con los de siempre: nadie nuevo en tu cartel.</li>'
         : '<li class="vacio">Aún no hay artistas en tu top de este mes.</li>';
@@ -143,5 +143,6 @@ async function nuevos(vista: HTMLElement, alCaducar: () => void) {
     siFalla(e, alCaducar, () => conAviso(ol, e, () => void nuevos(vista, alCaducar), (h) => `<li class="li-aviso">${h}</li>`));
   } finally {
     ol.removeAttribute('aria-busy');
+    if (ol.isConnected) masEnLista(vista.querySelector<HTMLButtonElement>('#new-ver')!, ol, 'los');
   }
 }

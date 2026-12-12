@@ -4,7 +4,7 @@ import { ApiError, getArtist, getTopArtists, getTopTracks, type Artist, type Ima
 import { apuntarTop } from '../evolucion';
 import { ajustarTextos } from '../fit';
 import { logoCredito } from '../paleta';
-import { guardado, once, RANGES, state } from '../store';
+import { EN_URL, guardado, once, RANGES, state } from '../store';
 import { esc, fmtClock, icon, pickImage } from '../ui';
 import { avisoHtml } from './avisos';
 
@@ -29,8 +29,10 @@ export const topCanciones = (r: TimeRange) => once(`tt-${r}`, () => getTopTracks
 /** Sin foto en Spotify: un hueco con un icono (una nota para portadas, un micro para artistas), nunca una foto inventada. */
 export function foto(images: Image[] | undefined, css: number, { cls = '', alt = '', lazy = true, icono = 'note' as 'note' | 'mic' } = {}): string {
   const src = pickImage(images, css);
+  // Las fotos de artistas llenan su hueco cuadrado (vienen 274×320, 136×160…); las portadas nunca se recortan.
+  const clases = [cls, icono === 'mic' ? 'art' : ''].filter(Boolean).join(' ');
   return src
-    ? `<img${cls ? ` class="${cls}"` : ''} src="${esc(src)}" alt="${esc(alt)}" width="${css}" height="${css}"${lazy ? ' loading="lazy"' : ''}>`
+    ? `<img${clases ? ` class="${clases}"` : ''} src="${esc(src)}" alt="${esc(alt)}" width="${css}" height="${css}"${lazy ? ' loading="lazy"' : ''}>`
     : `<span class="sin-foto${cls ? ` ${cls}` : ''}" aria-hidden="true">${icon(icono)}</span>`;
 }
 
@@ -71,6 +73,9 @@ export function escucharPeriodo(vista: HTMLElement, alCambiar: () => void) {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-range]');
     if (!b || b.dataset.range === state.range) return;
     state.range = b.dataset.range as TimeRange;
+    const u = new URL(location.href);
+    if (state.range === 'short_term') u.searchParams.delete('periodo'); else u.searchParams.set('periodo', EN_URL[state.range]);
+    history.replaceState(history.state, '', u);
     seg.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
     alCambiar();
   });
@@ -171,4 +176,21 @@ export async function fotosDeArtistas(ids: (string | null)[], css: number): Prom
     if (id && src) fotos.set(id, src);
   }
   return fotos;
+}
+
+// ---- «Ver los N» dentro de una lista de cinco ----
+/** El botón de la cabecera de una tarjeta que despliega el resto de su lista (las filas de más van con hidden). */
+export const btnMas = (id: string, controla: string) => `<button class="sec-mas" type="button" id="${id}" aria-controls="${controla}" aria-expanded="false" hidden></button>`;
+/** Deja a la vista las `cuantas` primeras filas de `ol` y pone el botón para ver las demás (si hay). */
+export function masEnLista(btn: HTMLButtonElement, ol: HTMLElement, palabra: 'los' | 'las', cuantas = 5) {
+  const filas = [...ol.children] as HTMLElement[];
+  btn.hidden = filas.length <= cuantas;
+  let abierto = false;
+  const poner = () => {
+    filas.forEach((li, i) => { li.hidden = !abierto && i >= cuantas; });
+    btn.setAttribute('aria-expanded', String(abierto));
+    btn.textContent = abierto ? 'Ver menos' : `Ver ${palabra} ${filas.length}`;
+  };
+  btn.onclick = () => { abierto = !abierto; poner(); };
+  poner();
 }

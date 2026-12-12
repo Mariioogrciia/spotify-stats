@@ -123,17 +123,24 @@ function pintar(ctx: Ctx, a: Anadidas) {
   pintarRepetidas(q('an-rep'), xs);
   pintarEpocas(q('an-dec'), q('an-dec-sub'), epocas(xs.map((x) => x.t), hoy), 'lo que añades');
   void pintarCruce(ctx, xs);
+  // Si el historial llega después (de la nube o al subir el zip), el cruce se pone al día: nunca
+  // se quedan a la vez el cruce y la invitación a subir el historial.
+  const otra = () => { if (ctx.vigente()) void pintarCruce(ctx, xs); else for (const ev of EVENTOS) removeEventListener(ev, otra); };
+  for (const ev of EVENTOS) addEventListener(ev, otra);
   ajustarTextos(ctx.vista);
 }
 
+const EVENTOS = ['historial-nube', 'historial-subido'];
+let cruceTurno = 0;
 const fecha = (ms: number) => new Date(ms).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
 const veces = (n: number) => cuantos(n, 'vez', 'veces');
 
 /** Lo que añades frente a lo que escuchas: solo con tu historial (lo descargado o tu diario) en este navegador. */
 async function pintarCruce(ctx: Ctx, xs: Anadida[]) {
   const q = (id: string) => ctx.vista.querySelector<HTMLElement>(`#${id}`)!;
+  const yo = ++cruceTurno;
   const h = await miHistorial(state.user?.account_id || state.user?.id || 'sin-cuenta').catch(() => null);
-  if (!ctx.vigente()) return;
+  if (!ctx.vigente() || yo !== cruceTurno) return;
   const pon = q('cr-pon'), faltan = q('cr-faltan');
   pon.removeAttribute('aria-busy');
   faltan.removeAttribute('aria-busy');
@@ -224,6 +231,6 @@ async function pintarGeneros(ctx: Ctx, el: HTMLElement, sub: HTMLElement, top: R
   const card = el.closest<HTMLElement>('section')!;
   if (!el.dataset.oye) { el.dataset.oye = '1'; alLlegarGeneros(el, () => { if (ctx.vigente()) void pintarGeneros(ctx, el, sub, top); }); }
   card.hidden = !gs?.length && !buscandoGeneros();
-  if (!gs?.length) return;
+  if (!gs?.length) { if (card.hidden) el.innerHTML = ''; return; }
   el.innerHTML = barras(gs.map((g) => ({ nombre: g.nombre, valor: g.n })), (v) => cuantos(v, 'canción', 'canciones'));
 }

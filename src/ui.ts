@@ -83,3 +83,6 @@ const ICONS: Record<string, string> = {
 export function icon(name: string, cls = 'ico'): string {
   return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] ?? ''}</svg>`;
 }
+
+/** El texto con su punto final, sin doblarlo si ya acaba en uno (un artista como «Mark B.» daba «Mark B..»). */
+export const conPunto = (s: string) => (/[.!?…]$/.test(s.trim()) ? s : `${s}.`);

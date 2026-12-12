@@ -24,7 +24,7 @@ const ICONOS: Record<Red, string> = {
 
 export const pieAutor = () => {
   const redes = REDES.filter(([, , url]) => url);
-  return `<footer class="autor"><p>Desarrollado por <b>${esc(AUTOR)}</b></p>${redes.length ? `<ul class="redes" aria-label="Redes de ${esc(AUTOR)}">${
+  return `<footer class="autor"><p>Desarrollado por <b>${esc(AUTOR)}</b> · <a href="${import.meta.env.BASE_URL}privacidad.html">Privacidad</a></p>${redes.length ? `<ul class="redes" aria-label="Redes de ${esc(AUTOR)}">${
     redes.map(([red, nombre, url]) => `<li><a href="${esc(url)}" target="_blank" rel="noopener me" aria-label="${nombre}" title="${nombre}"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor"${red === 'linkedin' ? ' fill-rule="evenodd"' : ''}><path d="${ICONOS[red]}"/></svg></a></li>`).join('')
   }</ul>` : ''}</footer>`;
 };

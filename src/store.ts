@@ -9,11 +9,18 @@ export const TABS: [Tab, string, string][] = [
   ['recientes', 'Recientes', 'clock'], ['biblioteca', 'Biblioteca', 'lib'], ['historial', 'Historial', 'chart'],
 ];
 
+/** El periodo va en la dirección (?periodo=6-meses) para que al recargar o compartir siga el mismo. */
+export const EN_URL: Record<TimeRange, string> = { short_term: '4-semanas', medium_term: '6-meses', long_term: '1-anio' };
+const deUrl = (): TimeRange => {
+  const v = new URLSearchParams(location.search).get('periodo');
+  return (Object.keys(EN_URL) as TimeRange[]).find((k) => EN_URL[k] === v) ?? 'short_term';
+};
+
 export const state = {
   tab: 'inicio' as Tab,
   /** Lo que va tras la pestaña en la dirección (#biblioteca/<id de una playlist>, #compatibilidad/<código>). */
   sub: '',
-  range: 'short_term' as TimeRange,
+  range: deUrl(),
   user: null as User | null,
 };
 

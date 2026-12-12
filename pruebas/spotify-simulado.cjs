@@ -821,7 +821,7 @@ function extrasEsperados(e, anio) {
   }
   if (mar && mar.ms >= 3600e3) {
     const a = HIST.madrid(mar.ini), b = HIST.madrid(mar.fin), otro = a.y !== b.y || a.m !== b.m || a.d !== b.d;
-    records.push([`${duracion(mar.ms)} sin parar`, `Tu maratón: el ${fechaM(mar.ini)}, de ${horaM(mar.ini)} a ${horaM(mar.fin)}${otro ? ' del día siguiente' : ''}, ${cuantosT(mar.n, 'canción', 'canciones')} sin una pausa de media hora.`]);
+    records.push([`${duracion(mar.ms)} de sesión`, `Tu sesión más larga: el ${fechaM(mar.ini)}, de ${horaM(mar.ini)} a ${horaM(mar.fin)}${otro ? ' del día siguiente' : ''}, ${cuantosT(mar.n, 'canción', 'canciones')} sin parar más de media hora entre una y otra.`]);
   }
   if (bucle && bucle.veces >= 3) records.push([bucle.nombre, `En bucle: ${n$(bucle.veces)} veces seguidas el ${fechaDia(bucle.dia)}.`]);
 
@@ -835,8 +835,13 @@ function extrasEsperados(e, anio) {
 }
 async function comprobarExtras(p, e, anio, nom) {
   const x = extrasEsperados(e, anio);
+  // Con menos de un mes de historial no salen el calendario ni el Wrapped.
+  if (await p.$eval('#cal-card', (n) => n.hidden)) {
+    ok(x.cal.celdas <= 31 && await p.$eval('#wr-card', (n) => n.hidden), `${nom}: con pocos días, sin calendario ni Wrapped`, x.cal);
+  } else {
   const cal = [await txt(p, '#cal-h'), await txt(p, '#cal-p'), (await p.$$('#cal rect.c')).length];
   ok(JSON.stringify(cal) === JSON.stringify([x.cal.h, x.cal.p, x.cal.celdas]), `${nom}: el calendario, un cuadro por día y cuántos con música`, [cal, x.cal]);
+  }
   const carHidden = await p.$eval('#carrera-card', (n) => n.hidden);
   if (!x.carrera) ok(carHidden, `${nom}: sin periodos para la carrera, no sale`);
   else {
@@ -1021,9 +1026,9 @@ const ESCENARIOS = {
       ok((await txt(p, 'h1')) === 'Tu cartel, cuando tú quieras.', `titular (${nom})`);
       ok(S.api.length === 0, `sin sesión no se llama a la API (${nom})`, S.api.length);
       ok((await p.title()) === 'Escuchas', `título de la pestaña (${nom})`);
-      ok((await txt(p, 'footer.autor p')) === 'Desarrollado por Mario García', `el pie con quién la ha hecho (${nom})`);
+      ok((await txt(p, 'footer.autor p')) === 'Desarrollado por Mario García · Privacidad', `el pie con quién la ha hecho (${nom})`);
       ok((await p.getAttribute('footer.autor a[aria-label="GitHub"]', 'href')) === 'https://github.com/Mariioogrciia', `el enlace a GitHub (${nom})`);
-      ok(await p.$$eval('footer.autor a', (n) => n.every((x) => x.href.startsWith('https://') && x.target === '_blank')), `las redes, con su dirección y aparte (${nom})`);
+      ok(await p.$$eval('footer.autor .redes a', (n) => n.every((x) => x.href.startsWith('https://') && x.target === '_blank')), `las redes, con su dirección y aparte (${nom})`);
       const d = await desborde(p);
       ok(d.scroll <= 0 && !d.fuera.length, `sin desborde (${nom})`, d);
       // En el móvil el cartel de muestra no se enseña (portada escueta): solo cuenta donde se ve.
@@ -1111,8 +1116,8 @@ const ESCENARIOS = {
         ok((await p.$$eval('#tracks li', (n) => n.map((x) => !!x.querySelector('.e')).join())) === 'true,false,true,false,false', 'marca de explícita');
         ok((await txt(p, '#tracks li .d')) === '3:57', 'duración 3:57');
         const nuevos = await p.$$eval('#new li', (n) => n.map((x) => `${x.querySelector('b').textContent}/${x.querySelector('b + span').textContent}`));
-        ok(nuevos.join(' | ') === 'Bizarrap/nº 6 este mes | Aitana/nº 10 este mes | Tame Impala/nº 12 este mes | Billie Eilish/nº 17 este mes | Kendrick Lamar/nº 18 este mes', 'nuevos del mes', nuevos);
-        ok((await p.$$eval('.sec-head a', (n) => n.map((a) => a.getAttribute('href')).join())) === '#artistas,#canciones,#artistas', 'enlaces a Artistas y Canciones');
+        ok(nuevos.join(' | ') === 'Bizarrap/nº 6 en 4 semanas | Aitana/nº 10 en 4 semanas | Tame Impala/nº 12 en 4 semanas | Billie Eilish/nº 17 en 4 semanas | Kendrick Lamar/nº 18 en 4 semanas', 'nuevos del mes', nuevos);
+        ok((await p.$$eval('.sec-head a', (n) => n.map((a) => a.getAttribute('href')).join())) === '#artistas,#canciones', 'enlaces a Artistas y Canciones');
         // «Sonando ahora»
         ok((await p.getAttribute(CARD, 'data-modo')) === 'ahora', 'tarjeta en modo «ahora»');
         ok((await txt(p, `${CARD} .np-p-title`)) === 'SUPERESTRELLA' && (await txt(p, `${CARD} .np-p-artist`)) === 'Aitana', 'suena SUPERESTRELLA de Aitana');
@@ -1740,19 +1745,19 @@ const ESCENARIOS = {
     ok((await txt(p, 'h1')) === 'Tus artistas' && (await p.title()) === 'Artistas · Escuchas', 'título y pestaña del navegador');
     ok((await p.getAttribute('header nav a[data-tab="artistas"]', 'aria-current')) === 'page', 'pestaña marcada');
     ok((await txt(p, '#sub')).startsWith('Top 18 · Tus últimas 4 semanas'), 'subtítulo: cuántos y qué periodo', await txt(p, '#sub'));
-    ok((await txt(p, '#hero .nm')) === 'ROSALÍA', 'el nº 1 del mes, en grande');
-    ok((await txt(p, '#hero p')) === 'Tu nº 1 en las últimas 4 semanas. Ha subido 1 puesto frente a tus últimos 6 meses.', 'cuánto ha subido el nº 1', await txt(p, '#hero p'));
+    ok((await txt(p, '#hero .nm')) === 'Bizarrap', 'arriba, el que más sube (el nº 1 ya está en Inicio)');
+    ok((await txt(p, '#hero p')) === 'El que más sube en las últimas 4 semanas. Del nº 14 al nº 6 frente a tus últimos 6 meses.', 'cuánto ha subido', await txt(p, '#hero p'));
     const r3 = await p.$$eval('#hero .ranks3 li', (n) => n.map((x) => x.textContent.trim()).join(' | '));
-    ok(r3 === '4 semanas nº 1 | 6 meses nº 2 | 1 año nº 3', 'sus puestos en los tres tops', r3);
+    ok(r3 === '4 semanas nº 6 | 6 meses nº 14 | 1 año fuera', 'sus puestos en los tres tops', r3);
     const mov = await p.$$eval('#cartel .tiles li', (n) => n.map((li) => `${li.querySelector('.nm').textContent}:${li.querySelector('.mv .sr')?.textContent ?? '-'}`));
-    ok(mov.length === 17, 'el cartel, del 2 al 18', mov.length);
-    ok(mov[0] === 'Bad Bunny:Baja 1' && mov[1] === 'Quevedo:Sube 1' && mov[4] === 'Bizarrap:Sube 8', 'lo que sube y baja frente a 6 meses', mov.slice(0, 5));
+    ok(mov.length === 18, 'el cartel, del 1 al 18', mov.length);
+    ok(mov[0] === 'ROSALÍA:Sube 1' && mov[1] === 'Bad Bunny:Baja 1' && mov[2] === 'Quevedo:Sube 1' && mov[5] === 'Bizarrap:Sube 8', 'lo que sube y baja frente a 6 meses', mov.slice(0, 6));
     ok(mov.filter((x) => x.endsWith('Nuevo en tu top')).length === 3 && mov.filter((x) => x.endsWith(':Igual')).length === 1, 'tres nuevos y uno igual', mov);
     ok(await p.$eval('#ver', (n) => n.hidden), 'con 18 artistas no hay «Ver los 50»');
-    const fieles = await p.$$eval('#fieles li b', (n) => n.map((x) => x.textContent));
+    const fieles = await p.$$eval('#fieles li:not([hidden]) b', (n) => n.map((x) => x.textContent));
     ok(fieles.join(',') === 'Bad Bunny,ROSALÍA,C. Tangana,Quevedo,Arctic Monkeys', 'siempre en tu cartel: los cinco más altos de los tres tops', fieles);
     ok((await txt(p, '#fieles-n')) === '13 en total', 'cuántos están en los tres', await txt(p, '#fieles-n'));
-    ok((await txt(p, '#fieles li:first-child b + span')) === 'Mes nº 2 · 6 meses nº 1 · Año nº 2', 'sus tres puestos');
+    ok((await txt(p, '#fieles li:first-child b + span')) === '4 semanas nº 2 · 6 meses nº 1 · 1 año nº 2', 'sus tres puestos');
     ok(await p.$$eval('#fieles li a', (n) => n.every((a) => a.title === a.querySelector('b').textContent)), 'cada fila lleva el nombre entero (por si se corta)');
     const gen = await p.$$eval('#generos .hb li', (n) => n.map((li) => `${li.querySelector('.lab span').textContent}=${li.querySelector('.val').textContent}`));
     ok(gen.join(',') === 'urbano latino=7,reggaeton=6,pop=5,latin pop=4,trap latino=3', 'tus géneros, tal como los da Spotify', gen);
@@ -1764,7 +1769,7 @@ const ESCENARIOS = {
     ok(d.scroll <= 0 && !d.fuera.length, 'sin desborde', d);
     const par = await p.$$eval('.two .card', (n) => n.map((c) => Math.round(c.getBoundingClientRect().height)));
     ok(par.length === 2 && Math.abs(par[0] - par[1]) <= 1, 'las dos tarjetas de abajo miden lo mismo', par);
-    const rayas = await p.$$eval('.two .card', (n) => n.map((c) => [...c.querySelectorAll('.fill > li, .fill .hb > li')].map((li) => Math.round(li.getBoundingClientRect().bottom))));
+    const rayas = await p.$$eval('.two .card', (n) => n.map((c) => [...c.querySelectorAll('.fill > li:not([hidden]), .fill .hb > li')].map((li) => Math.round(li.getBoundingClientRect().bottom))));
     ok(rayas[0].length === 5 && rayas[0].every((y, i) => Math.abs(y - rayas[1][i]) <= 1), 'y sus cinco filas van a la par', rayas);
     await p.focus('#generos .hb li');
     await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
@@ -1799,7 +1804,8 @@ const ESCENARIOS = {
 
     await p.click('.seg button[data-range="medium_term"]');
     await esperarInicio(p);
-    ok((await txt(p, '#hero .nm')) === 'Bad Bunny' && (await txt(p, '#hero p')).endsWith('Ha subido 1 puesto frente a tu último año.'), '6 meses: su nº 1 frente al año', await txt(p, '#hero p'));
+    ok((await txt(p, '#hero .nm')) === 'Feid' && (await txt(p, '#hero p')) === 'El que más sube en los últimos 6 meses. Del nº 10 al nº 6 frente a tu último año.', '6 meses: el que más sube frente al año', await txt(p, '#hero p'));
+    ok((await p.evaluate(() => location.search)) === '?periodo=6-meses', 'el periodo queda en la dirección', await p.evaluate(() => location.search));
     ok((await txt(p, '#cartel-sub')) === 'Con lo que suben y bajan frente a tu último año.', '6 meses: se compara con el año');
     ok((await p.$$('#cartel .mv.new')).length === 2, '6 meses: dos nuevos frente al año');
     await p.click('.seg button[data-range="long_term"]');
@@ -1810,7 +1816,7 @@ const ESCENARIOS = {
 
     await p.click('header nav a[data-tab="inicio"]');
     await esperarInicio(p);
-    ok((await p.$$eval('.sec-head a', (n) => n.map((a) => a.getAttribute('href')).join())) === '#artistas,#canciones,#artistas', 'Inicio enlaza ya a Artistas y Canciones');
+    ok((await p.$$eval('.sec-head a', (n) => n.map((a) => a.getAttribute('href')).join())) === '#artistas,#canciones', 'Inicio enlaza ya a Artistas y Canciones');
     await p.click('#resto .sec-head a');
     await esperarInicio(p);
     ok((await txt(p, 'h1')) === 'Tus artistas' && cuenta(S, '/me/top/artists?time_range=long_term') === 2, '«Ver los 50» lleva a Artistas sin repetir peticiones');
@@ -1853,7 +1859,7 @@ const ESCENARIOS = {
     await esperarInicio(p);
     ok((await txt(p, '#sub')).startsWith('Top 50 ·'), 'top 50');
     ok(await p.isVisible('#ver') && (await txt(p, '#ver')) === 'Ver los 50' && (await p.getAttribute('#ver', 'aria-expanded')) === 'false', 'botón «Ver los 50», cerrado');
-    ok(await p.$eval('#t4', (n) => n.hidden) && (await p.$$('#t3 li')).length === 8, 'del 11 al 18 a la vista y el resto escondido');
+    ok(await p.$eval('#t4', (n) => n.hidden) && (await p.$$('#t3 li')).length === 9, 'del 10 al 18 a la vista y el resto escondido');
     await p.focus('#ver');
     await p.keyboard.press('Enter');
     ok(!(await p.$eval('#t4', (n) => n.hidden)) && (await p.$$('#t4 li')).length === 32, 'con Enter salen los 32 que faltan');
@@ -1898,7 +1904,7 @@ const ESCENARIOS = {
     const tramos = await p.$$eval('#dur details.tabla tbody tr', (n) => n.map((tr) => tr.querySelector('td').textContent));
     const tramosE = [[0, 2], [2, 3], [3, 4], [4, 5], [5, Infinity]].map(([x, y]) => String(D.tracks.filter((t) => t.ms >= x * 60000 && t.ms < y * 60000).length));
     ok(tramos.join(',') === tramosE.join(','), 'cuánto duran, por tramos', [tramos, tramosE]);
-    ok((await p.$$('footer.autor')).length === 1 && (await txt(p, 'footer.autor p')) === 'Desarrollado por Mario García', 'el pie con quién la ha hecho');
+    ok((await p.$$('footer.autor')).length === 1 && (await txt(p, 'footer.autor p')) === 'Desarrollado por Mario García · Privacidad', 'el pie con quién la ha hecho');
     ok((await txt(p, '#cifras .cual')) === 'I Wanna Be Yours · Arctic Monkeys' && (await p.getAttribute('#cifras .cual', 'href')).startsWith('https://open.spotify.com/track/'), 'la más antigua, con su enlace');
     ok(['short_term', 'medium_term', 'long_term'].every((r) => cuenta(S, `/me/top/tracks?time_range=${r}`) === 1) && cuenta(S, '/me/top/artists') === 0 && cuenta(S, '/artists/') === 0,
       'pide los tres tops de canciones y nada más');
@@ -2058,7 +2064,7 @@ const ESCENARIOS = {
       await esperarInicio(p);
       await p.waitForSelector('#dias .t.vivo');
       ok((await p.$$eval('.explica li', (n) => n.length)) === 3 && (await txt(p, '.explica')).includes('50 últimas canciones'), 'Recientes explica de dónde salen sus datos');
-      ok((await txt(p, '#dias .day:first-child .ses:first-child li:first-child .t')) === 'Sonando ahora ·', 'la canción de ahora, la primera, «Sonando ahora»');
+      ok((await txt(p, '#dias .day:first-child .ses:first-child li:first-child .t')) === 'Sonando ahora', 'la canción de ahora, la primera, «Sonando ahora»');
       const sub = await txt(p, '#dias .day:first-child .sec-head p');
       ok(sub.startsWith('29 canciones ·'), 'la de ahora cuenta con las de hoy', sub);
       const antes = await txt(p, '#hero .fig');
@@ -2175,7 +2181,7 @@ const ESCENARIOS = {
       await esperarInicio(p);
       let d = await desborde(p);
       ok(d.scroll <= 0 && !d.fuera.length, `Artistas con nombres largos: sin desborde (${nom})`, d);
-      const lineas = await p.$$eval('#fieles li b', (n) => n.map((b) => Math.round(b.getBoundingClientRect().height / parseFloat(getComputedStyle(b).lineHeight))));
+      const lineas = await p.$$eval('#fieles li:not([hidden]) b', (n) => n.map((b) => Math.round(b.getBoundingClientRect().height / parseFloat(getComputedStyle(b).lineHeight))));
       ok(lineas.length === 5 && lineas.every((x) => x <= 2), `«Siempre en tu cartel»: un nombre largo ocupa dos líneas como mucho (${nom})`, lineas);
       if (movil) await captura(p, 'artistas-largos-movil', { completa: true });
       if (!movil) ok((await sticky(p)).ok, `«Sonando ahora» sigue fijo (${nom})`);

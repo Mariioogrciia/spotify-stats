@@ -8,8 +8,8 @@ import { barras, carrera, COLORES_SERIE, tabla } from '../graficos';
 import { PERIODO, RANGES, state } from '../store';
 import { cuantos, esc, fechasPeriodo, icon } from '../ui';
 import {
-  COMPARA, conAviso, credito, DE_COMPARA, enlace, escucharPeriodo, esqueletoFilas, esqueletoFotos, esqueletoHero, foto,
-  FRASE_MOVIMIENTO, FUERA, movimiento, puestoArtista, puestos3, segHtml, siFalla, tile, topArtistas, verTodo,
+  btnMas, COMPARA, conAviso, credito, DE_COMPARA, enlace, escucharPeriodo, esqueletoFilas, esqueletoFotos, esqueletoHero, foto,
+  FRASE_MOVIMIENTO, FUERA, masEnLista, movimiento, puestoArtista, puestos3, segHtml, siFalla, tile, topArtistas, verTodo,
 } from './piezas';
 
 /** Hasta el 18 se ven siempre; del 19 al 50, con «Ver los 50». */
@@ -36,7 +36,7 @@ export function pintarArtistas(vista: HTMLElement, { alCaducar }: { alCaducar: (
     </section>
     <div class="two">
       <section class="card" data-pest="siempre">
-        <div class="sec-head"><div><h2>Siempre en tu cartel</h2><p>En tus tres tops a la vez.</p></div><span class="sec-n" id="fieles-n"></span></div>
+        <div class="sec-head"><div><h2>Siempre en tu cartel</h2><p>En tus tres tops a la vez.</p></div><span class="sec-n" id="fieles-n"></span>${btnMas('fieles-ver', 'fieles')}</div>
         <ol class="plist fill" id="fieles"></ol>
       </section>
       <section class="card" data-pest="generos">
@@ -120,30 +120,44 @@ function pintarCartel(vista: HTMLElement, tops: Record<TimeRange, Artist[]>, r: 
   const otro = COMPARA[r];
   const antes = (a: Artist) => (otro ? puestoArtista(a, tops[otro]) : undefined);
 
-  const a = arts[0], url = esc(enlace(a.external_urls)), j = antes(a);
-  let frase = '';
-  if (otro && j !== undefined) {
+  // Inicio ya enseña tu nº 1 en grande: aquí, el que más sube frente al periodo de antes (o el que entra directo
+  // más arriba). Sin con qué comparar (el año) o si nadie sube, el nº 1.
+  let k = 0, sube = 0;
+  if (otro) arts.forEach((x, i) => {
+    const j = antes(x)!, salto = j < 0 ? tops[otro].length - i : j - i;
+    if (salto > sube) { sube = salto; k = i; }
+  });
+  const a = arts[k], url = esc(enlace(a.external_urls)), j = antes(a);
+  let frase = '', fuerte = `Tu nº 1 ${PERIODO[r].en}.`;
+  if (k > 0 && j !== undefined) {
+    fuerte = `El que más sube ${PERIODO[r].en}.`;
+    frase = j < 0 ? `Ni salía en tu top de ${DE_COMPARA[r]}: entra directo al nº ${k + 1}.`
+      : `Del nº ${j + 1} al nº ${k + 1} frente a ${DE_COMPARA[r]}.`;
+  } else if (otro && j !== undefined) {
     frase = j < 0 ? `Ni salía en el top de ${DE_COMPARA[r]}: entrada directa al nº 1.`
       : j === 0 ? `También era tu nº 1 en ${DE_COMPARA[r]}.`
         : `Ha subido ${cuantos(j, 'puesto', 'puestos')} frente a ${DE_COMPARA[r]}.`;
   }
   const p = Object.fromEntries(RANGES.map(([x]) => [x, puestoArtista(a, tops[x])])) as Record<TimeRange, number>;
+  hero.setAttribute('aria-label', k ? 'El que más sube' : 'Tu nº 1');
   hero.innerHTML = `${foto(a.images, 400, { cls: 'hero-art', alt: `Foto de ${a.name}`, lazy: false, icono: 'mic' })}
     <div class="hero-text"><a class="nm" data-fit="128" href="${url}" ${FUERA} title="${esc(a.name)}">${esc(a.name)}</a>
-      <p><strong>Tu nº 1 ${PERIODO[r].en}.</strong>${frase ? ` ${esc(frase)}` : ''}</p>
+      <p><strong>${fuerte}</strong>${frase ? ` ${esc(frase)}` : ''}</p>
       ${puestos3(p)}
       <div class="actions"><a class="btn btn-ink" href="${url}" ${FUERA}>ESCUCHAR EN SPOTIFY ${icon('out')}</a></div></div>`;
 
-  cartel.hidden = arts.length < 2;
+  // El cartel empieza en el nº 2 si el de arriba es el nº 1; si es el que más sube, el nº 1 va en el cartel.
+  const d = k ? 0 : 1;
+  cartel.hidden = arts.length < 1 + d;
   const ficha = (x: Artist, i: number) => ({ url: enlace(x.external_urls), imgs: x.images, nombre: x.name, mov: movimiento(i, antes(x)), icono: 'mic' as const });
   const trozo = (desde: number, hasta: number, tam: 'big' | 'small' | 'tiny') =>
     arts.slice(desde, hasta).map((x, k) => tile(ficha(x, desde + k), desde + k, tam)).join('');
-  q('t1').innerHTML = trozo(1, 4, 'big');
-  q('t2').innerHTML = trozo(4, 10, 'small');
-  q('t3').innerHTML = trozo(10, A_LA_VISTA, 'tiny');
+  q('t1').innerHTML = trozo(d, d + 3, 'big');
+  q('t2').innerHTML = trozo(d + 3, d + 9, 'small');
+  q('t3').innerHTML = trozo(d + 9, A_LA_VISTA, 'tiny');
   q('t4').innerHTML = trozo(A_LA_VISTA, 50, 'tiny');
-  q('t2').hidden = arts.length <= 4;
-  q('t3').hidden = arts.length <= 10;
+  q('t2').hidden = arts.length <= d + 3;
+  q('t3').hidden = arts.length <= d + 9;
   ver(arts.length, arts.length > A_LA_VISTA);
   ajustarTextos(vista);
 }
@@ -203,13 +217,13 @@ async function fieles(vista: HTMLElement, alCaducar: () => void) {
       .sort((x, y) => x.p[0] + x.p[1] + x.p[2] - (y.p[0] + y.p[1] + y.p[2]));
     n.textContent = todos.length > 5 ? `${todos.length} en total` : '';
     ol.innerHTML = todos.length
-      ? todos.slice(0, 5).map(({ a, p }) => `<li><a href="${esc(enlace(a.external_urls))}" ${FUERA} title="${esc(a.name)}">${foto(a.images, 56, { icono: 'mic' })}<span><b>${esc(a.name)}</b><span>Mes nº ${p[0] + 1} · 6 meses nº ${p[1] + 1} · Año nº ${p[2] + 1}</span></span></a></li>`).join('')
+      ? todos.map(({ a, p }) => `<li><a href="${esc(enlace(a.external_urls))}" ${FUERA} title="${esc(a.name)}">${foto(a.images, 56, { icono: 'mic' })}<span><b>${esc(a.name)}</b><span>4 semanas nº ${p[0] + 1} · 6 meses nº ${p[1] + 1} · 1 año nº ${p[2] + 1}</span></span></a></li>`).join('')
       : `<li class="vacio">${c.length && m.length && l.length ? 'Nadie está en tus tres tops a la vez: tu cartel cambia mucho.' : 'Aún no hay artistas en tus tres tops.'}</li>`;
   } catch (e) {
     if (!ol.isConnected) return;
     siFalla(e, alCaducar, () => conAviso(ol, e, () => void fieles(vista, alCaducar), (h) => `<li class="li-aviso">${h}</li>`));
   } finally {
     ol.removeAttribute('aria-busy');
-    if (ol.isConnected) pintarEvolucion(vista);
+    if (ol.isConnected) { masEnLista(vista.querySelector<HTMLButtonElement>('#fieles-ver')!, ol, 'los'); pintarEvolucion(vista); }
   }
 }

@@ -146,19 +146,24 @@ export interface Epocas {
   masAntigua: { t: Track; anio: number } | null;
   /** Cuántas tienen año. */
   conAnio: number;
+  /** Por año, sin huecos, solo si caben en 12 años o menos (si no, vacío): con una o dos décadas dice más. */
+  porAnio: { anio: number; n: number }[];
 }
 
 export function epocas(ts: Track[], hoy = new Date()): Epocas {
   const con = ts.map((t) => ({ t, anio: anioDe(t) })).filter((x) => x.anio);
-  if (!con.length) return { porDecada: [], edadMedia: null, masAntigua: null, conAnio: 0 };
+  if (!con.length) return { porDecada: [], edadMedia: null, masAntigua: null, conAnio: 0, porAnio: [] };
   const dec = new Map<number, number>();
   for (const { anio } of con) { const d = Math.floor(anio / 10) * 10; dec.set(d, (dec.get(d) ?? 0) + 1); }
   const desde = Math.min(...dec.keys()), hasta = Math.max(...dec.keys());
   const porDecada: Epocas['porDecada'] = [];
   for (let d = desde; d <= hasta; d += 10) porDecada.push({ decada: d, n: dec.get(d) ?? 0 });
   const y = hoy.getFullYear();
+  const anios = con.map((x) => x.anio), a0 = Math.min(...anios), a1 = Math.max(...anios);
+  const porAnio: Epocas['porAnio'] = [];
+  if (a1 - a0 < 12) for (let a = a0; a <= a1; a++) porAnio.push({ anio: a, n: anios.filter((x) => x === a).length });
   return {
-    porDecada,
+    porDecada, porAnio,
     edadMedia: con.reduce((a, x) => a + Math.max(0, y - x.anio), 0) / con.length,
     masAntigua: con.reduce((a, x) => (x.anio < a.anio ? x : a)),
     conAnio: con.length,

@@ -63,7 +63,7 @@ const EQ = '<span class="np-eq" aria-hidden="true"><i></i><i></i><i></i><i></i><
 const LOGO = `<img class="np-logo" src="${logoBlanco}" alt="Spotify" width="84" height="23">`;
 const pista = (cls: string) => `<div class="np-track ${cls}" role="progressbar" aria-label="Progreso de la canción" aria-valuemin="0"><i class="np-fill"></i></div>`;
 const completa = () => `
-  <img class="np-big" alt="" width="328" height="328">
+  <img class="np-big" alt="" width="328" height="328" loading="lazy">
   <div class="np-hueco" aria-hidden="true">${icon('note')}</div>
   <div class="np-p-text">
     <div class="np-p-head"><h2 class="np-p-title"></h2>${EQ}</div>
