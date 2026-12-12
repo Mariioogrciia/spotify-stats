@@ -47,6 +47,9 @@ let pos = 0, medido = 0;         // progreso en ms y cuándo se midió (performa
 let lista: { p: Pieza; der: string }[] = [];
 let listaEsCola = false;
 let colaOk = true;
+let colaAt = -Infinity;           // cuándo se pidió la cola por última vez (performance.now)
+let forzarCola = false;          // al volver a la pestaña o a la app: la cola se pide aunque no haya cambiado la canción
+let consultadoAt = -Infinity;
 let playerOk = true;
 let antes: { p: Pieza; at: string }[] = [];
 let antesAt = -Infinity;
@@ -83,7 +86,7 @@ export function montarSonando(card: HTMLElement, bar: HTMLElement, opts: { alCad
   alCaducar = opts.alCaducar;
   roots = [card, bar];
   modo = 'cargando'; actual = null; cuando = ''; sonando = false; lista = []; listaEsCola = false;
-  antes = []; antesAt = -Infinity; segundo = -1;
+  antes = []; antesAt = -Infinity; segundo = -1; colaAt = -Infinity; forzarCola = false;
   colaOk = playerOk = tienePermiso('user-read-playback-state');
 
   card.innerHTML = completa();
@@ -117,11 +120,15 @@ export function montarSonando(card: HTMLElement, bar: HTMLElement, opts: { alCad
   signal.addEventListener('abort', () => ro.disconnect());
   void document.fonts.ready.then(ajustarCola);
 
-  // Con la pestaña del navegador escondida no se pregunta a Spotify; al volver, se pregunta en el acto.
+  // Con la pestaña del navegador escondida no se pregunta a Spotify; al volver, se pregunta en el acto
+  // (y se vuelve a pedir la cola: lo normal es haber ido a Spotify a añadir canciones).
+  const volver = () => { forzarCola = true; void consultar(); };
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) window.clearTimeout(timer);
-    else void consultar();
+    else volver();
   }, { signal });
+  // Al volver a la ventana sin que la pestaña se haya escondido (Spotify de escritorio al lado, por ejemplo).
+  addEventListener('focus', () => { if (!document.hidden && performance.now() - consultadoAt > 3_000) volver(); }, { signal });
 
   el = { fills: todos('.np-fill'), pistas: todos('.np-track'), tiempos: todos('.np-time'), transcurrido: todos('.np-el') };
   vivo = true;
@@ -140,10 +147,14 @@ export function pararSonando() {
 // ---- Datos ----
 async function cargarCola(): Promise<Pieza[]> {
   if (!colaOk) return [];
+  colaAt = performance.now();
   try {
     return ((await getQueue())?.queue ?? []).map(pieza);
-  } catch {
-    colaOk = false; // sin permiso para la cola o no disponible: se enseña lo que sonó antes
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) throw e;
+    // Sin permiso para la cola (403/404): no se vuelve a pedir y se enseña lo que sonó antes.
+    // Cuota o un fallo pasajero: se deja como estaba y se reintenta en la siguiente vuelta.
+    if (!(e instanceof ApiError) || e.status === 403 || e.status === 404) colaOk = false;
     return [];
   }
 }
@@ -159,6 +170,9 @@ async function cargarAntes(forzar: boolean) {
 async function consultar() {
   window.clearTimeout(timer);
   if (!vivo) return;
+  consultadoAt = performance.now();
+  const refrescarCola = forzarCola;
+  forzarCola = false;
   let luego = 15_000;
   try {
     const vale = (x: NowPlaying | null) => !!x?.item && x.currently_playing_type !== 'ad';
@@ -211,6 +225,20 @@ async function consultar() {
       } else {
         actual = p;
         pintarEstado();
+        // La misma canción, pero la cola puede haber cambiado (canciones añadidas o quitadas en Spotify):
+        // se vuelve a pedir cada 20 s, o en el acto al volver a la pestaña. Solo se repinta si cambió algo.
+        if (!fuente.deMemoria && colaOk && (refrescarCola || performance.now() - colaAt > 20_000)) {
+          const cola = await cargarCola();
+          if (!vivo) return;
+          if (cola.length) {
+            const firma = (l: Pieza[]) => l.map((x) => x.id).join('|');
+            if (!listaEsCola || firma(cola) !== firma(lista.map((x) => x.p))) {
+              listaEsCola = true;
+              lista = cola.map((x) => ({ p: x, der: fmtClock(x.ms) }));
+              pintarLista();
+            }
+          }
+        }
       }
       // Se vuelve a mirar al acabar la canción (o cada 8 s, por si la cambian a mano: así se ven también las saltadas).
       if (sonando) luego = Math.min(8_000, Math.max(2_000, p.ms - pos + 1_000));

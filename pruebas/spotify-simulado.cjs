@@ -473,7 +473,7 @@ async function api(route, req, u, S) {
   }
   if (p === '/me/player/queue') {
     if (S.cola === 403) return r(403, { error: { status: 403, message: 'Forbidden' } });
-    return r(200, { currently_playing: S.item ?? AHORA, queue: S.cola === 'vacia' ? [] : COLA });
+    return r(200, { currently_playing: S.item ?? AHORA, queue: S.cola === 'vacia' ? [] : S.colaLista ?? COLA });
   }
   if (p === '/me/player/recently-played') {
     const lim = Number(q.get('limit') || 20);
@@ -1420,6 +1420,29 @@ const ESCENARIOS = {
     c = await leer();
     ok(c.rgb[2] > c.rgb[0] + 60, 'al volver a SUPERESTRELLA, otra vez azul', c.bg);
     ok(S.imagenes - imgs <= 2, 'sin pedir otra vez la portada para el color', S.imagenes - imgs);
+    ok(excepciones(errs).length === 0, 'sin excepciones', errs);
+    await ctx.close();
+  },
+
+  async colaViva(b) {
+    // Canciones añadidas a la cola sin cambiar de canción: se ven al volver a la pestaña y, si no, en unos segundos.
+    const S = escenario();
+    const { ctx, p, errs } = await abrir(b, S);
+    await esperarInicio(p);
+    const primera = () => p.$eval(`${CARD} .np-queue li b`, (n) => n.textContent);
+    ok((await primera()) === 'Columbia', 'la cola empieza por Columbia', await primera());
+    const pedidas = cuenta(S, '/me/player/queue');
+    S.colaLista = [CANC[3], ...COLA];
+    await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await p.waitForFunction((c) => document.querySelector(`${c} .np-queue li b`)?.textContent === 'Mala Mujer', CARD, { timeout: 5000 });
+    ok(true, 'al volver a la pestaña, la canción añadida sale la primera');
+    ok((await txt(p, `${CARD} .np-p-title`)) === 'SUPERESTRELLA', 'sigue sonando la misma');
+    ok((await txt(p, '[data-np="bar"] .np-next')).includes('Mala Mujer'), 'la barra del móvil también');
+    S.colaLista = [CANC[9], CANC[3], ...COLA];
+    await p.waitForFunction((n) => document.querySelector('[data-np="card"] .np-queue li b')?.textContent === n, CANC[9].name, { timeout: 30000 });
+    ok(true, 'sin tocar nada, la cola se pone al día sola');
+    const n = cuenta(S, '/me/player/queue') - pedidas;
+    ok(n <= 3, 'sin pedir la cola a lo loco', n);
     ok(excepciones(errs).length === 0, 'sin excepciones', errs);
     await ctx.close();
   },
