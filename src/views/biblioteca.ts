@@ -101,7 +101,7 @@ const filaGuardada = (x: SavedTrack, i: number) => {
 };
 
 const filaArtista = (a: Artist, detalle: string) =>
-  `<li><a href="${esc(enlace(a.external_urls))}" ${FUERA} title="${esc(a.name)}">${foto(a.images, 56, { icono: 'mic' })}<span><b>${esc(a.name)}</b><span>${esc(detalle)}</span></span></a></li>`;
+  `<li><a href="${esc(enlace(a.external_urls))}" ${FUERA} title="${esc(a.name)}">${foto(a.images, 56, { icono: 'mic' })}<span><b>${esc(a.name)}</b>${detalle ? `<span>${esc(detalle)}</span>` : ''}</span></a></li>`;
 
 // Las listas de las parejas reservan sus cinco filas aunque traigan menos (sus rayas siguen a la par de la de al
 // lado); un vacío o un aviso ocupa la tarjeta entera.
@@ -426,7 +426,7 @@ async function compararConTops(ctx: Ctx, l: Lista<Artist>) {
     ? `De los ${num(l.items.length)} que sigues, ${num(noSuenan.length)} no ${noSuenan.length === 1 ? 'sale' : 'salen'} en ninguno de tus tops.`
     : 'No salen en ninguno de tus tops.';
   if (noSuenan.length) {
-    ol2.innerHTML = noSuenan.slice(0, 5).map((a) => filaArtista(a, a.genres?.length ? a.genres.slice(0, 2).join(', ') : 'Sin géneros')).join('');
+    ol2.innerHTML = noSuenan.slice(0, 5).map((a) => filaArtista(a, a.genres?.length ? a.genres.slice(0, 2).join(', ') : '')).join('');
   } else vacio(ol2, l.items.length ? 'Todos los que sigues salen en alguno de tus tops.' : 'Aún no sigues a ningún artista.');
 }
 

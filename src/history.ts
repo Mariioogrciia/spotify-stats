@@ -239,6 +239,10 @@ async function operar<T>(modo: IDBTransactionMode, fn: (s: IDBObjectStore) => ID
   }
 }
 
+/** Cualquier otra cosa guardada en el mismo almacén (p. ej. la caché de géneros), por clave. */
+export const leerGuardado = <T>(clave: string) => operar<T | undefined>('readonly', (s) => s.get(clave));
+export const ponerGuardado = (clave: string, v: unknown) => operar<IDBValidKey>('readwrite', (s) => s.put(v, clave));
+
 export async function cargarHistorial(cuenta: string): Promise<Guardado | null> {
   const g = await operar<Guardado | undefined>('readonly', (s) => s.get(cuenta));
   return g?.v === 1 ? g : null;

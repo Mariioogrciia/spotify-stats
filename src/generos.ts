@@ -2,53 +2,71 @@
 // MusicBrainz es libre (datos CC0), no pide clave y deja pedir desde el navegador. Por cada tanda de hasta 50
 // artistas: 1) sus enlaces de Spotify → ids de MusicBrainz, 2) una búsqueda con todos esos ids, que trae sus
 // etiquetas, y de ellas se quedan solo las que están en la lista oficial de géneros (fuera «female vocals»,
-// «spanish»…). Pide como mucho una vez por segundo, como pide MusicBrainz, y todo se guarda en localStorage.
+// «spanish»…). Pide como mucho una vez por segundo, como pide MusicBrainz.
+// Nunca se espera a MusicBrainz para pintar: lo guardado (en IndexedDB) se pone al momento y lo que falta se pide
+// por detrás; cuando llega, se avisa con el evento «generos» en window y cada pantalla repinta sus géneros.
 import type { Artist } from './api';
+import { leerGuardado, ponerGuardado } from './history';
 
 const MB = 'https://musicbrainz.org/ws/2';
-const CLAVE = 'ss.generos.v1', CLAVE_LISTA = 'ss.mbgeneros.v1';
+const CLAVE = 'generos:v1', CLAVE_LISTA = 'mbgeneros:v1', VIEJA = 'ss.generos.v1', VIEJA_LISTA = 'ss.mbgeneros.v1';
 const DIA = 864e5, VALE = 30 * DIA, VALE_VACIO = 7 * DIA;
-/** Lo más que se espera a MusicBrainz antes de pintar sin géneros (lo que llegue después queda para la próxima). */
-const ESPERA_MAX = 6000;
 
 type Guardado = Record<string, { t: number; g: string[] }>;
 
-const leer = <T>(k: string): T | null => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') as T | null; } catch { return null; } };
-const guardar = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* lleno: da igual */ } };
+let cache: Guardado = {};
+let lista: { t: number; l: string[] } | null = null;
+/** Lo guardado, leído una vez al arrancar (y lo de localStorage de antes, pasado a IndexedDB). */
+const cargado: Promise<void> = (async () => {
+  try {
+    cache = (await leerGuardado<Guardado>(CLAVE)) ?? {};
+    lista = (await leerGuardado<{ t: number; l: string[] }>(CLAVE_LISTA)) ?? null;
+  } catch { /* sin IndexedDB: se queda en memoria */ }
+  try {
+    const v = localStorage.getItem(VIEJA);
+    if (v) { cache = { ...JSON.parse(v) as Guardado, ...cache }; localStorage.removeItem(VIEJA); guardarCache(); }
+    localStorage.removeItem(VIEJA_LISTA);
+  } catch { /* nada que pasar */ }
+})();
+let guardando = 0;
+function guardarCache() {
+  clearTimeout(guardando);
+  guardando = window.setTimeout(() => { void ponerGuardado(CLAVE, cache).catch(() => undefined); }, 200);
+}
 
-const cache: Guardado = leer<Guardado>(CLAVE) ?? {};
 const vigente = (id: string) => {
   const c = cache[id];
   return c && Date.now() - c.t < (c.g.length ? VALE : VALE_VACIO) ? c : null;
 };
 
-// Una petición cada 1,1 s como mucho, en fila.
+// Una petición cada 1,1 s como mucho, en fila. Un 503 (MusicBrainz limitando) se reintenta una vez, más tarde.
 let turno = Promise.resolve(), ultima = 0;
-function pedir(url: string): Promise<Response> {
+function pedir(url: string, reintento = false): Promise<Response> {
   const p = turno.then(async () => {
     const falta = ultima + 1100 - Date.now();
     if (falta > 0) await new Promise((r) => setTimeout(r, falta));
     ultima = Date.now();
-    const res = await fetch(url, { headers: { Accept: 'application/json' } });
+    return fetch(url, { headers: { Accept: 'application/json' } });
+  });
+  turno = p.then(() => undefined, () => undefined);
+  return p.then((res) => {
+    if (res.status === 503 && !reintento) { ultima = Date.now() + 2000; return pedir(url, true); }
     if (!res.ok && res.status !== 404) throw new Error(`MusicBrainz respondió ${res.status}`);
     return res;
   });
-  turno = p.then(() => undefined, () => undefined);
-  return p;
 }
 
-let lista: Promise<Set<string>> | null = null;
+let pidiendoLista: Promise<Set<string>> | null = null;
 function listaGeneros(): Promise<Set<string>> {
-  const g = leer<{ t: number; l: string[] }>(CLAVE_LISTA);
-  if (g && Date.now() - g.t < VALE) return Promise.resolve(new Set(g.l));
-  lista ??= pedir(`${MB}/genre/all?fmt=txt`).then((r) => r.text()).then((t) => {
+  if (lista && Date.now() - lista.t < VALE) return Promise.resolve(new Set(lista.l));
+  pidiendoLista ??= pedir(`${MB}/genre/all?fmt=txt`).then((r) => r.text()).then((t) => {
     const l = t.split('\n').map((x) => x.trim()).filter(Boolean);
-    guardar(CLAVE_LISTA, { t: Date.now(), l });
+    lista = { t: Date.now(), l };
+    void ponerGuardado(CLAVE_LISTA, lista).catch(() => undefined);
     return new Set(l);
-  }).catch((e) => { lista = null; throw e; });
-  return lista;
+  }).catch((e) => { pidiendoLista = null; throw e; });
+  return pidiendoLista;
 }
-
 interface Etiqueta { name: string; count: number }
 
 /** Busca en MusicBrainz los géneros de unos ids de Spotify (como mucho 50) y los deja en la caché. */
@@ -77,7 +95,7 @@ async function tanda(ids: string[]) {
   }
   // Los que no están en MusicBrainz quedan vacíos (se vuelve a mirar en una semana).
   for (const id of ids) cache[id] = { t: ahora, g: generos.get(id) ?? [] };
-  guardar(CLAVE, cache);
+  guardarCache();
 }
 
 // Los ids que se piden casi a la vez van juntos en tandas de 50.
@@ -110,14 +128,34 @@ function aplicar(xs: Artist[]): boolean {
   return faltan;
 }
 
+/** Las listas que esperan géneros: se rellenan (en el mismo objeto) cuando llegan. */
+const esperando = new Set<Artist[]>();
+let avisar = 0;
+
 /**
- * Rellena (en el mismo objeto) los géneros de los artistas que Spotify da sin ninguno. Espera como mucho unos
- * segundos: si MusicBrainz tarda o falla, sigue sin géneros y lo que llegue sirve para la próxima vez.
+ * Rellena (en el mismo objeto) los géneros de los artistas que Spotify da sin ninguno, con lo guardado. No espera a
+ * MusicBrainz: lo que falta se pide por detrás y, al llegar, se copia en estos mismos objetos y se lanza «generos».
  */
 export async function conGeneros<T extends Artist>(xs: T[]): Promise<T[]> {
+  await cargado;
   if (!aplicar(xs) || Date.now() < caidoHasta) return xs;
+  esperando.add(xs);
   const ps = xs.filter((a) => a.id && !a.genres?.length && !vigente(a.id)).map((a) => encargar(a.id));
-  await Promise.race([Promise.allSettled(ps), new Promise((r) => setTimeout(r, ESPERA_MAX))]);
-  aplicar(xs);
+  void Promise.allSettled(ps).then(() => {
+    esperando.delete(xs);
+    aplicar(xs);
+    // Varias tandas casi a la vez: un solo aviso.
+    clearTimeout(avisar);
+    avisar = window.setTimeout(() => dispatchEvent(new Event('generos')), 50);
+  });
   return xs;
+}
+
+/** Si aún se están buscando géneros (para decir «buscando…» en vez de «no hay»). */
+export const buscandoGeneros = () => esperando.size > 0;
+
+/** Llama a `fn` cada vez que lleguen géneros nuevos mientras `el` siga en la página. */
+export function alLlegarGeneros(el: Element, fn: () => void) {
+  const h = () => { if (!el.isConnected) removeEventListener('generos', h); else fn(); };
+  addEventListener('generos', h);
 }

@@ -317,7 +317,7 @@ footer.autor .redes a:focus-visible { outline: 2px solid var(--ink); outline-off
 #carrera .serie, #evo-graf .serie { transition: opacity .15s; }
 :is(#carrera, #evo-graf) svg:has(.serie:hover) .serie:not(:hover) { opacity: .2; }
 #desc .como-t { margin-top: 22px; }
-.two.solo { grid-template-columns: minmax(0, 1fr); }
+.two.solo, .two:has(> .card[hidden]) { grid-template-columns: minmax(0, 1fr); }
 /* Biblioteca: sin historial, la invitación a subirlo para cruzarlo con lo que añades. */
 .cr-sin { display: flex; align-items: center; justify-content: space-between; gap: 16px 24px; flex-wrap: wrap; }
 .cr-sin > div { flex: 1 1 320px; }

@@ -2,6 +2,7 @@
 import { activarPestanas, htmlPestanas, htmlSiguiente, type Pestanas } from '../pestanas';
 import type { Artist, TimeRange } from '../api';
 import { ajustarTextos } from '../fit';
+import { alLlegarGeneros, buscandoGeneros } from '../generos';
 import { evolucion, leerFotos } from '../evolucion';
 import { barras, carrera, COLORES_SERIE, tabla } from '../graficos';
 import { PERIODO, RANGES, state } from '../store';
@@ -77,6 +78,7 @@ function periodo(vista: HTMLElement, alCaducar: () => void, ver: ReturnType<type
   q('t2').innerHTML = esqueletoFotos(6);
   q('t3').innerHTML = esqueletoFotos(8);
   q('t2').hidden = q('t3').hidden = false;
+  generos.closest<HTMLElement>('section')!.hidden = false;
   generos.setAttribute('aria-busy', 'true');
   generos.innerHTML = '<span class="sk sk-fila" aria-hidden="true"></span>'.repeat(5);
 
@@ -89,6 +91,7 @@ function periodo(vista: HTMLElement, alCaducar: () => void, ver: ReturnType<type
       if (arts.length) q('sub').textContent = `Top ${arts.length} · ${fechas}`;
       pintarCartel(vista, tops, r, ver);
       pintarGeneros(generos, q('generos-sub'), arts);
+      alLlegarGeneros(generos, () => { if (vigente()) pintarGeneros(generos, q('generos-sub'), arts); });
     })
     .catch((e) => { if (vigente()) siFalla(e, alCaducar, () => {
       hero.removeAttribute('aria-busy');
@@ -153,6 +156,11 @@ function pintarGeneros(cont: HTMLElement, sub: HTMLElement, arts: Artist[]) {
   const top = [...n].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0], 'es')).slice(0, 5);
   sub.textContent = (arts.length > 1 ? `Cuántos de tus ${arts.length} artistas tocan cada uno.` : 'Cuántos de tus artistas tocan cada uno.')
     + (n.size > 5 ? ` En total, ${cuantos(n.size, 'género', 'géneros')} distintos.` : '');
+  // Sin géneros (MusicBrainz no conoce a tus artistas): la sección no sale, en vez de decir que no hay.
+  const card = cont.closest<HTMLElement>('section')!;
+  const nada = !top.length && arts.length > 0;
+  card.hidden = nada && !buscandoGeneros();
+  if (nada && buscandoGeneros()) { cont.setAttribute('aria-busy', 'true'); cont.innerHTML = '<span class="sk sk-fila" aria-hidden="true"></span>'.repeat(5); return; }
   cont.innerHTML = top.length
     ? barras(top.map(([nombre, valor]) => ({ nombre, valor })), (v) => cuantos(v, 'artista', 'artistas'))
     : `<p class="vacio">${arts.length ? 'No hay géneros para tus artistas de este periodo.' : 'Aún no hay artistas en tu top de este periodo.'}</p>`;

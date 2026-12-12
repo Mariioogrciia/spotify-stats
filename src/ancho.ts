@@ -32,6 +32,7 @@ function pintarRail(caja: HTMLElement, signal: AbortSignal) {
   };
   otra(false);
   addEventListener('tops', () => otra(true), { signal });
+  addEventListener('generos', () => otra(true), { signal }); // los géneros llegan después (src/generos.ts)
   accesos(caja.querySelector('.rail-atajos')!, signal);
 }
 

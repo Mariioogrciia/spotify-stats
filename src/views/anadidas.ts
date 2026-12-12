@@ -1,5 +1,6 @@
 // Biblioteca → «Lo que añades a tus playlists»: las canciones que has metido tú en tus playlists, con cuándo,
 // a quién, en cuáles y de qué época. Para quien no le da al corazón y lo guarda todo en playlists.
+import { alLlegarGeneros, buscandoGeneros } from '../generos';
 import { cifraPestana } from '../pestanas';
 import {
   artistasDistintos, distintas, dondeMas, generos, misAnadidas, porMes, repetidas, ultimas, type Anadida, type Anadidas,
@@ -219,10 +220,10 @@ async function pintarGeneros(ctx: Ctx, el: HTMLElement, sub: HTMLElement, top: R
   const gs = await generos(top).catch(() => null);
   if (!ctx.vigente() || !el.isConnected) return;
   el.removeAttribute('aria-busy');
-  if (!gs?.length) {
-    sub.textContent = '';
-    el.innerHTML = '<p class="vacio">No hay géneros para estos artistas.</p>';
-    return;
-  }
+  // Sin géneros: la tarjeta no sale (si aún se están buscando, se espera y se vuelve a mirar al llegar).
+  const card = el.closest<HTMLElement>('section')!;
+  if (!el.dataset.oye) { el.dataset.oye = '1'; alLlegarGeneros(el, () => { if (ctx.vigente()) void pintarGeneros(ctx, el, sub, top); }); }
+  card.hidden = !gs?.length && !buscandoGeneros();
+  if (!gs?.length) return;
   el.innerHTML = barras(gs.map((g) => ({ nombre: g.nombre, valor: g.n })), (v) => cuantos(v, 'canción', 'canciones'));
 }

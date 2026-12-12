@@ -311,6 +311,7 @@ async function enrutar(route, S) {
 // a todos los de GENEROS, con sus géneros como etiquetas y además «spanish», que no es un género y no debe salir.
 async function musicbrainz(route, u, S) {
   S.mbPeticiones = (S.mbPeticiones ?? 0) + 1;
+  if (S.mbLento) await new Promise((r) => setTimeout(r, S.mbLento));
   if (u.pathname === '/ws/2/genre/all') return route.fulfill({ status: 200, headers: CORS, contentType: 'text/plain', body: [...new Set(Object.values(GENEROS).flat())].sort().join('\n') });
   const conocido = (id) => S.mb === 'ok' && ARTISTAS.some((a) => a.id === id && GENEROS[a.name]);
   if (u.pathname === '/ws/2/url') {
@@ -1802,14 +1803,22 @@ const ESCENARIOS = {
   // Spotify ya no da géneros a las apps nuevas: salen de MusicBrainz (sin etiquetas que no son géneros) y se recuerdan.
   async generos(b) {
     const S = escenario({ sinGeneros: true, mb: 'ok' });
+    S.mbLento = 2500; // MusicBrainz tarda: la portada no lo espera
     const { ctx, p, errs } = await abrir(b, S, { hash: '#artistas', dsf: 2 });
-    await esperarInicio(p);
+    const t0 = Date.now();
+    await p.waitForSelector('#hero .nm');
+    ok(Date.now() - t0 < 2500 && (await p.$$('#generos .hb li')).length === 0, 'el nº 1 sale sin esperar a MusicBrainz', Date.now() - t0);
     await p.waitForSelector('#generos .hb li', { timeout: 15000 });
+    S.mbLento = 0;
     const gen = await p.$$eval('#generos .hb li', (n) => n.map((li) => `${li.querySelector('.lab span').textContent}=${li.querySelector('.val').textContent}`));
     ok(gen.join(',') === 'urbano latino=7,reggaeton=6,pop=5,latin pop=4,trap latino=3', 'sin géneros de Spotify, los de MusicBrainz', gen);
     ok(!gen.some((g) => g.startsWith('spanish')), '«spanish» no es un género y no sale');
     ok(S.mbPeticiones <= 4, 'pocas peticiones a MusicBrainz (por tandas, no una por artista)', S.mbPeticiones);
-    const guardados = await p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('ss.generos.v1') ?? '{}')).length);
+    await p.waitForTimeout(400);
+    const guardados = await p.evaluate(() => new Promise((ok) => {
+      const r = indexedDB.open('escuchas', 1);
+      r.onsuccess = () => { const g = r.result.transaction('historial').objectStore('historial').get('generos:v1'); g.onsuccess = () => ok(Object.keys(g.result ?? {}).length); };
+    }));
     ok(guardados >= 18, 'quedan guardados', guardados);
     const antes = S.mbPeticiones;
     await p.reload();
