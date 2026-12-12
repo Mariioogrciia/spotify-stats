@@ -1,0 +1,29 @@
+# Escuchas en segundo plano: cada hora, la nube (escuchas-nube, api/recoger.ts) pide a Spotify lo último que sonó en
+# cada cuenta que lo tiene activado y lo apunta en su diario. El cron de Vercel gratis solo deja una vez al día; Spotify
+# solo da las 50 últimas canciones, así que hace falta más a menudo. Si el proyecto de Vercel tiene CRON_SECRET, pon el
+# mismo valor en el secreto ESCUCHAS_CRON_SECRET de este repositorio.
+name: Escuchas en segundo plano
+
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  recoger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Recoger lo que sonó
+        env:
+          SECRETO: ${{ secrets.ESCUCHAS_CRON_SECRET }}
+        run: |
+          cabecera=()
+          [ -n "$SECRETO" ] && cabecera=(-H "Authorization: Bearer $SECRETO")
+          code=$(curl -sS -o respuesta.json -w '%{http_code}' -X POST --max-time 240 "${cabecera[@]}" \
+            https://escuchas-nube.vercel.app/api/recoger)
+          cat respuesta.json; echo
+          # 429: otra vuelta hace menos de 10 minutos; no es un fallo.
+          [ "$code" = 200 ] || [ "$code" = 429 ]
