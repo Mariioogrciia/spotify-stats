@@ -4,6 +4,7 @@ import { activarPestanas, htmlPestanas, htmlSiguiente, type Pestanas } from '../
 import type { PlayHistory, Track } from '../api';
 import { apuntar, recientes } from '../diario';
 import { msAhora, sinApuntar, sonandoAhora } from '../envivo';
+import { animar, medir } from '../flip';
 import { ajustarTextos } from '../fit';
 import { artistasQueMas } from '../biblioteca';
 import { barras, columnas, tabla } from '../graficos';
@@ -202,7 +203,10 @@ async function pintar(vista: HTMLElement, items: PlayHistory[]) {
   // Las sesiones abiertas con «Ver más» siguen abiertas al volver a pintar.
   const abiertas = new Set([...dias.querySelectorAll<HTMLElement>('.ses')].filter((x) => x.querySelector('.more[aria-expanded="true"]')).map((x) => x.dataset.ini));
   const cta = '<div class="ses-cta"><b>¿Y antes?</b><p>Spotify solo da tus 50 últimas escuchas. Para verlo todo, sube tu descarga de datos de Spotify en Historial.</p><a class="btn btn-ink" href="#historial">IR A HISTORIAL</a></div>';
+  // Al volver a pintar (empieza o acaba una canción, llegan recientes nuevas), lo nuevo aparece y lo demás se desliza.
+  const antes = dias.querySelector('.ses') ? medir(dias) : null;
   dias.innerHTML = orden.map(([d, lista], i) => tarjetaDia(d, lista, i === orden.length - 1 ? cta : '')).join('');
+  if (antes) requestAnimationFrame(() => animar(dias, antes));
   dias.querySelectorAll<HTMLElement>('.ses').forEach((x) => {
     const b = x.querySelector<HTMLButtonElement>('.more');
     if (b && abiertas.has(x.dataset.ini)) abrirSesion(b, true);

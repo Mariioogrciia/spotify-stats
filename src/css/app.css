@@ -403,3 +403,11 @@ footer.autor .redes a:focus-visible { outline: 2px solid var(--ink); outline-off
 .setlist .en-pls a { font: 600 12px/1.2 var(--sans); color: var(--ink); text-decoration: none; padding: 3px 8px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .setlist .en-pls a:hover { box-shadow: inset 0 0 0 1px var(--ink); }
 .setlist .en-pls a:focus-visible { outline-offset: 1px; }
+
+/* En directo: la fila que adelanta a otra pasa por encima y se ilumina un momento (src/flip.ts). */
+.flip-sube { position: relative; z-index: 2; animation: flip-brillo 1.6s ease-out; border-radius: 8px; }
+@keyframes flip-brillo {
+  0%, 35% { box-shadow: 0 0 0 3px var(--mark), 0 8px 24px color-mix(in srgb, var(--mark) 45%, transparent); }
+  100% { box-shadow: 0 0 0 3px transparent, 0 8px 24px transparent; }
+}
+@media (prefers-reduced-motion: reduce) { .flip-sube { animation: none; } }

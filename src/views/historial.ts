@@ -8,6 +8,7 @@ import { cargarDiario, borrarDiario, conDiario, versionDiario } from '../diario'
 import { borrarDeLaNube, sincronizarLuego } from '../nube';
 import { msAhora, sinApuntar, sonandoAhora } from '../envivo';
 import { ajustarTextos } from '../fit';
+import { conFlip } from '../flip';
 import { logros } from '../logros';
 import { abrirWrapped } from '../wrapped';
 import { barras, calendario, carrera, COLORES_SERIE, columnas, DIAS, leyendaCalor, mapaDeCalor, minutos, num, tabla } from '../graficos';
@@ -48,6 +49,8 @@ let ocupado = false;
 let soltarAqui: AbortController | null = null;
 /** El reloj que suma en directo a la cifra de minutos lo que suena ahora. */
 let reloj = 0;
+/** Lo pintado del año elegido, para volver a pintar el cartel en directo (minutos que suben, puestos que cambian). */
+let pintado: { r: Resumen; h: Historial; ver: Ver; firma: string } | null = null;
 
 /** Qué hay que subir y cada cuánto (en la pantalla de subir). */
 const QUE_SUBIR = explicacion('Qué tienes que subir', [
@@ -372,7 +375,7 @@ function pintarAnio(vista: HTMLElement, h: Historial, ver: Ver) {
   const vigente = () => yo === turno && enHistorial(vista);
   const q = (id: string) => vista.querySelector<HTMLElement>(`#${id}`)!;
   pintarHero(q('hero'), r, h);
-  contarEnDirecto(vista);
+  pintado = { r, h, ver, firma: '' };
   q('wr-h').textContent = r.anio === null ? 'Tu Wrapped de toda tu vida' : `Tu Wrapped de ${r.anio}`;
   q('wr-abrir').onclick = () => abrirWrapped(r, h, q('wr-abrir'));
   q('stats').innerHTML = cifras(r);
@@ -388,6 +391,7 @@ function pintarAnio(vista: HTMLElement, h: Historial, ver: Ver) {
   pintarPodcast(vista, r, h);
   void pintarEdad(vista, r, h, vigente);
   ajustarTextos(vista);
+  contarEnDirecto(vista);
 }
 
 /** Lo que suma la cifra grande sin lo de en directo (para el año o para todo). */
@@ -443,7 +447,44 @@ async function ponerAlDia(vista: HTMLElement, cuenta: string) {
   const stats = vista.querySelector<HTMLElement>('#stats');
   if (stats) stats.innerHTML = cifras(r);
   ajustarTextos(hero);
+  // Y los himnos (una canción más que llega a 30 s puede adelantar a otra), deslizándose a su puesto nuevo.
+  if (pintado) {
+    pintado = { ...pintado, r, h, firma: '' };
+    const yo = turno, vigente = () => yo === turno && enHistorial(vista), ver = pintado.ver;
+    const himnos = vista.querySelector<HTMLElement>('#himnos')?.closest('section');
+    if (himnos) conFlip(himnos, () => pintarHimnos(vista, r, h, vigente, ver.can));
+  }
   contarEnDirecto(vista);
+}
+
+/** Índice de cada artista por su nombre (para sumarle lo que suena ahora). */
+const indices = new WeakMap<Historial, Map<string, number>>();
+function indiceArtistas(h: Historial) {
+  let m = indices.get(h);
+  if (!m) { m = new Map(h.g.artistas.map((n, i) => [n, i])); indices.set(h, m); }
+  return m;
+}
+
+/**
+ * El cartel con los minutos de lo que suena (y lo que aún no está apuntado) sumados a cada artista: sube de minuto
+ * en minuto y, si adelanta a otro, se ve cómo le pasa. Solo se vuelve a pintar cuando cambia algún minuto o puesto.
+ */
+function cartelEnVivo(vista: HTMLElement, porArtista: Map<number, number>, vivoDe: number, mas: number) {
+  const p = pintado, cartel = vista.querySelector<HTMLElement>('#cartel');
+  if (!p || !cartel || !porArtista.size) return;
+  const suma = (a: number) => (porArtista.get(a) ?? 0) + (a === vivoDe ? mas : 0);
+  const lista = p.r.topArtistas.map((x) => ({ ...x, ms: x.ms + suma(x.a) }));
+  // Un artista que aún no estaba en tu top 100 y entra con lo de hoy.
+  for (const [a] of porArtista) if (!lista.some((x) => x.a === a)) lista.push({ a, ms: suma(a), c: -1 });
+  lista.sort((x, y) => y.ms - x.ms);
+  const top = lista.slice(0, 100);
+  const firma = top.map((x) => `${x.a}:${Math.round(x.ms / 60000)}`).join(',');
+  if (firma === p.firma) return;
+  const primera = !p.firma;
+  p.firma = firma;
+  const yo = turno, vigente = () => yo === turno && enHistorial(vista);
+  const pinta = () => pintarCartel(vista, { ...p.r, topArtistas: top }, p.h, vigente, p.ver.art);
+  if (primera) pinta(); else conFlip(cartel, pinta);
 }
 
 /**
@@ -457,11 +498,24 @@ function contarEnDirecto(vista: HTMLElement) {
   const g = cargado.base, ap = cargado.apuntes;
   const finBase = g && g.t.length ? g.t[g.t.length - 1] * 1000 : -Infinity;
   const apuntadas = [{ id: '', fin: finBase }, ...ap.slice(-60).map((x) => ({ id: x.id || `${x.n}·${x.d}`, fin: x.f }))];
-  const extra = sinApuntar(apuntadas).reduce((k, o) => k + o.ms, 0), base = msAhora(), total = heroMs;
+  const falta = sinApuntar(apuntadas);
+  const extra = falta.reduce((k, o) => k + o.ms, 0), base = msAhora(), total = heroMs;
+  // Lo que falta por apuntar, por artista (el primero de cada canción, como en tu historial).
+  const h = cargado.h, idx = indiceArtistas(h);
+  const porArtista = new Map<number, number>();
+  let vivoDe = -1;
+  for (const o of falta) {
+    const a = idx.get(o.t.artists[0]?.name ?? '');
+    if (a === undefined) continue;
+    porArtista.set(a, (porArtista.get(a) ?? 0) + o.ms);
+    if (o.vivo) vivoDe = a;
+  }
   const tic = () => {
     if (!fig.isConnected) { clearInterval(reloj); return; }
-    const t = num((total + extra + Math.max(0, msAhora() - base)) / 60000);
+    const mas = Math.max(0, msAhora() - base);
+    const t = num((total + extra + mas) / 60000);
     if (fig.textContent !== t) { fig.textContent = t; ajustarTextos(fig.parentElement!); }
+    cartelEnVivo(vista, porArtista, vivoDe, mas);
   };
   tic();
   if (sonandoAhora()) reloj = window.setInterval(tic, 1000);
@@ -501,8 +555,8 @@ function pintarCartel(vista: HTMLElement, r: Resumen, h: Historial, vigente: () 
   const mins = (x: A) => `${num(x.ms / 60000)} min`;
   const html = (desde: number) => (x: A, k: number, f?: Ficha) => {
     const nombre = g.artistas[x.a], i = desde + k, tam = i < 3 ? 'big' : 'small';
-    if (f) return tile({ url: f.url, imgs: f.imgs, nombre, por: mins(x), icono: 'mic' }, i, tam);
-    return `<li><a href="${esc(enlaceBusqueda(nombre))}" ${FUERA} title="${esc(nombre)}"><span class="sk sk-tile" aria-hidden="true"></span><span class="cap"><span class="rk">${rk(i)}</span><span><span class="nm">${esc(nombre)}</span><span class="by">${mins(x)}</span></span></span></a></li>`;
+    if (f) return tile({ url: f.url, imgs: f.imgs, nombre, por: mins(x), icono: 'mic' }, i, tam).replace('<li>', `<li data-k="a${x.a}">`);
+    return `<li data-k="a${x.a}"><a href="${esc(enlaceBusqueda(nombre))}" ${FUERA} title="${esc(nombre)}"><span class="sk sk-tile" aria-hidden="true"></span><span class="cap"><span class="rk">${rk(i)}</span><span><span class="nm">${esc(nombre)}</span><span class="by">${mins(x)}</span></span></span></a></li>`;
   };
   const ficha = (x: A) => fichaArtista(g.artistas[x.a], x.c >= 0 ? g.ids[x.c] : undefined);
   progresivo(q('t1'), arts.slice(0, 3), html(0), ficha, vigente);
@@ -510,7 +564,7 @@ function pintarCartel(vista: HTMLElement, r: Resumen, h: Historial, vigente: () 
   q('t2').hidden = arts.length <= 3;
   const resto = arts.slice(9);
   q('art-100').style.setProperty('--filas', String(Math.ceil(resto.length / 2)));
-  q('art-100').innerHTML = resto.map((x, k) => fila100(k + 10, g.artistas[x.a], enlaceBusqueda(g.artistas[x.a]), '', mins(x))).join('');
+  q('art-100').innerHTML = resto.map((x, k) => fila100(k + 10, g.artistas[x.a], enlaceBusqueda(g.artistas[x.a]), '', mins(x)).replace('<li>', `<li data-k="a${x.a}">`)).join('');
   ver(arts.length, resto.length > 0);
 }
 

@@ -455,6 +455,8 @@ async function api(route, req, u, S) {
     if (S.top === 'vacio') return r(200, pagina([]));
     if (!art && S.topCanciones === 'cuota') return r(429, { error: { status: 429, message: 'Quota exceeded', reason: 'QUOTA_EXCEEDED' } });
     let items = (art ? TOP_ART : TOP_CAN)[rango];
+    // Spotify recalcula el top: los dos primeros se cambian el puesto.
+    if (S.topGira && rango === 'short_term') items = [items[1], items[0], ...items.slice(2)];
     if (S.cincuenta) items = hasta50(items, art ? RELLENO_ART : RELLENO_CAN, rango !== 'short_term');
     if (S.largo) items = art ? [...LARGOS, ...items.slice(2)] : [CANCION_LARGA, ...items.slice(1)];
     if (art && S.sinGeneros) items = items.map((a) => ({ ...a, genres: [] }));
@@ -557,7 +559,9 @@ async function abrir(b, S, { w = 1440, h = 900, sesion = true, paleta, hash = ''
   await ctx.route('**/*', (route) => enrutar(route, S));
   const p = await ctx.newPage();
   // La fecha del navegador, fija (los temporizadores siguen corriendo): para que «Hoy» y «Ayer» no dependan de la hora.
-  if (reloj) await p.clock.setFixedTime(new Date(reloj));
+  if (reloj && reloj !== 'falso') await p.clock.setFixedTime(new Date(reloj));
+  // Temporizadores falsos (el tiempo corre igual), para poder saltar minutos con p.clock.fastForward.
+  if (reloj === 'falso') await p.clock.install();
   p.setDefaultTimeout(10000);
   const errs = [];
   p.on('pageerror', (e) => errs.push(`pageerror: ${e.message}`));
@@ -1424,6 +1428,31 @@ const ESCENARIOS = {
     await ctx.close();
   },
 
+  async topsVivo(b) {
+    // Spotify cambia el top mientras miras Inicio: a los 10 minutos se ve, sin recargar, deslizándose.
+    const S = escenario();
+    const { ctx, p, errs } = await abrir(b, S, { reloj: 'falso' });
+    await esperarInicio(p);
+    const nm = () => txt(p, '#hero .nm');
+    const n1 = await nm();
+    const segundo = await p.$eval('#big li .nm', (n) => n.textContent);
+    await p.evaluate(() => scrollTo({ top: 400 }));
+    const pedidas = cuenta(S, '/me/top/artists');
+    S.topGira = true;
+    await p.clock.fastForward('04:00');
+    await p.waitForTimeout(300);
+    ok((await nm()) === n1, 'antes de 10 minutos no se pregunta', await nm());
+    await p.clock.fastForward('06:30');
+    await p.waitForFunction((n) => document.querySelector('#hero .nm')?.textContent === n, segundo, { timeout: 5000 });
+    ok(true, `el nº 1 pasa a ser ${segundo} sin recargar`);
+    ok((await p.$eval('#big li .nm', (n) => n.textContent)) === n1, 'y el de antes baja al nº 2', await p.$eval('#big li .nm', (n) => n.textContent));
+    ok(Math.abs((await p.evaluate(() => scrollY)) - 400) < 5, 'sin subir la página', await p.evaluate(() => scrollY));
+    const n = cuenta(S, '/me/top/artists') - pedidas;
+    ok(n >= 1 && n <= 3, 'una petición por periodo ya pedido, como mucho', n);
+    ok(excepciones(errs).length === 0, 'sin excepciones', errs);
+    await ctx.close();
+  },
+
   async colaViva(b) {
     // Canciones añadidas a la cola sin cambiar de canción: se ven al volver a la pestaña y, si no, en unos segundos.
     const S = escenario();
@@ -2027,6 +2056,11 @@ const ESCENARIOS = {
       ok(antes === n$((msDiario + P) / 60000), 'los minutos del diario más lo que va de la canción', [antes, n$((msDiario + P) / 60000)]);
       await p.waitForFunction((t) => document.querySelector('#hero-min')?.textContent !== t, antes, { timeout: 15000 }).catch(() => {});
       ok((await txt(p, '#hero-min')) === n$((msDiario + P + 30000) / 60000), 'y suben solos mientras suena', [antes, await txt(p, '#hero-min')]);
+      // El artista que suena también suma en su foto del cartel (y sube puestos si adelanta a otro).
+      const quien = AHORA.artists[0].name, msA = todas.reduce((k, x, i) => k + (x.track.artists[0].name === quien ? ms[i] : 0), 0);
+      const suyo = await p.$$eval('#cartel li', (ls, n) => ls.map((l) => [l.querySelector('.nm, .cual a')?.textContent, l.querySelector('.by, .d')?.textContent]).find((x) => x[0] === n)?.[1], quien);
+      const vale = [0, 10000, 20000, 30000, 40000].map((d) => `${n$((msA + P + d) / 60000)} min`);
+      ok(vale.includes(suyo), `${quien} lleva en el cartel lo que va de la canción`, [suyo, vale]);
       ok(errs.length === 0, 'sin errores de consola', errs);
       await ctx.close();
     }

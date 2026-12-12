@@ -19,12 +19,24 @@ export function montarRail(caja: HTMLElement, signal: AbortSignal) {
 function pintarRail(caja: HTMLElement, signal: AbortSignal) {
   caja.dataset.listo = '1';
   caja.innerHTML = '<div class="rail-mes"></div><div class="rail-atajos"></div>';
-  void tuMes(caja.querySelector('.rail-mes')!, signal);
+  // Cada pintada de «Tu mes» con su señal: si Spotify cambia tu top mientras miras (src/frescos.ts), se vuelve a
+  // pintar sin esqueleto y lo de la vez anterior (el reloj de «Hoy llevas») se suelta.
+  const mes = caja.querySelector<HTMLElement>('.rail-mes')!;
+  let vez = new AbortController();
+  const otra = (de: boolean) => {
+    vez.abort();
+    vez = new AbortController();
+    const v = vez;
+    signal.addEventListener('abort', () => v.abort(), { once: true });
+    void tuMes(mes, v.signal, de);
+  };
+  otra(false);
+  addEventListener('tops', () => otra(true), { signal });
   accesos(caja.querySelector('.rail-atajos')!, signal);
 }
 
-async function tuMes(caja: HTMLElement, signal: AbortSignal) {
-  caja.innerHTML = `<section class="rail-card" aria-labelledby="mes-h"><h2 id="mes-h">Tu mes</h2><div class="sk" style="height:180px"></div></section>`;
+async function tuMes(caja: HTMLElement, signal: AbortSignal, otraVez = false) {
+  if (!otraVez) caja.innerHTML = `<section class="rail-card" aria-labelledby="mes-h"><h2 id="mes-h">Tu mes</h2><div class="sk" style="height:180px"></div></section>`;
   const [ar, ca, rec] = await Promise.all([
     topArtistas('short_term').catch(() => null), topCanciones('short_term').catch(() => null), recientes().catch(() => null),
   ]);

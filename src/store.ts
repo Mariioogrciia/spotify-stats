@@ -45,4 +45,6 @@ export function fresco<T>(key: string, ms: number, fn: () => Promise<T>): Promis
   if (performance.now() - (pedido.get(key) ?? Infinity) > ms) cache.delete(key);
   return once(key, fn);
 }
+/** Cambia lo guardado por algo recién pedido (lo hacen los refrescos en directo). */
+export function poner<T>(key: string, v: T) { cache.set(key, Promise.resolve(v)); pedido.set(key, performance.now()); }
 export const clearCache = () => { cache.clear(); pedido.clear(); };

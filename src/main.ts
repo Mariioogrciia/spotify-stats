@@ -16,6 +16,8 @@ import { sincronizar, sincronizarLuego } from './nube';
 import { colorDeBarra, seguirAlSistema } from './paleta';
 import { marcarPestana, pintarShell, quitarShell } from './shell';
 import { montarSonando, pararSonando } from './sonando';
+import { conFlip } from './flip';
+import { seguirTops } from './frescos';
 import { clearCache, state, TABS, type Tab } from './store';
 import { ocultarTip } from './graficos';
 import { pintarAdmin } from './views/admin';
@@ -104,11 +106,11 @@ function caducada() {
   entrar(new ApiError(401, 'Sesión caducada'));
 }
 
-function pintarVista(enfocar: boolean) {
+function pintarVista(enfocar: boolean, suave = false) {
   if (!vista) return;
   const tab = state.tab;
   marcarPestana(tab);
-  window.scrollTo({ top: 0 });
+  if (!suave) window.scrollTo({ top: 0 });
   ocultarTip();
   const con = { alCaducar: caducada };
   if (tab === 'inicio') pintarInicio(vista, con);
@@ -191,6 +193,23 @@ document.fonts.addEventListener('loadingdone', () => ajustarTextos());
 
 seguirAlSistema();
 seguirApuntando();
+seguirTops();
+// Tops nuevos de Spotify con la pestaña abierta: se vuelve a pintar sin subir arriba, con lo que se había abierto
+// («Ver los 50») otra vez abierto, y cada artista o canción se desliza a su puesto nuevo.
+addEventListener('tops', () => {
+  if (!vista || !['inicio', 'artistas', 'canciones'].includes(state.tab)) return;
+  const v = vista, y = scrollY, abiertos = [...v.querySelectorAll<HTMLButtonElement>('button[id][aria-expanded="true"]')].map((b) => b.id);
+  v.style.minHeight = `${v.offsetHeight}px`;
+  conFlip(v, () => {
+    pintarVista(false, true);
+    for (const id of abiertos) {
+      const b = v.querySelector<HTMLButtonElement>(`#${id}`);
+      if (b && b.getAttribute('aria-expanded') !== 'true') b.click();
+    }
+    scrollTo({ top: y });
+  });
+  setTimeout(() => { v.style.minHeight = ''; }, 1500);
+});
 colorDeBarra();
 alVolverDeSpotify((url) => void arrancar(url));
 void arrancar();

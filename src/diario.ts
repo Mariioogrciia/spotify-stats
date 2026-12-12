@@ -85,7 +85,8 @@ export function apuntarRecientes(forzar = false) {
  * y otra vez al minuto y medio.
  */
 export function seguirApuntando() {
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') apuntarRecientes(); });
+  // Al volver se piden frescas (como mucho cada 15 s): lo normal es venir de escuchar en Spotify.
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') apuntarRecientes(true); });
   let t1 = 0, t2 = 0;
   addEventListener('envivo', (e) => {
     const { acabo, saltada } = (e as CustomEvent<{ acabo: boolean; saltada: Oida | null }>).detail;
