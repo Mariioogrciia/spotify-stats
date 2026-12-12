@@ -25,7 +25,7 @@ export function pintarEntrar(app: HTMLElement, { conClientId, error, reintentar 
           ${error ? avisoHtml(error, { donde: 'cuenta', reintentar }) : ''}
           ${reintentar ? '' : conClientId ? `
           <div class="actions"><button class="btn btn-ink" type="button" data-action="login">CONTINUAR CON SPOTIFY ${icon('out')}</button></div>
-          <p class="entrar-nota">Entras en la web de Spotify. Aquí no hay contraseñas ni servidor: lo que ves se queda en este navegador.</p>` : `
+          <p class="entrar-nota">Entras en la web de Spotify. Aquí no hay contraseñas. Tu historial se guarda en la nube de Escuchas para verlo en todos tus dispositivos, y el dueño de la app puede consultarlo.</p>` : `
           <div class="actions"><a class="btn btn-ink" href="#tu-clave">CONECTAR CON MI CLAVE ${icon('out')}</a></div>
           <p class="entrar-nota">Para entrar, crea en un minuto tu app en developer.spotify.com y pega aquí su Client ID. Te guiamos paso a paso.</p>`}
           ${reintentar ? '' : `<ul class="entrar-otras">

@@ -60,7 +60,7 @@ const QUE_SUBIR = explicacion('Qué tienes que subir', [
 const EXPLICA = explicacion('De dónde sale tu historial', [
   'Junta dos cosas: <strong>tu descarga de datos de Spotify</strong>, que lo trae todo hasta el día en que la pediste, y <strong>tu diario de escuchas</strong>: Spotify solo da las 50 últimas, así que la app las va guardando cada vez que la abres y mientras la tienes abierta.',
   'Si entre una vez y otra escuchas <strong>más de 50 canciones</strong>, las de en medio no llegan al diario. Para recuperarlas (y poner al día «Cómo escuchas», que solo sale de la descarga), vuelve a pedir tu descarga de datos y súbela con «Actualizar datos».',
-  'El diario vive <strong>solo en este navegador</strong>: no pasa a tus otros dispositivos y se pierde si borras los datos del navegador o le das a «Borrar mi historial».',
+  'El diario y tu descarga se guardan <strong>en este navegador y en la nube de Escuchas</strong>, para verlos igual en todos tus dispositivos. El dueño de la app puede ver lo que hay en la nube. «Borrar mi historial» lo quita de los dos sitios.',
   'Lo que suena ahora <strong>se suma en directo</strong> a tus minutos, sin recargar la página.',
   '<strong>Saltadas</strong> son las que pasas antes de 30 segundos. Spotify no las da en tus últimas escuchas, así que el diario solo cuenta las que saltas <strong>con la app abierta</strong> (si pasas varias muy seguidas, alguna se puede escapar). La descarga de datos sí las trae todas.',
 ]);
@@ -123,8 +123,8 @@ function pintarSubida(vista: HTMLElement, cuenta: string, mensaje: string) {
           <li>Cuando te llegue el correo, descarga el zip y súbelo aquí tal cual. Si después llega el otro, súbelo también: se juntan.</li>
         </ol>
         ${QUE_SUBIR}
-        <p class="privado">${icon('candado')}<span>Se lee y se guarda solo en este navegador: tu historial no sale de aquí. Del zip solo se abren los ficheros de tus escuchas.</span></p>
-        ${state.user ? `<p class="privado">${icon('clock')}<span>Mientras tanto, la app apunta lo que escuchas cada vez que la abres (Spotify solo da tus 50 últimas canciones): en cuanto haya algo, sale aquí. Ese diario se guarda solo en este navegador.</span></p>` : ''}
+        <p class="privado">${icon('candado')}<span>${state.user ? 'Se lee en este navegador y se guarda también en la nube de Escuchas, para tenerlo en todos tus dispositivos; el dueño de la app puede verlo.' : 'Se lee y se guarda solo en este navegador: sin entrar con Spotify, tu historial no sale de aquí.'} Del zip solo se abren los ficheros de tus escuchas.</span></p>
+        ${state.user ? `<p class="privado">${icon('clock')}<span>Mientras tanto, la app apunta lo que escuchas cada vez que la abres (Spotify solo da tus 50 últimas canciones): en cuanto haya algo, sale aquí. Ese diario también va a la nube de Escuchas.</span></p>` : ''}
       </div>
       <div class="subir-zona">
         <label class="soltar" id="soltar">
@@ -814,7 +814,7 @@ function pintarPodcast(vista: HTMLElement, r: Resumen, h: Historial) {
 /** Borrar el historial de este navegador, en dos pasos. */
 function pintarBorrar(vista: HTMLElement, cuenta: string) {
   const zona = vista.querySelector<HTMLElement>('#borrar-zona')!;
-  zona.innerHTML = `<p>${icon('candado')}<span>Tu historial está guardado solo en este navegador.</span></p>
+  zona.innerHTML = `<p>${icon('candado')}<span>${state.user ? 'Tu historial está guardado en este navegador y en la nube de Escuchas, donde el dueño de la app puede verlo.' : 'Tu historial está guardado solo en este navegador.'}</span></p>
     <button type="button" class="enlace" id="borrar">Borrar mi historial de este navegador</button>
     <div class="confirmar" id="confirmar" hidden>
       <p>¿Lo borro? Se quita de este dispositivo y de tus otros dispositivos, también tu diario de escuchas; tus ficheros siguen en tu ordenador por si quieres volver a subirlos.</p>

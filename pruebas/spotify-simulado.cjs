@@ -1997,7 +1997,7 @@ const ESCENARIOS = {
       const S = escenario({ recientes: 'sesiones', progreso: P });
       const { ctx, p, errs } = await abrir(b, S, { hash: '#historial', reloj: AHORA_FIJO });
       await esperarHistorial(p);
-      ok((await p.$$eval('.explica li', (n) => n.length)) === 5 && /30 segundos/.test(await txt(p, '.explica')) && /más de 50 canciones/.test(await txt(p, '.explica')) && /solo en este navegador/.test(await txt(p, '.explica')),
+      ok((await p.$$eval('.explica li', (n) => n.length)) === 5 && /30 segundos/.test(await txt(p, '.explica')) && /más de 50 canciones/.test(await txt(p, '.explica')) && /en la nube de Escuchas/.test(await txt(p, '.explica')),
         'Historial explica el diario: las 50, lo que se pierde y que es de este navegador');
       await p.waitForFunction(() => document.querySelector('#hero-min'));
       const antes = await txt(p, '#hero-min');
