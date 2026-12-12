@@ -107,6 +107,8 @@ export async function loginFondo(): Promise<void> {
   await login(true);
 }
 let llaveFondo: { rt: string; cid: string } | null = null;
+/** Si se acaba de volver de Spotify con la llave para la nube (aún sin entregar). */
+export const tieneLlaveFondo = () => llaveFondo !== null;
 /** La llave para la nube que acaba de llegar de Spotify (una sola vez). */
 export function tomarLlaveFondo() {
   const l = llaveFondo;

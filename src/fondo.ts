@@ -49,6 +49,28 @@ export function entregarLlave(): Promise<boolean> {
   return entregando;
 }
 
+// Se activa solo una vez por cuenta y dispositivo: si luego lo apagas, no vuelve a encenderse por su cuenta.
+const claveAuto = (cuenta: string) => `ss.fondo.auto:${cuenta}`;
+
+/**
+ * Al entrar, si la nube lo ofrece y esta cuenta aún no lo tiene, se activa solo: es otra entrada en Spotify, que
+ * ya tiene el permiso y vuelve al momento. true si se ha ido a Spotify (la página se va).
+ */
+export async function activarSolo(cuenta: string): Promise<boolean> {
+  if (!cuenta || !hayNube()) return false;
+  try {
+    if (localStorage.getItem(claveAuto(cuenta))) return false;
+  } catch {
+    return false; // sin almacenamiento no se puede recordar: mejor no rebotar cada vez
+  }
+  const e = await Promise.race([estadoFondo(), new Promise<null>((r) => setTimeout(() => r(null), 4000))]);
+  if (!e) return false; // sin red o la nube tarda: ya se probará al volver a abrir
+  localStorage.setItem(claveAuto(cuenta), String(Date.now()));
+  if (!e.disponible || e.activo || e.caducada) return false;
+  await loginFondo();
+  return true;
+}
+
 export async function apagarFondo(): Promise<void> {
   await pedir('DELETE');
   estado = Promise.resolve({ disponible: true, activo: false });
@@ -75,7 +97,8 @@ export async function pintarFondo(zona: HTMLElement): Promise<void> {
     : e.caducada
       ? '<strong>Se dejó de contar en segundo plano:</strong> Spotify retira el permiso a los 6 meses. Vuelve a activarlo para seguir.'
       : 'Si lo activas, la nube de Escuchas mira tu Spotify cada hora y apunta lo que suena, aunque no abras la app. Guarda para ello un permiso de Spotify, cifrado; lo puedes quitar cuando quieras.';
-  zona.innerHTML = `<p>${icon('clock')}<span>${texto}</span></p>
+  const nota = e.activo ? ' Se activa solo al entrar; si no lo quieres, quítalo aquí.' : '';
+  zona.innerHTML = `<p>${icon('clock')}<span>${texto}${nota}</span></p>
     <button type="button" class="enlace" id="fondo-btn">${e.activo ? 'Dejar de contar en segundo plano' : e.caducada ? 'Volver a activarlo' : 'Contar aunque no abra Escuchas'}</button>`;
   const b = zona.querySelector<HTMLButtonElement>('#fondo-btn')!;
   b.addEventListener('click', async () => {

@@ -7,13 +7,13 @@ import './css/wrapped.css';
 import './css/ancho.css';
 import './css/bordes.css';
 import { ApiError, getMe } from './api';
-import { getAccessToken, handleRedirect, hasClientId, haySesion, login, logout, SinConexion } from './auth';
+import { getAccessToken, handleRedirect, tieneLlaveFondo, hasClientId, haySesion, login, logout, SinConexion } from './auth';
 import { apuntarRecientes, seguirApuntando } from './diario';
 import { ajustarTextos } from './fit';
 import { marca } from './logo';
-import { alVolverDeSpotify, urlDeArranque } from './nativo';
+import { alVolverDeSpotify, esNativa, urlDeArranque } from './nativo';
 import { sincronizar, sincronizarLuego } from './nube';
-import { entregarLlave } from './fondo';
+import { activarSolo, entregarLlave } from './fondo';
 import { colorDeBarra, seguirAlSistema } from './paleta';
 import { marcarPestana, pintarShell, quitarShell } from './shell';
 import { montarSonando, pararSonando } from './sonando';
@@ -140,6 +140,9 @@ async function arrancar(vuelta?: string) {
     const habia = haySesion();
     if (!(await getAccessToken())) { entrar(habia ? new ApiError(401, 'Sesión caducada') : undefined); return; }
     state.user = await getMe();
+    // La primera vez que entra esta cuenta aquí, se activa solo contar en segundo plano (un rebote por Spotify). En la
+    // web la página se va; en la app se abre fuera y esto sigue pintándose detrás.
+    if (!tieneLlaveFondo() && (await activarSolo(cuentaNube())) && !esNativa) return;
   } catch (e) {
     // Sin acceso (403) o sesión no válida (401): se borra para poder entrar con otra cuenta.
     if (e instanceof ApiError && (e.status === 401 || e.status === 403)) logout();

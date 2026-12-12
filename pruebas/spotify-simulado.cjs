@@ -2558,41 +2558,45 @@ const ESCENARIOS = {
 
   // Contar en segundo plano: el botón pide a Spotify una llave aparte y se la da a la nube, sin tocar la sesión.
   async segundoPlano(b) {
+    // La primera vez que entra la cuenta, se activa solo: rebote por Spotify y la nube recibe su llave.
     const S = escenario({ ahora: 'nada', recientes: 'vacio' });
     S.fondo = { activo: false, llave: null, peticiones: [] };
     const { ctx, p, errs } = await abrir(b, S, { hash: '#historial' });
-    await p.waitForSelector('#fondo-zona:not([hidden]) #fondo-btn');
-    ok(/cada hora/.test(await txt(p, '#fondo-zona')) && (await txt(p, '#fondo-btn')) === 'Contar aunque no abra Escuchas', 'se ofrece contar en segundo plano', await txt(p, '#fondo-zona'));
-    const antes = await p.evaluate(() => localStorage.getItem('ss.token'));
-    await Promise.all([p.waitForURL(/accounts\.spotify\.com\/authorize/), p.click('#fondo-btn')]);
-    await p.waitForURL(`${BASE}#historial`);
     await p.waitForFunction(() => /Contando aunque no abras/.test(document.querySelector('#fondo-zona')?.textContent ?? ''), null, { timeout: 15000 });
-    ok(S.fondo.llave?.rt === 'ref-1' && S.fondo.llave?.cid === 'prueba', 'la nube recibe su propia llave', S.fondo.llave);
-    ok((await p.evaluate(() => localStorage.getItem('ss.token'))) === antes, 'la sesión de este dispositivo no cambia');
+    ok(S.fondo.llave?.rt === 'ref-1' && S.fondo.llave?.cid === 'prueba', 'al entrar se activa solo y la nube recibe su propia llave', S.fondo.llave);
+    ok((await p.evaluate(() => location.hash)) === '#historial', 'y vuelve a la pestaña donde estaba');
+    ok(/se activa solo al entrar/i.test(await txt(p, '#fondo-zona')) && (await txt(p, '#fondo-btn')) === 'Dejar de contar en segundo plano', 'avisa de que se activó solo y deja quitarlo', await txt(p, '#fondo-zona'));
+    const tok = await p.evaluate(() => localStorage.getItem('ss.token'));
     ok(await p.evaluate(() => sessionStorage.getItem('ss.fondo') === null), 'la marca de la entrada se borra');
     await p.click('#fondo-btn');
     await p.waitForFunction(() => document.querySelector('#fondo-btn')?.textContent === 'Contar aunque no abra Escuchas');
     ok(S.fondo.llave === null && S.fondo.peticiones.includes('DELETE'), 'al apagarlo, la nube olvida la llave', S.fondo.peticiones);
+    // Apagado a mano: al volver a abrir no se enciende solo.
+    const antes = S.cuentas.length;
+    await p.reload();
+    await p.waitForSelector('#fondo-zona:not([hidden]) #fondo-btn');
+    ok(!S.fondo.llave && S.cuentas.length === antes && (await p.evaluate(() => localStorage.getItem('ss.token'))) === tok, 'al volver a abrir no se enciende solo ni toca la sesión');
+    // A mano, con el botón
+    await Promise.all([p.waitForURL(/accounts\.spotify\.com\/authorize/), p.click('#fondo-btn')]);
+    await p.waitForURL(`${BASE}#historial`);
+    await p.waitForFunction(() => /Contando aunque no abras/.test(document.querySelector('#fondo-zona')?.textContent ?? ''), null, { timeout: 15000 });
+    ok(S.fondo.llave?.rt === 'ref-1', 'el botón lo vuelve a activar');
     ok(errs.length === 0, 'sin errores de consola', errs);
     await ctx.close();
-    // Si se cancela en Spotify, no pasa nada: la sesión sigue y el botón también.
-    const S2 = escenario({ ahora: 'nada', recientes: 'vacio' });
+    // Si se cancela en Spotify, no pasa nada: la sesión sigue y no vuelve a rebotar.
+    const S2 = escenario({ ahora: 'nada', recientes: 'vacio', cancelar: true });
     S2.fondo = { activo: false, llave: null, peticiones: [] };
     const r = await abrir(b, S2, { hash: '#historial' });
-    await r.p.waitForSelector('#fondo-zona:not([hidden]) #fondo-btn');
-    S2.cancelar = true;
-    await Promise.all([r.p.waitForURL(/authorize/), r.p.click('#fondo-btn')]);
-    await r.p.waitForURL(`${BASE}#historial`);
-    await r.p.waitForSelector('#fondo-zona:not([hidden]) #fondo-btn');
+    await r.p.waitForSelector('#fondo-zona:not([hidden]) #fondo-btn', { timeout: 15000 });
     ok((await txt(r.p, '#fondo-btn')) === 'Contar aunque no abra Escuchas' && !S2.fondo.llave && await r.p.isVisible('.subir'), 'cancelar en Spotify deja todo como estaba');
     ok(r.errs.length === 0, 'sin errores de consola (cancelar)', r.errs);
     await r.ctx.close();
-    // Sin la nube preparada (sin CLAVE_FONDO), no sale.
+    // Sin la nube preparada (sin CLAVE_FONDO), ni rebota ni sale.
     const S3 = escenario({ ahora: 'nada', recientes: 'vacio' });
     const t = await abrir(b, S3, { hash: '#historial' });
     await t.p.waitForSelector('.subir');
     await t.p.waitForTimeout(1500);
-    ok(await t.p.$eval('#fondo-zona', (e) => e.hidden), 'si la nube no lo ofrece, no sale');
+    ok(await t.p.$eval('#fondo-zona', (e) => e.hidden) && !S3.authorize, 'si la nube no lo ofrece, ni rebota ni sale');
     await t.ctx.close();
   },
 
