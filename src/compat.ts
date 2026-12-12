@@ -108,14 +108,58 @@ function coseno(a: Map<string, number>, b: Map<string, number>): number {
   return na && nb ? p / Math.sqrt(na * nb) : 0;
 }
 
+/** Pone géneros (de `mapa`, por id de artista) a los artistas de la tarjeta que vienen sin ninguno. */
+export function rellenarGeneros(t: Tarjeta, mapa: Map<string, string[]>): Tarjeta {
+  const g = [...t.g], pos = new Map(g.map((x, i) => [x, i]));
+  const a = t.a.map(([id, nombre, gs]): [string, string, number[]] => {
+    const nuevos = gs.length ? null : mapa.get(id);
+    if (!nuevos?.length) return [id, nombre, gs];
+    return [id, nombre, nuevos.slice(0, 4).map((x) => { let i = pos.get(x); if (i === undefined) { i = g.push(x) - 1; pos.set(x, i); } return i; })];
+  });
+  return { ...t, a, g };
+}
+
+/** Cuántos géneros lleva como mucho cada artista (4 en la tarjeta del enlace, 2 en la del QR). */
+const generosPorArtista = (t: Tarjeta) => t.a.reduce((m, x) => Math.max(m, x[2].length), 0);
+/** Qué parte de los artistas lleva algún género. */
+const conGenero = (t: Tarjeta) => (t.a.length ? t.a.filter((x) => x[2].length).length / t.a.length : 0);
+
+/**
+ * Las dos tarjetas, cortadas a la misma medida: tantos artistas y canciones como la más corta, y tantos géneros por
+ * artista como la que menos lleva. Así da lo mismo quién abre la de quién (o si una vino por QR): sale la misma cifra.
+ */
+function igualar(x: Tarjeta, y: Tarjeta): [Tarjeta, Tarjeta] {
+  const na = Math.min(x.a.length, y.a.length), nt = Math.min(x.t.length, y.t.length);
+  const gx = generosPorArtista(x), gy = generosPorArtista(y), ng = gx && gy ? Math.min(gx, gy) : Math.max(gx, gy);
+  const corta = (t: Tarjeta): Tarjeta => ({ ...t, a: t.a.slice(0, na).map(([i, n, gs]) => [i, n, gs.slice(0, ng)]), t: t.t.slice(0, nt) });
+  return [corta(x), corta(y)];
+}
+
+/**
+ * Lo que pesa cada cosa en la cifra. Si a una de las dos tarjetas le faltan los géneros (se hizo antes de que
+ * llegaran), no cuentan para ninguno de los dos: si no, a uno le saldría un 70 % y al otro un 33 %.
+ */
+export function pesos(yo: Tarjeta, otro: Tarjeta) {
+  const hayGeneros = conGenero(yo) >= 0.3 && conGenero(otro) >= 0.3;
+  return hayGeneros ? { artistas: 0.45, generos: 0.4, canciones: 0.15 } : { artistas: 0.75, generos: 0, canciones: 0.25 };
+}
+
+/** La cifra de dos tarjetas, de 0 a 100. Simétrica: compatibilidad(a, b) === compatibilidad(b, a). */
+export function compatibilidad(a: Tarjeta, b: Tarjeta): number {
+  const [x, y] = igualar(a, b), w = pesos(x, y);
+  const nombresA = (t: Tarjeta) => t.a.map((z) => clave(z[1])), nombresT = (t: Tarjeta) => t.t.map((z) => clave(`${z[1]}|${z[2]}`));
+  const bruto = w.artistas * similitud(nombresA(x), nombresA(y)) + w.generos * (w.generos ? coseno(generos(x), generos(y)) : 0)
+    + w.canciones * similitud(nombresT(x), nombresT(y));
+  // Dos personas casi nunca comparten mucho top: la curva sube rápido al principio para que 0,3 ya sea un 50 %.
+  return Math.round(100 * Math.min(1, bruto ** 0.6));
+}
+
 /** Tú (`yo`) frente a tu amigo (`otro`). */
 export function comparar(yo: Tarjeta, otro: Tarjeta): Comparacion {
   const misA = yo.a.map((x) => clave(x[1])), susA = otro.a.map((x) => clave(x[1]));
   const misT = yo.t.map((x) => clave(`${x[1]}|${x[2]}`)), susT = otro.t.map((x) => clave(`${x[1]}|${x[2]}`));
   const gy = generos(yo), go = generos(otro);
-  const bruto = 0.45 * similitud(misA, susA) + 0.4 * coseno(gy, go) + 0.15 * similitud(misT, susT);
-  // Dos personas casi nunca comparten mucho top: la curva sube rápido al principio para que 0,3 ya sea un 50 %.
-  const pct = Math.round(100 * Math.min(1, bruto ** 0.6));
+  const pct = compatibilidad(yo, otro);
 
   const suPuesto = new Map(susA.map((k, i) => [k, i]));
   const artistas = yo.a.map((x, i) => ({ x, i, j: suPuesto.get(misA[i]) }))

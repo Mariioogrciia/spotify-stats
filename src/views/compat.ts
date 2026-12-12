@@ -1,6 +1,7 @@
 // Compatibilidad: comparte tu tarjeta de gustos en un enlace y, al abrir la de un amigo, cuánto os parecéis.
 // #compatibilidad sin más: tu tarjeta y dónde pegar la suya. #compatibilidad/<código>: la comparación.
-import { codificar, comparar, decodificar, frase, hacerTarjeta, tarjetaCorta, type Tarjeta } from '../compat';
+import { codificar, comparar, decodificar, frase, hacerTarjeta, rellenarGeneros, tarjetaCorta, type Tarjeta } from '../compat';
+import { generosDe } from '../generos';
 import { esNativa } from '../nativo';
 import { state } from '../store';
 import { esc, icon, primerNombre } from '../ui';
@@ -12,7 +13,11 @@ let turno = 0;
 /** Mi tarjeta, con los tops de 6 meses (los mismos que ya se piden en Inicio y Artistas). */
 async function miTarjeta(): Promise<Tarjeta> {
   const [a, t] = await Promise.all([topArtistas('medium_term'), topCanciones('medium_term')]);
-  return hacerTarjeta(primerNombre(state.user) || 'Alguien', a?.items ?? [], t?.items ?? []);
+  // Los géneros llegan de MusicBrainz por detrás: la tarjeta los espera, que sin ellos la cifra sale otra.
+  const artistas = a?.items ?? [];
+  const mapa = await generosDe(artistas.filter((x) => !x.genres?.length).map((x) => x.id));
+  const conG = artistas.map((x) => (x.genres?.length ? x : { ...x, genres: mapa.get(x.id) ?? [] }));
+  return hacerTarjeta(primerNombre(state.user) || 'Alguien', conG, t?.items ?? []);
 }
 
 /** La dirección para compartir: la pública si se ha configurado; en la web, esta misma; en la app, solo el código. */
@@ -115,7 +120,7 @@ async function abrirQr(url: string, volver: HTMLElement) {
 
 async function resultado(el: HTMLElement, codigo: string, mia: Promise<Tarjeta>, vigente: () => boolean, alCaducar: () => void, otraVez: () => void) {
   el.innerHTML = '<section class="card hero hero-num" aria-busy="true"><div class="hero-text" aria-hidden="true"><span class="sk sk-nm"></span><span class="sk sk-l"></span></div></section>';
-  const suya = await decodificar(codigo);
+  let suya = await decodificar(codigo);
   if (!vigente()) return;
   if (!suya) {
     el.innerHTML = `<section class="card"><div class="aviso">${icon('alerta')}<b>Este enlace no se entiende</b><p>Puede que se haya cortado al copiarlo. Pide a tu amigo que te lo mande otra vez.</p></div></section>`;
@@ -124,6 +129,9 @@ async function resultado(el: HTMLElement, codigo: string, mia: Promise<Tarjeta>,
   let yo: Tarjeta;
   try { yo = await mia; } catch (e) { if (vigente()) siFalla(e, alCaducar, () => conAviso(el, e, otraVez)); return; }
   if (!vigente()) return;
+  // Una tarjeta hecha antes de que llegaran los géneros: se le ponen aquí, de MusicBrainz, por id de artista.
+  const sinG = suya.a.filter((x) => x[0] && !x[2].length).map((x) => x[0]);
+  if (sinG.length) { suya = rellenarGeneros(suya, await generosDe(sinG)); if (!vigente()) return; }
   const c = comparar(yo, suya), n = esc(suya.n);
   const misma = JSON.stringify(yo.a) === JSON.stringify(suya.a);
   const art = (id: string, nombre: string) => `<a href="${esc(id ? `${SPOTIFY}artist/${id}` : `${SPOTIFY}search/${encodeURIComponent(nombre)}`)}" ${FUERA}>${esc(nombre)}</a>`;
