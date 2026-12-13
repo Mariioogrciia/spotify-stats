@@ -4,6 +4,7 @@
 // Normas de Spotify: la portada no se recorta, no se tapa ni se anima; la barra de progreso es solo
 // informativa (sin tirador); siempre hay logo de Spotify y enlace para abrirlo.
 import { ApiError, getNowPlaying, getPlayer, getQueue, getRecent, type Episode, type NowPlaying, type Image, type Track } from './api';
+import { fotoCuandoSeVea } from './perezosa';
 import logoBlanco from './assets/spotify-logo-blanco.svg';
 import { tienePermiso } from './auth';
 import { coloresDe, FONDO_SPOTIFY, type Colores } from './color';
@@ -63,7 +64,7 @@ const EQ = '<span class="np-eq" aria-hidden="true"><i></i><i></i><i></i><i></i><
 const LOGO = `<img class="np-logo" src="${logoBlanco}" alt="Spotify" width="84" height="23">`;
 const pista = (cls: string) => `<div class="np-track ${cls}" role="progressbar" aria-label="Progreso de la canción" aria-valuemin="0"><i class="np-fill"></i></div>`;
 const completa = () => `
-  <img class="np-big" alt="" width="328" height="328" loading="lazy">
+  <img class="np-big" alt="" width="328" height="328">
   <div class="np-hueco" aria-hidden="true">${icon('note')}</div>
   <div class="np-p-text">
     <div class="np-p-head"><h2 class="np-p-title"></h2>${EQ}</div>
@@ -172,7 +173,9 @@ async function cargarAntes(forzar: boolean) {
 
 async function consultar() {
   window.clearTimeout(timer);
-  if (!vivo) return;
+  // Con la pestaña escondida no se pregunta nada (ni al montar, ni si llega el aviso de cuota libre):
+  // al volver, visibilitychange pregunta en el acto.
+  if (!vivo || document.hidden) return;
   consultadoAt = performance.now();
   const refrescarCola = forzarCola;
   forzarCola = false;
@@ -287,7 +290,8 @@ function pintar(cambio: boolean) {
     return;
   }
   todos<HTMLImageElement>('.np-cover').forEach((im) => { im.src = pickImage(p.imgs, 56); });
-  todos<HTMLImageElement>('.np-big').forEach((im) => { im.src = pickImage(p.imgs, 340); });
+  // La grande solo se baja si se ve: en el móvil la de la tarjeta no está y la del panel espera a que lo abras.
+  todos<HTMLImageElement>('.np-big').forEach((im) => fotoCuandoSeVea(im, pickImage(p.imgs, 340)));
   texto('.np-title, .np-p-title', p.nombre);
   texto('.np-p-artist', p.artistas);
   todos<HTMLAnchorElement>('.np-open').forEach((a) => { a.href = p.url; });

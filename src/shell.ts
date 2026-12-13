@@ -4,6 +4,7 @@ import { clavePropia } from './auth';
 import type { User } from './api';
 import { montarRail } from './ancho';
 import { pieAutor } from './autor';
+import { fotosCuandoSeVean } from './perezosa';
 import { marca } from './logo';
 import { aplicarPaleta, paletaActual, PALETAS, type Paleta } from './paleta';
 import { TABS, type Tab } from './store';
@@ -20,10 +21,10 @@ export function pintarShell(app: HTMLElement, user: User, { salir }: { salir: ()
   const nombre = user.display_name?.trim() || user.id;
   const inicial = esc([...nombre][0]?.toUpperCase() ?? '·');
   // La foto de tu perfil de Spotify encima de la inicial: si no hay o no carga, se queda la inicial.
-  // La del menú, con loading="lazy": está escondida hasta abrirlo y no se descarga antes.
-  const foto = (css: number, lazy = false) => {
+  // La del menú y la de la ficha del lateral están escondidas casi siempre: esperan a verse para descargarse.
+  const foto = (css: number, escondida = false) => {
     const src = pickImage(user.images, css);
-    return src ? `<img class="avatar-foto" src="${esc(src)}" alt="" width="${css}" height="${css}" referrerpolicy="no-referrer"${lazy ? ' loading="lazy"' : ''}>` : '';
+    return src ? `<img class="avatar-foto" ${escondida ? 'data-src' : 'src'}="${esc(src)}" alt="" width="${css}" height="${css}" referrerpolicy="no-referrer">` : '';
   };
   app.innerHTML = `
     <button class="saltar" type="button">Saltar al contenido</button>
@@ -46,7 +47,7 @@ export function pintarShell(app: HTMLElement, user: User, { salir }: { salir: ()
     </header>
     <main>
       <div class="layout">
-        <aside class="indice" aria-label="Tu perfil"><div class="ficha"><span class="avatar" aria-hidden="true">${inicial}${foto(96)}</span><b>${esc(nombre)}</b><span>${clavePropia() ? 'Con tu propia clave de Spotify' : 'Con tu cuenta de Spotify'}</span></div><div class="rail"></div></aside>
+        <aside class="indice" aria-label="Tu perfil"><div class="ficha"><span class="avatar" aria-hidden="true">${inicial}${foto(96, true)}</span><b>${esc(nombre)}</b><span>${clavePropia() ? 'Con tu propia clave de Spotify' : 'Con tu cuenta de Spotify'}</span></div><div class="rail"></div></aside>
         <div class="content" id="vista" tabindex="-1"></div>
         <aside data-np="card"></aside>
         ${pieAutor()}
@@ -57,6 +58,7 @@ export function pintarShell(app: HTMLElement, user: User, { salir }: { salir: ()
 
   const vista = app.querySelector<HTMLElement>('#vista')!;
   app.querySelectorAll<HTMLImageElement>('.avatar-foto').forEach((im) => im.addEventListener('error', () => im.remove(), { once: true, signal }));
+  fotosCuandoSeVean(app);
   app.querySelector('.saltar')!.addEventListener('click', () => vista.focus(), { signal });
   montarRail(app.querySelector<HTMLElement>('.rail')!, signal);
 

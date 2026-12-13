@@ -99,8 +99,10 @@ export function seguirApuntando() {
     if (saltada) apuntarSaltada(saltada);
     if (!acabo) return;
     clearTimeout(t1); clearTimeout(t2);
-    t1 = window.setTimeout(() => apuntarRecientes(true), 20_000);
-    t2 = window.setTimeout(() => apuntarRecientes(true), 90_000);
+    // Con la pestaña escondida no: al volver ya se piden frescas.
+    const mirar = () => { if (!document.hidden) apuntarRecientes(true); };
+    t1 = window.setTimeout(mirar, 20_000);
+    t2 = window.setTimeout(mirar, 90_000);
   });
 }
 

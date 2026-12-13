@@ -1365,15 +1365,29 @@ const ESCENARIOS = {
           tapa: !!im && Math.abs(im.getBoundingClientRect().width - a.getBoundingClientRect().width) < 1 };
       }));
       ok(av.length === 2 && av.every((a) => a.texto === 'M'), `${msg}: la inicial sigue debajo`, av);
-      if (foto === 'ok') {
-        ok(av.every((a) => a.img && a.cargada && a.tapa && a.alt === '' && a.src.includes('perfil-simulado')), 'la foto de Spotify tapa el avatar entero, en la cabecera y en el menú', av);
-        ok(av[0].src.includes('ab6775700000ee85'), 'con la foto grande en pantallas de doble densidad', av[0].src);
+      // La del menú está escondida: no se baja hasta abrirlo.
+      ok(!av[1].img || !av[1].src, `${msg}: la foto del menú espera a abrirlo`, av[1]);
+      const menu = async () => {
         await p.click('button.avatar');
         await p.waitForSelector('#cuenta:not([hidden])');
+        await p.waitForTimeout(400);
+        return p.$eval('.cuenta .avatar', (a) => {
+          const im = a.querySelector('img');
+          return { img: !!im, src: im?.getAttribute('src') ?? '', cargada: !!im && im.complete && im.naturalWidth > 0,
+            tapa: !!im && Math.abs(im.getBoundingClientRect().width - a.getBoundingClientRect().width) < 1 };
+        });
+      };
+      if (foto === 'ok') {
+        ok(av[0].img && av[0].cargada && av[0].tapa && av[0].alt === '' && av[0].src.includes('perfil-simulado'), 'la foto de Spotify tapa el avatar entero en la cabecera', av);
+        ok(av[0].src.includes('ab6775700000ee85'), 'con la foto grande en pantallas de doble densidad', av[0].src);
+        const m = await menu();
+        ok(m.img && m.cargada && m.tapa && m.src.includes('perfil-simulado'), 'y en el menú, al abrirlo', m);
         await captura(p, 'avatar-foto-menu');
         await p.keyboard.press('Escape');
       } else {
-        ok(av.every((a) => !a.img), `${msg}: solo la inicial`, av);
+        ok(!av[0].img, `${msg}: solo la inicial`, av);
+        const m = await menu();
+        ok(!m.img, `${msg}: también en el menú`, m);
       }
       ok(excepciones(errs).length === 0, `${msg}: sin excepciones`, errs);
       await ctx.close();
@@ -2126,8 +2140,92 @@ const ESCENARIOS = {
     const d = await desborde(p);
     ok(d.scroll <= 0 && !d.fuera.length, 'móvil: sin desborde', d);
     ok(await p.$eval('#dias .setlist.rec', (n) => getComputedStyle(n).gridTemplateColumns.split(' ').length === 1), 'móvil: las canciones en una columna');
+    // Toda la fila se puede tocar: en la foto, en el artista, en la hora y en la duración se da con el enlace de la canción.
+    const toques = await p.$$eval('#dias .setlist.rec li:not([hidden])', (ls) => ls.slice(0, 6).flatMap((li) => {
+      li.scrollIntoView({ block: 'center' });
+      const r = li.getBoundingClientRect(), a = li.querySelector('b a');
+      return [0.04, 0.3, 0.6, 0.97].flatMap((fx) => [0.15, 0.5, 0.85].map((fy) => {
+        const x = r.left + r.width * fx, y = r.top + r.height * fy, en = document.elementFromPoint(x, y);
+        return { ok: !!en && (en === a || en.closest('a') === a), fx, fy, en: en ? en.className || en.tagName : null, alto: Math.round(r.height) };
+      }));
+    }));
+    ok(toques.length > 0 && toques.every((t) => t.ok), 'móvil: toda la fila de una canción abre la canción', toques.filter((t) => !t.ok).slice(0, 5));
+    ok(toques.every((t) => t.alto >= 44), 'móvil: filas de al menos 44 px de alto', toques.map((t) => t.alto).slice(0, 3));
+    // Y con el dedo de verdad: un toque en la duración (lejos del título) abre la canción en Spotify.
+    {
+      const li = p.locator('#dias .setlist.rec li:not([hidden])').first();
+      await li.scrollIntoViewIfNeeded();
+      const r = await li.boundingBox(), href = await li.locator('b a').getAttribute('href');
+      const nueva = ctx.waitForEvent('page', { timeout: 3000 }).catch(() => null);
+      await ctx.route(href, (route) => route.fulfill({ body: 'ok' }));
+      await p.touchscreen.tap(r.x + r.width - 8, r.y + r.height / 2);
+      const pg = await nueva;
+      ok(!!pg && pg.url() === href, 'móvil: tocar la duración abre la canción', pg && pg.url());
+      if (pg) await pg.close();
+    }
     await captura(p, 'recientes-movil', { completa: true });
     ok(errs.length === 0, 'sin errores de consola', errs);
+    await ctx.close();
+  },
+
+  // Las fotos escondidas no se bajan hasta que se ven: en el móvil, la portada grande de «Sonando ahora» (tarjeta y
+  // panel) y la foto de la ficha del lateral; la del menú de la cuenta, hasta abrirlo.
+  async fotosEscondidas(b) {
+    const S = escenario();
+    const { ctx, p, errs } = await abrir(b, S, { w: 390, h: 844, movil: true });
+    const pedidas = [];
+    p.on('request', (r) => { if (r.resourceType() === 'image') pedidas.push(r.url()); });
+    await esperarInicio(p);
+    await p.waitForSelector('[data-np="bar"] .np-cover[src]');
+    await p.waitForTimeout(500);
+    const grande = await p.$eval('[data-np="bar"] .np-big', (im) => im.dataset.src);
+    ok(!!grande && !pedidas.includes(grande), 'móvil: la portada grande no se baja con el panel cerrado', [grande, pedidas]);
+    ok(await p.$$eval('.indice .avatar-foto, .cuenta .avatar-foto', (ims) => ims.every((im) => !im.getAttribute('src'))), 'móvil: las fotos del menú y del lateral esperan');
+    await p.tap('[data-np="bar"] .np-toggle');
+    await p.waitForFunction((u) => document.querySelector('#np-panel .np-big')?.getAttribute('src') === u, grande, { timeout: 3000 }).catch(() => {});
+    ok((await p.$eval('#np-panel .np-big', (im) => im.getAttribute('src'))) === grande, 'al abrir el panel, sí');
+    ok(await p.$eval('[data-np="card"] .np-big', (im) => !im.getAttribute('src')), 'la de la tarjeta (escondida en el móvil), nunca');
+    await p.tap('#np-panel .np-close');
+    await p.tap('button.avatar');
+    await p.waitForFunction(() => !!document.querySelector('.cuenta .avatar-foto')?.getAttribute('src'), null, { timeout: 3000 }).catch(() => {});
+    ok(!!(await p.$eval('.cuenta .avatar-foto', (im) => im.getAttribute('src'))), 'la foto del menú, al abrirlo');
+    ok(errs.length === 0, 'sin errores de consola', errs);
+    await ctx.close();
+    // En el escritorio la tarjeta se ve: su portada se baja sola.
+    const S2 = escenario();
+    const r2 = await abrir(b, S2, {});
+    await esperarInicio(r2.p);
+    await r2.p.waitForFunction(() => !!document.querySelector('[data-np="card"] .np-big')?.getAttribute('src'), null, { timeout: 3000 }).catch(() => {});
+    ok(!!(await r2.p.$eval('[data-np="card"] .np-big', (im) => im.getAttribute('src'))), 'escritorio: la portada de la tarjeta, sí');
+    await r2.ctx.close();
+  },
+
+  // Con la pestaña escondida no se pregunta a Spotify qué suena (ni las recientes tras acabar una canción); al volver, en el acto.
+  async pestanaEscondida(b) {
+    const S = escenario();
+    const { ctx, p, errs } = await abrir(b, S, { reloj: 'falso' });
+    await esperarInicio(p);
+    const ver = (oculta) => p.evaluate((h) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (h ? 'hidden' : 'visible') });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, oculta);
+    await p.clock.fastForward('00:30');
+    await p.waitForTimeout(200);
+    const ahora = () => cuenta(S, '/me/player/currently-playing');
+    const antes = ahora();
+    ok(antes >= 2, 'a la vista sí se pregunta', antes);
+    await ver(true);
+    const n0 = ahora(), r0 = cuenta(S, '/me/player/recently-played');
+    await p.evaluate(() => dispatchEvent(new Event('cuota-libre')));
+    await p.clock.fastForward('05:00');
+    await p.waitForTimeout(300);
+    ok(ahora() === n0, 'escondida: ni una consulta de la canción en 5 minutos', [n0, ahora()]);
+    ok(cuenta(S, '/me/player/recently-played') === r0, 'escondida: ni de las recientes', [r0, cuenta(S, '/me/player/recently-played')]);
+    await ver(false);
+    await p.waitForTimeout(300);
+    ok(ahora() === n0 + 1, 'al volver, una consulta en el acto', [n0, ahora()]);
+    ok(excepciones(errs).length === 0, 'sin excepciones', errs);
     await ctx.close();
   },
 
