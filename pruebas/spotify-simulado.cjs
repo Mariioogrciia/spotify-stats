@@ -1625,6 +1625,7 @@ const ESCENARIOS = {
     await esperarInicio(p);
     ok((await txt(p, '#hero .aviso b')) === 'Spotify ha cortado el grifo un rato', 'cuota agotada: aviso en el nº 1');
     ok(await p.isHidden('#resto'), 'sin el resto del cartel');
+    ok((await txt(p, '#hero .aviso p')).includes('no dice hasta cuándo') && (await txt(p, '#hero .aviso p')).includes('unos 10 minutos'), 'sin Retry-After: lo dice y prueba en 10 minutos', await txt(p, '#hero .aviso p'));
     ok(cuenta(S, '/me/top/artists?time_range=short_term') === 1, 'la cuota agotada no se reintenta', cuenta(S, '/me/top/artists?time_range=short_term'));
     ok((await p.$$eval('#tracks li', (n) => n.length)) === 5, 'las canciones salen igual');
     ok((await txt(p, '#new .aviso b')) === 'Spotify ha cortado el grifo un rato', '«Nuevos» también avisa');

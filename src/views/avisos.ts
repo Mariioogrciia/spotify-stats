@@ -18,7 +18,7 @@ export function explicar(e: unknown, donde: 'cuenta' | 'seccion' = 'seccion'): {
     if (e.status === 429 && e.reason === 'QUOTA_EXCEEDED') {
       return {
         titulo: 'Spotify ha cortado el grifo un rato',
-        texto: `La app ha gastado la cuota que le da Spotify (es de todos los que usan Escuchas, no solo tuya). ${volvera(e.hasta)}`,
+        texto: `La app ha gastado la cuota que le da Spotify (es de todos los que usan Escuchas, no solo tuya). ${e.sabe === false ? `Spotify no dice hasta cuándo: la app vuelve a probar sola ${cuandoPrueba(e.hasta)}, sin tocar nada.` : volvera(e.hasta)}`,
       };
     }
     if (e.status === 429) return { titulo: 'Spotify pide calma', texto: `Han sido demasiadas peticiones seguidas. ${volvera(e.hasta)}` };
@@ -39,6 +39,12 @@ export function volvera(hasta?: number): string {
   const manana = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + 1);
   const dia = d.toDateString() === hoy.toDateString() ? '' : d.toDateString() === manana.toDateString() ? 'mañana ' : `el ${d.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric' })} `;
   return `Vuelve sola ${dia}hacia las ${hora}, sin tocar nada.`;
+}
+
+/** «dentro de unos 20 minutos»: cuándo se hará la siguiente prueba. */
+function cuandoPrueba(hasta?: number): string {
+  const min = Math.max(1, Math.ceil(((hasta ?? 0) - Date.now()) / 60_000));
+  return min <= 1 ? 'en un minuto' : `dentro de unos ${min} minutos`;
 }
 
 export function avisoHtml(e: unknown, opts: { donde?: 'cuenta' | 'seccion'; reintentar?: boolean } = {}): string {

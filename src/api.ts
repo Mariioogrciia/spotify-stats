@@ -51,10 +51,10 @@ export interface Queue { currently_playing: Track | Episode | null; queue: (Trac
 
 /**
  * status 0: sin conexión. `reason` viene en algunos 429 («QUOTA_EXCEEDED»: la app ha gastado su cuota). `hasta`: en un
- * 429, cuándo deja Spotify volver a preguntar (ms desde 1970).
+ * 429, cuándo se vuelve a preguntar (ms desde 1970); `sabe`: si esa hora la dijo Spotify (Retry-After) o es una prueba.
  */
 export class ApiError extends Error {
-  constructor(public status: number, message: string, public reason?: string, public hasta?: number) {
+  constructor(public status: number, message: string, public reason?: string, public hasta?: number, public sabe?: boolean) {
     super(message);
     this.name = 'ApiError';
   }
@@ -69,7 +69,17 @@ const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
 // pestaña se vuelve a gastar. Seguir preguntando con la cuota agotada solo alarga el castigo. Al acabar el plazo se
 // lanza «cuota-libre» y las pantallas se vuelven a pintar solas.
 const CLAVE_FRENO = 'ss.freno.v1';
-type Freno = Record<string, { hasta: number; cuota: boolean }>;
+type Freno = Record<string, { hasta: number; cuota: boolean; sabe?: boolean }>;
+/** Cuántas veces seguidas se ha frenado cada grupo sin que Spotify dijera hasta cuándo (para esperar cada vez más). */
+const CLAVE_VECES = 'ss.freno.n.v1';
+function veces(): Record<string, number> {
+  try { return JSON.parse(localStorage.getItem(CLAVE_VECES) ?? '{}') as Record<string, number>; } catch { return {}; }
+}
+function ponerVeces(fam: string, n: number) {
+  const v = veces();
+  if (n) v[fam] = n; else if (fam in v) delete v[fam]; else return;
+  try { localStorage.setItem(CLAVE_VECES, JSON.stringify(v)); } catch { /* nada */ }
+}
 
 /**
  * El grupo de una petición, por su dirección sin ids: me/player/queue, me/top/artists, me/tracks, playlists, tracks…
@@ -102,9 +112,12 @@ function vigilarFreno() {
 
 function frenar(fam: string, segundos: number, cuota: boolean) {
   const f = leerFreno();
-  // Sin Retry-After: un minuto si es ritmo, diez si es la cuota. Como mucho dos días (que el reloj no se pase).
-  const s = Math.min(Math.max(segundos || (cuota ? 600 : 60), 5), 2 * 86400);
-  f[fam] = { hasta: Date.now() + s * 1000, cuota };
+  // Sin Retry-After (el navegador no siempre deja leerlo): un minuto si es ritmo; si es la cuota, 10 minutos la
+  // primera vez y luego el doble cada vez, hasta una hora: una sola petición de prueba cada tanto. Como mucho dos días.
+  const n = segundos ? 0 : (veces()[fam] ?? 0);
+  if (!segundos && cuota) ponerVeces(fam, n + 1);
+  const s = Math.min(Math.max(segundos || (cuota ? Math.min(600 * 2 ** n, 3600) : 60), 5), 2 * 86400);
+  f[fam] = { hasta: Date.now() + s * 1000, cuota, sabe: !!segundos };
   try { localStorage.setItem(CLAVE_FRENO, JSON.stringify(f)); } catch { /* sin sitio: solo en memoria no hace falta */ }
   vigilarFreno();
   dispatchEvent(new Event('cuota'));
@@ -141,7 +154,7 @@ export async function api<T>(path: string): Promise<T | null> {
   let rechazado: string | undefined, renovado = false;
   for (let intento = 0; ; intento++) {
     const fr = leerFreno()[fam];
-    if (fr) throw new ApiError(429, 'Spotify pide esperar', fr.cuota ? 'QUOTA_EXCEEDED' : undefined, fr.hasta);
+    if (fr) throw new ApiError(429, 'Spotify pide esperar', fr.cuota ? 'QUOTA_EXCEEDED' : undefined, fr.hasta, fr.sabe);
     let token: string | null;
     try { token = await getAccessToken(rechazado); } catch (e) {
       if (e instanceof SinConexion) throw new ApiError(0, 'Sin conexión');
@@ -156,6 +169,7 @@ export async function api<T>(path: string): Promise<T | null> {
       if (intento < 2) { await espera(800 * (intento + 1)); continue; }
       throw new ApiError(0, 'Sin conexión');
     }
+    if (res.ok || res.status === 204) ponerVeces(fam, 0);
     if (res.status === 204) return null;
     if (res.ok) return (await res.json()) as T;
     const cuerpo = (await res.json().catch(() => null)) as { error?: { message?: string; reason?: string }; reason?: string } | null;
@@ -169,7 +183,7 @@ export async function api<T>(path: string): Promise<T | null> {
       // Límite de ritmo corto: se espera lo que diga Retry-After y se repite (como mucho tres veces).
       if (!cuota && s > 0 && s <= 15 && intento < 3) { await espera(s * 1000); continue; }
       // La cuota agotada o una espera larga: se frena ese grupo y no se vuelve a preguntar hasta entonces.
-      throw new ApiError(429, msg, reason, frenar(fam, s, cuota));
+      throw new ApiError(429, msg, reason, frenar(fam, s, cuota), s > 0);
     }
     if (res.status >= 500 && intento < 2) { await espera(1000 * (intento + 1)); continue; }
     throw new ApiError(res.status, msg, reason);
