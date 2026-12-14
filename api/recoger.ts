@@ -1,7 +1,8 @@
 // El reloj del segundo plano: una vez por hora pide a Spotify lo último que sonó en cada cuenta con el segundo plano
 // activo y lo apunta en su diario de la nube. Spotify solo da las 50 últimas: una hora no da para tantas canciones.
-// Lo despiertan varios a la vez porque el cron de GitHub se salta muchas horas: .github/workflows/segundo-plano.yml
-// (cada 10 min) y el cron de Vercel (una vez al día, lo que deja el plan gratis). Da igual cuántos llamen: entre una
+// Lo despiertan varios a la vez porque el cron de GitHub se salta muchas horas: 24 crons de Vercel (el plan gratis solo
+// deja crons diarios, así que hay uno por hora; copia en docs/nube/vercel.json) y .github/workflows/segundo-plano.yml
+// (cada 10 min, de refuerzo). Da igual cuántos llamen: entre una
 // vuelta de verdad y la siguiente tienen que pasar 50 minutos (si no, responde 429 sin tocar Spotify), así que cada
 // cuenta gasta como mucho una petición de cuota por hora.
 // Si el proyecto tiene CRON_SECRET, hay que llamarlo con «Authorization: Bearer <CRON_SECRET>» (el cron de Vercel ya lo
