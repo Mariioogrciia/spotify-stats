@@ -45,6 +45,9 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          # Guarda las dependencias de Gradle entre ejecuciones: así no se piden
+          # todas a Maven Central en cada push (que a veces contesta 429).
+          cache: gradle
       - name: Web
         run: |
           test -n "$VITE_SPOTIFY_CLIENT_ID" || echo "::warning::Falta VITE_SPOTIFY_CLIENT_ID: la app no podrá entrar con Spotify"
@@ -69,11 +72,20 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          # Maven Central a veces responde 429 (demasiadas peticiones): reintenta con espera.
+          gradle() {
+            for i in 1 2 3; do
+              ./gradlew "$@" && return 0
+              [ "$i" = 3 ] && return 1
+              echo "::warning::Gradle falló (intento $i), reintento en $((i * 45)) s"
+              sleep $((i * 45))
+            done
+          }
+          gradle assembleDebug
           mkdir -p ../salida
           cp app/build/outputs/apk/debug/app-debug.apk ../salida/escuchas-debug.apk
           if [ -n "$ANDROID_KEYSTORE_PATH" ]; then
-            ./gradlew assembleRelease bundleRelease
+            gradle assembleRelease bundleRelease
             cp app/build/outputs/apk/release/app-release.apk ../salida/escuchas.apk
             cp app/build/outputs/bundle/release/app-release.aab ../salida/escuchas.aab
           fi
