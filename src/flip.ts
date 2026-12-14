@@ -37,7 +37,9 @@ function ponerFlecha(el: HTMLElement, d: number) {
   if (!rk || !d) return;
   el.querySelector('.flip-mov')?.remove();
   const n = Math.abs(d);
-  rk.insertAdjacentHTML('afterend', d > 0
+  // En las listas de filas va delante de la cifra de la derecha (minutos, veces): al lado del número lo tapaba.
+  const dato = el.querySelector(':scope > .d, :scope > .v');
+  (dato ?? rk).insertAdjacentHTML(dato ? 'afterbegin' : 'afterend', d > 0
     ? `<span class="mv up flip-mov"><span aria-hidden="true">${icon('up')}${n}</span><span class="sr">Acaba de subir ${n}</span></span>`
     : `<span class="mv down flip-mov"><span aria-hidden="true">${icon('dn')}${n}</span><span class="sr">Acaba de bajar ${n}</span></span>`);
 }

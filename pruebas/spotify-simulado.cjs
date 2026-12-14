@@ -1593,6 +1593,35 @@ const ESCENARIOS = {
       ok(fl.some((x) => x.startsWith(`${elegido.quien}:Acaba de subir`)) && fl.includes(`${elegido.arriba}:Acaba de bajar 1`), `${elegido.quien} adelanta a ${elegido.arriba} con flechas`, fl);
       await p.waitForTimeout(1500);
       ok((await p.$$eval('#cartel .flip-mov', (n) => n.length)) >= 2, 'las flechas siguen al llegar las fotos');
+      // Cada flecha, dentro de la fila de su artista (no colgando abajo del todo de la lista).
+      const fuera = await p.$$eval('#cartel .flip-mov', (n) => n.filter((x) => {
+        x.getAnimations().forEach((y) => y.finish());
+        const a = x.getBoundingClientRect(), l = x.closest('li').getBoundingClientRect();
+        return a.top < l.top - 1 || a.bottom > l.bottom + 1 || a.left < l.left - 1 || a.right > l.right + 1;
+      }).map((x) => x.closest('li').textContent.trim().slice(0, 40)));
+      ok(fuera.length === 0, 'las flechas, en la fila de su artista', fuera);
+      // Lo mismo en las listas de filas (del 11 al 100 del cartel, las contadas): se prueba con una de muestra.
+      const muestra = await p.evaluate(() => ['lista100', 'cont-rank', 'setlist'].map((cl) => {
+        const ol = document.createElement('ol');
+        ol.className = cl;
+        ol.innerHTML = cl === 'setlist'
+          ? '<li><span class="n">11</span><span class="sin-foto"></span><div><b><a href="#">Prueba</a></b><span class="meta"><span>Alguien</span></span></div><span class="d">5 min</span></li>'
+          : '<li><span class="n">11</span><span class="cual"><a href="#">Prueba</a></span><span class="d">5 min</span></li><li><span class="n">12</span><span class="cual"><a href="#">Otra</a></span><span class="d">4 min</span></li>';
+        document.querySelector('#cartel').append(ol);
+        const li = ol.querySelector('li'), n = li.querySelector('.n'), d = li.querySelector(':scope > .d');
+        const html = document.querySelector('#cartel .flip-mov').outerHTML;
+        if (d) d.insertAdjacentHTML('afterbegin', html); else n.insertAdjacentHTML('afterend', html);
+        const f = li.querySelector('.flip-mov');
+        f.getAnimations().forEach((x) => x.finish());
+        const a = f.getBoundingClientRect(), l = li.getBoundingClientRect();
+        const r = n.getBoundingClientRect(), tapa = a.left < r.right && a.right > r.left && a.top < r.bottom && a.bottom > r.top;
+        const bien = !tapa && a.top >= l.top - 1 && a.bottom <= l.bottom + 1 && a.left >= l.left - 1 && a.right <= l.right + 1;
+        ol.remove();
+        return `${cl}:${bien}`;
+      }));
+      ok(muestra.every((x) => x.endsWith(':true')), 'la flecha, en su fila también en las listas', muestra);
+      await p.locator('#cartel .flip-mov').first().scrollIntoViewIfNeeded();
+      await p.screenshot({ path: path.join(OUT, "flecha-cartel.jpg"), quality: 80 });
     }
     // Con menos de una semana de datos, «A qué hora escuchas» espera: sale «Vuelve en X días».
     if (await p.isVisible('#espera-card')) {
