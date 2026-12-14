@@ -121,15 +121,28 @@ function pintarCartel(vista: HTMLElement, tops: Record<TimeRange, Artist[]>, r: 
   const antes = (a: Artist) => (otro ? puestoArtista(a, tops[otro]) : undefined);
 
   // Inicio ya enseña tu nº 1 en grande: aquí, el que más sube frente al periodo de antes (o el que entra directo
-  // más arriba). Sin con qué comparar (el año) o si nadie sube, el nº 1.
+  // más arriba).
   let k = 0, sube = 0;
   if (otro) arts.forEach((x, i) => {
     const j = antes(x)!, salto = j < 0 ? tops[otro].length - i : j - i;
     if (salto > sube) { sube = salto; k = i; }
   });
+  // Nadie sube: tu nº 1 ya está en grande en Inicio (su pestaña dueña). Aquí, el mejor de los que están en tus
+  // tres tops (los de siempre) o, si no hay, tu nº 2. Solo con un artista en el top sale el nº 1.
+  let fiel = false;
+  if (k === 0 && arts.length > 1) {
+    const i = arts.findIndex((x, n) => n > 0 && RANGES.every(([y]) => puestoArtista(x, tops[y]) >= 0));
+    fiel = i > 0;
+    k = fiel ? i : 1;
+    sube = 0;
+  }
   const a = arts[k], url = esc(enlace(a.external_urls)), j = antes(a);
   let frase = '', fuerte = `Tu nº 1 ${PERIODO[r].en}.`, eti = `${icon('mic')} Tu nº 1`;
-  if (k > 0 && j !== undefined) {
+  if (k > 0 && !sube) {
+    fuerte = fiel ? `Tu nº ${k + 1}, y está en tus tres tops.` : `Tu nº ${k + 1} ${PERIODO[r].en}.`;
+    eti = fiel ? `${icon('fuego')} De los de siempre` : `${icon('mic')} Tu nº ${k + 1}`;
+    frase = `Tu nº 1, ${arts[0].name}, lo tienes en grande en Inicio.`;
+  } else if (k > 0 && j !== undefined) {
     fuerte = `El que más sube ${PERIODO[r].en}.`;
     eti = `${icon('up')} El que más sube`;
     frase = j < 0 ? `Ni salía en tu top de ${DE_COMPARA[r]}: entra directo al nº ${k + 1}.`
@@ -140,14 +153,14 @@ function pintarCartel(vista: HTMLElement, tops: Record<TimeRange, Artist[]>, r: 
         : `Ha subido ${cuantos(j, 'puesto', 'puestos')} frente a ${DE_COMPARA[r]}.`;
   }
   const p = Object.fromEntries(RANGES.map(([x]) => [x, puestoArtista(a, tops[x])])) as Record<TimeRange, number>;
-  hero.setAttribute('aria-label', k ? 'El que más sube' : 'Tu nº 1');
+  hero.setAttribute('aria-label', !k ? 'Tu nº 1' : sube ? 'El que más sube' : fiel ? 'De los de siempre' : `Tu nº ${k + 1}`);
   hero.innerHTML = `${foto(a.images, 400, { cls: 'hero-art', alt: `Foto de ${a.name}`, lazy: false, icono: 'mic' })}
     <div class="hero-text"><span class="hero-eti">${eti}</span><a class="nm" data-fit="72" href="${url}" ${FUERA} title="${esc(a.name)}">${esc(a.name)}</a>
-      <p><strong>${fuerte}</strong>${frase ? ` ${esc(frase)}` : ''}</p>
+      <p><strong>${fuerte}</strong>${frase ? ` ${k && !sube ? esc(frase).replace(esc(arts[0].name), `<a href="#inicio">${esc(arts[0].name)}</a>`) : esc(frase)}` : ''}</p>
       ${puestos3(p)}
       <div class="actions"><a class="btn btn-ink" href="${url}" ${FUERA}>ESCUCHAR EN SPOTIFY ${icon('out')}</a></div></div>`;
 
-  // El cartel empieza en el nº 2 si el de arriba es el nº 1; si es el que más sube, el nº 1 va en el cartel.
+  // El cartel empieza en el nº 2 si el de arriba es el nº 1; si es otro, el nº 1 va en el cartel.
   const d = k ? 0 : 1;
   cartel.hidden = arts.length < 1 + d;
   const ficha = (x: Artist, i: number) => ({ url: enlace(x.external_urls), imgs: x.images, nombre: x.name, mov: movimiento(i, antes(x)), icono: 'mic' as const });

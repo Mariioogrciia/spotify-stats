@@ -24,6 +24,8 @@ interface Sesion { ini: number; fin: number; escuchas: Escucha[]; ms: number }
 // abierta, lo que suena se suma en directo y la lista se pone al día cada vez que acaba una canción.
 /** Las últimas que dio Spotify, para volver a pintar cuando cambia lo que suena. */
 let ultimos: PlayHistory[] | null = null;
+/** Las sesiones que has abierto o plegado a mano (por su hora de inicio): se respetan al volver a pintar. */
+const aMano = new Map<string, boolean>();
 let turno = 0;
 let reloj = 0;
 let soltar: AbortController | null = null;
@@ -123,10 +125,20 @@ export function pintarRecientes(vista: HTMLElement, { alCaducar }: { alCaducar: 
   const dias = vista.querySelector<HTMLElement>('#dias')!;
   dias.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('.ses .more');
-    if (b) abrirSesion(b, b.getAttribute('aria-expanded') !== 'true');
+    if (b) { abrirSesion(b, b.getAttribute('aria-expanded') !== 'true'); return; }
+    const h = (e.target as HTMLElement).closest<HTMLButtonElement>('button.ses-h');
+    if (h) plegarSesion(h, h.getAttribute('aria-expanded') === 'true', true);
   });
   escucharEnVivo(vista);
   cargar(vista, alCaducar);
+}
+
+/** Pliega o abre una sesión entera (solo su cabecera a la vista). */
+function plegarSesion(h: HTMLButtonElement, plegar: boolean, mano = false) {
+  const ses = h.closest<HTMLElement>('.ses')!;
+  ses.classList.toggle('plegada', plegar);
+  h.setAttribute('aria-expanded', String(!plegar));
+  if (mano) aMano.set(ses.dataset.ini!, !plegar);
 }
 
 function abrirSesion(b: HTMLButtonElement, abrir: boolean) {
@@ -206,7 +218,9 @@ async function pintar(vista: HTMLElement, items: PlayHistory[]) {
   // Al volver a pintar (empieza o acaba una canción, llegan recientes nuevas), lo nuevo aparece y lo demás se desliza.
   const antes = dias.querySelector('.ses') ? medir(dias) : null;
   dias.classList.toggle('quieto', !!antes);
-  dias.innerHTML = orden.map(([d, lista], i) => tarjetaDia(d, lista, i === orden.length - 1 ? cta : '')).join('');
+  // Solo la sesión más reciente (la de hoy o la última) se ve abierta; las demás, plegadas en su cabecera (hora,
+  // canciones y minutos). Las que abres o pliegas a mano se quedan así.
+  dias.innerHTML = orden.map(([d, lista], i) => tarjetaDia(d, lista, i === orden.length - 1 ? cta : '', i === 0)).join('');
   if (antes) requestAnimationFrame(() => animar(dias, antes));
   dias.querySelectorAll<HTMLElement>('.ses').forEach((x) => {
     const b = x.querySelector<HTMLButtonElement>('.more');
@@ -229,7 +243,7 @@ function contarEnDirecto(vista: HTMLElement, lista: Sesion[]) {
   if (!e?.vivo) return;
   const base = msAhora();
   const tarjeta = vista.querySelector<HTMLElement>('#dias .day')!;
-  const pDia = tarjeta.querySelector<HTMLElement>('.sec-head p')!, pSes = tarjeta.querySelector<HTMLElement>('.ses .ses-h span')!;
+  const pDia = tarjeta.querySelector<HTMLElement>('.sec-head p')!, pSes = tarjeta.querySelector<HTMLElement>('.ses .ses-n')!;
   const n = lista.reduce((k, x) => k + x.escuchas.length, 0), msDia = lista.reduce((k, x) => k + x.ms, 0);
   const poner = (el: Element | null, t: string) => { if (el && el.textContent !== t) { el.textContent = t; return true; } return false; };
   const tic = () => {
@@ -244,11 +258,12 @@ function contarEnDirecto(vista: HTMLElement, lista: Sesion[]) {
   if (sonandoAhora()) reloj = window.setInterval(tic, 1000);
 }
 
-function tarjetaDia(dia: number, lista: Sesion[], extra: string) {
+function tarjetaDia(dia: number, lista: Sesion[], extra: string, primera = false) {
   const n = lista.reduce((k, s) => k + s.escuchas.length, 0), ms = lista.reduce((k, s) => k + s.ms, 0);
   const ses = [...lista].reverse();
   // Una sesión debajo de otra, de la última a la primera, con lo que duró la pausa entre medias.
-  const partes = ses.map((s, i) => (i ? `<p class="pausa"><span>Pausa de ${durText(ses[i - 1].ini - s.fin)}</span></p>` : '') + bloque(s));
+  const partes = ses.map((s, i) => (i ? `<p class="pausa"><span>Pausa de ${durText(ses[i - 1].ini - s.fin)}</span></p>` : '')
+    + bloque(s, aMano.get(String(s.ini)) ?? (primera && i === 0)));
   return `<section class="card day"><div class="sec-head"><div><h2>${esc(nombreDia(dia).titulo)}</h2><p>${cuantos(n, 'canción', 'canciones')} · ${durText(ms)} en ${cuantos(lista.length, 'sesión', 'sesiones')}</p></div></div>
     ${tira(dia, ses)}
     <div class="sesiones">${partes.join('')}${extra}</div></section>`;
@@ -263,9 +278,9 @@ function tira(dia: number, ses: Sesion[]) {
 }
 
 /** Una sesión: de qué hora a qué hora, cuánto duró y sus canciones, de la última a la primera. */
-function bloque(s: Sesion) {
+function bloque(s: Sesion, abierta: boolean) {
   const filas = [...s.escuchas].reverse(), mas = filas.length - VISIBLES;
-  return `<div class="ses" data-ini="${s.ini}"><div class="ses-h"><b>${hora(s.ini)} – ${hora(s.fin)}</b><span>${cuantos(s.escuchas.length, 'canción', 'canciones')} · ${durText(s.ms)}</span></div>
+  return `<div class="ses${abierta ? '' : ' plegada'}" data-ini="${s.ini}"><button class="ses-h" type="button" aria-expanded="${abierta}"><b>${hora(s.ini)} – ${hora(s.fin)}</b><span class="ses-n">${cuantos(s.escuchas.length, 'canción', 'canciones')} · ${durText(s.ms)}</span>${icon('down')}</button>
     <ol class="setlist rec">${filas.map((e, k) => fila(e, k >= VISIBLES)).join('')}</ol>
     ${mas > 0 ? `<button class="more" type="button" aria-expanded="false">Ver ${mas} más ${icon('down')}</button>` : ''}</div>`;
 }

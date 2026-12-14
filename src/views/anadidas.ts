@@ -8,13 +8,14 @@ import {
 import { artistasQueMas, epocas, porAnioGuardado } from '../biblioteca';
 import { ajustarTextos } from '../fit';
 import { cruzar, miHistorial } from '../cruce';
+import { activarCrear, botonCrear } from '../crear';
 import { enlaceCancion, fichaCancion } from '../fichas';
 import { barras, columnas, num, tabla } from '../graficos';
 import type { Historial } from '../history';
 import { state } from '../store';
 import { cuantos, esc } from '../ui';
 import { COLORES, cuandoFue, pintarEpocas, pintarQuienes, siFallaAqui, type Ctx } from './biblioteca';
-import { conAviso, enlace, EXPLICITA, esqueletoFilas, FUERA, foto, nombres } from './piezas';
+import { conAviso, enlace, EXPLICITA, esqueletoFilas, FUERA, foto, nombres, selector } from './piezas';
 
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic'];
 const MESES_LARGOS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -29,21 +30,23 @@ export const htmlAnadidas = () => `
   <div class="sec-head an-cab" id="an" data-pest="anadidas"><div><h2>Lo que añades a tus playlists</h2><p id="an-sub">Las canciones que has metido tú en tus playlists, aunque no les des al corazón.</p></div></div>
   <div id="an-aviso" data-pest="anadidas"></div>
   <div class="stats" id="an-stats" data-pest="anadidas" aria-busy="true">${stat('total', 'Canciones añadidas')}${stat('dist', 'Canciones distintas')}${stat('art', 'Artistas distintos')}${stat('anio', 'Este año')}</div>
-  <div class="two an-par" data-pest="anadidas">
-    ${tarjeta('an-meses', 'Mes a mes', 'Lo que has añadido en el último año.', `<figure class="chart" id="an-meses" aria-busy="true">${sk}</figure>`)}
-    ${tarjeta('an-anios', 'Año a año', '', `<figure class="chart" id="an-anios" aria-busy="true">${sk}</figure>`)}
-  </div>
+  <section class="card" data-pest="anadidas">
+    <div class="sec-head"><div><h2>Cuándo añades</h2><p id="an-meses-sub" data-vista="meses">Lo que has añadido en el último año.</p><p id="an-anios-sub" data-vista="anios" hidden></p></div>
+      ${selector('Ver por', [['meses', 'Por mes'], ['anios', 'Por año']])}</div>
+    <figure class="chart" id="an-meses" data-vista="meses" aria-busy="true">${sk}</figure>
+    <figure class="chart" id="an-anios" data-vista="anios" aria-busy="true" hidden>${sk}</figure>
+  </section>
   <div class="two an-par" data-pest="anadidas">
     ${tarjeta('an-art', 'A quién más añades', 'Artistas con más canciones añadidas por ti.', `<div class="fill" id="an-art" aria-busy="true">${skFilas}</div>`)}
     ${tarjeta('an-ult', 'Lo último que has añadido', 'Y a qué playlist.', `<ol class="setlist fill" id="an-ult" aria-busy="true">${esqueletoFilas(5)}</ol>`)}
   </div>
   <div class="two an-par" data-pest="gustos">
-    ${tarjeta('an-gen', 'Tus géneros', 'Los de los artistas a los que más añades.', `<div class="fill" id="an-gen" aria-busy="true">${skFilas}</div>`)}
+    ${tarjeta('an-gen', 'Qué géneros añades', 'Los de los artistas a los que más añades. Los de tu top, en <a href="#artistas">Artistas</a>.', `<div class="fill" id="an-gen" aria-busy="true">${skFilas}</div>`)}
     ${tarjeta('an-pls', 'Dónde más añades', 'Tus playlists con más canciones puestas por ti.', `<div class="fill" id="an-pls" aria-busy="true">${skFilas}</div>`)}
   </div>
   <div class="two an-par" data-pest="gustos">
     ${tarjeta('an-rep', 'Las que repites', 'Canciones que has metido en más de una playlist.', `<ol class="setlist fill" id="an-rep" aria-busy="true">${esqueletoFilas(5)}</ol>`)}
-    ${tarjeta('an-dec', 'De qué época es', '', `<figure class="chart" id="an-dec" aria-busy="true">${sk}</figure>`)}
+    ${tarjeta('an-dec', 'De qué época es lo que añades', '', `<figure class="chart" id="an-dec" aria-busy="true">${sk}</figure>`)}
   </div>
   <div class="two an-par" id="cr-par" data-pest="cruces">
     ${tarjeta('cr-pon', 'Lo que añades y escuchas', 'Las que más has puesto después de añadirlas.', `<ol class="setlist fill" id="cr-pon" aria-busy="true">${esqueletoFilas(5)}</ol>`)}
@@ -121,7 +124,7 @@ function pintar(ctx: Ctx, a: Anadidas) {
   // Los enlaces a una playlist se abren aquí mismo.
   q('an-pls').querySelectorAll('a').forEach((x) => { x.removeAttribute('target'); x.removeAttribute('rel'); });
   pintarRepetidas(q('an-rep'), xs);
-  pintarEpocas(q('an-dec'), q('an-dec-sub'), epocas(xs.map((x) => x.t), hoy), 'lo que añades');
+  pintarEpocas(q('an-dec'), q('an-dec-sub'), epocas(xs.map((x) => x.t), hoy), 'lo que añades', true);
   void pintarCruce(ctx, xs);
   // Si el historial llega después (de la nube o al subir el zip), el cruce se pone al día: nunca
   // se quedan a la vez el cruce y la invitación a subir el historial.
@@ -161,6 +164,14 @@ async function pintarCruce(ctx: Ctx, xs: Anadida[]) {
 function pintarFaltan(ctx: Ctx, ol: HTMLElement, xs: { c: number; veces: number }[], h: Historial) {
   const g = h.g;
   if (!xs.length) { vacio(ol, 'Lo que más pones ya está en tus playlists.'); return; }
+  // Guardarlas de una vez en una playlist nueva (las que traen id de Spotify).
+  const card = ol.closest('section')!, ids = xs.map((x) => g.ids[x.c]).filter(Boolean);
+  if (ids.length && !card.querySelector('.crear')) {
+    card.querySelector('.sec-head')!.insertAdjacentHTML('beforeend', botonCrear('crear-faltan', 'GUARDARLAS'));
+    activarCrear(card.querySelector<HTMLElement>('#crear-faltan')!, () => ({
+      nombre: 'Te faltaban', descripcion: 'Las que más pones y no tenías en ninguna playlist. Hecha con Escuchas.', ids,
+    }));
+  }
   const html = (x: (typeof xs)[number], i: number, url: string, imgs?: Parameters<typeof foto>[0]) => {
     const nombre = g.canciones[x.c], artista = g.artistas[g.artistaDe[x.c]];
     return `<li><span class="n">${i + 1}</span>${imgs === undefined ? '<span class="sk sk-cover" aria-hidden="true"></span>' : foto(imgs, 48)}<div><b><a href="${esc(url)}" ${FUERA} title="${esc(nombre)}">${esc(nombre)}</a></b><span class="meta"><span title="${esc(artista)}">${esc(artista)}</span></span></div><span class="d"><span>${esc(veces(x.veces))}</span></span></li>`;

@@ -96,3 +96,22 @@
   .np-close { top: 14px; left: 14px; right: auto; }
   .np-p-title { font-size: var(--fs-6); }
 }
+
+/* ---------- escritorio: el reproductor de al lado, plegable (src/lateral.ts) ---------- */
+.np-plegar, .np-desplegar { all: unset; box-sizing: border-box; display: none; place-items: center; width: 36px; height: 36px; border-radius: 50%; cursor: pointer; background: rgb(0 0 0 / .22); color: #fff; flex: none; }
+.np-plegar .ico, .np-desplegar .ico { width: 20px; height: 20px; }
+.np-plegar:hover, .np-desplegar:hover { background: rgb(0 0 0 / .4); }
+.np-plegar:focus-visible, .np-desplegar:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+[data-np="card"] .np-plegar { display: grid; position: absolute; top: 10px; right: 10px; z-index: 1; }
+@media (min-width: 1101px) {
+  /* Plegado: sin columna de al lado, el contenido a todo el ancho y la canción en la barra de abajo. */
+  .np-cerrado .layout { grid-template-columns: minmax(0, 1fr); }
+  .np-cerrado .layout > [data-np="card"] { display: none; }
+  .np-cerrado [data-np="bar"].only-mobile { display: block; }
+  .np-cerrado body { padding-bottom: 112px; }
+  .np-cerrado .np-bar { grid-template-columns: minmax(0, 1.3fr) minmax(150px, 1fr) minmax(0, .95fr) auto auto auto; }
+  .np-cerrado .np-desplegar { display: grid; }
+}
+@media (min-width: 1600px) {
+  .np-cerrado .layout { grid-template-columns: 230px minmax(0, 1fr); }
+}

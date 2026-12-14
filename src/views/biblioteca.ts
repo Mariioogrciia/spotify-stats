@@ -18,6 +18,7 @@ import { conPunto, cuantos, decadaLarga, durText, esc, haceCuanto, icon } from '
 import {
   conAviso, credito, enlace, enlaceArtista, EXPLICITA, esqueletoFilas, esqueletoFotos, esqueletoHero, filaCancion, foto,
   fotosDeArtistas, FUERA, nombres, siFalla, topArtistas, verTodo,
+  activarSelectores, selector,
 } from './piezas';
 
 export interface Ctx { vista: HTMLElement; alCaducar: () => void; vigente: () => boolean }
@@ -139,7 +140,7 @@ export async function pintarQuienes(ctx: Ctx, el: HTMLElement, top: ArtistaCuent
 
 
 /** De qué época son unas canciones: columnas por década, la edad media y la más antigua. */
-export function pintarEpocas(fig: HTMLElement, sub: HTMLElement, e: Epocas, de: string) {
+export function pintarEpocas(fig: HTMLElement, sub: HTMLElement, e: Epocas, de: string, conTop = false) {
   fig.removeAttribute('aria-busy');
   if (!e.porDecada.length || e.edadMedia === null || !e.masAntigua) {
     fig.innerHTML = '<p class="vacio">Spotify no dice de qué año son.</p>';
@@ -155,7 +156,7 @@ export function pintarEpocas(fig: HTMLElement, sub: HTMLElement, e: Epocas, de: 
   });
   const edad = Math.round(e.edadMedia), m = e.masAntigua;
   sub.innerHTML = `${edad >= 1 ? `De media, salieron hace ${esc(cuantos(edad, 'año', 'años'))}.` : 'De media, son de este mismo año.'} La más antigua: <a href="${
-    esc(enlace(m.t.external_urls))}" ${FUERA}>${esc(m.t.name)}</a>, de ${m.anio}.`;
+    esc(enlace(m.t.external_urls))}" ${FUERA}>${esc(m.t.name)}</a>, de ${m.anio}.${conTop ? ' La de tu top, en <a href="#canciones">Canciones</a>.' : ''}`;
 }
 
 // ---- La biblioteca ----
@@ -173,16 +174,12 @@ function pintarResumen(ctx: Ctx) {
       <ol class="tiles small sin-rk" id="pls-1">${esqueletoFotos(6)}</ol>
       <ol class="tiles small sin-rk" id="pls-2" hidden></ol>
     </section>
-    <div class="two" data-pest="megusta">
-      <section class="card">
-        <div class="sec-head"><div><h2>Tus me gusta, año a año</h2><p id="mg-anios-sub"></p></div></div>
-        <figure class="chart" id="mg-anios" aria-busy="true"><span class="sk sk-graf" aria-hidden="true"></span></figure>
-      </section>
-      <section class="card">
-        <div class="sec-head"><div><h2>De qué época es</h2><p id="mg-dec-sub"></p></div></div>
-        <figure class="chart" id="mg-dec" aria-busy="true"><span class="sk sk-graf" aria-hidden="true"></span></figure>
-      </section>
-    </div>
+    <section class="card" data-pest="megusta">
+      <div class="sec-head"><div><h2>Tus me gusta en el tiempo</h2><p id="mg-anios-sub" data-vista="anios"></p><p id="mg-dec-sub" data-vista="epoca" hidden></p></div>
+        ${selector('Qué ver', [['anios', 'Cuándo los guardas'], ['epoca', 'De qué época son']])}</div>
+      <figure class="chart" id="mg-anios" data-vista="anios" aria-busy="true"><span class="sk sk-graf" aria-hidden="true"></span></figure>
+      <figure class="chart" id="mg-dec" data-vista="epoca" aria-busy="true" hidden><span class="sk sk-graf" aria-hidden="true"></span></figure>
+    </section>
     <div class="two" data-pest="megusta">
       <section class="card">
         <div class="sec-head"><div><h2>Los que más guardas</h2><p>Artistas con más canciones en tus me gusta.</p></div></div>
@@ -217,6 +214,7 @@ function pintarResumen(ctx: Ctx) {
     ${credito()}`;
   const q = (id: string) => $(vista, id);
   activarPestanas(vista, 'biblioteca', PESTANAS);
+  activarSelectores(vista);
   void cargarPlaylists(ctx, verTodo(q('ver-pls') as HTMLButtonElement, q('pls-2'), 'las'));
   void cargarAnadidas(ctx);
   void cargarMeGusta(ctx);

@@ -19,7 +19,8 @@ import {
 } from '../history';
 import { state } from '../store';
 import { conPunto, cuantos, esc, icon } from '../ui';
-import { credito, explicacion, foto, FUERA, rk, tile, verTodo } from './piezas';
+import { credito, explicacion, foto, FUERA, movimiento, mv, rk, tile, verTodo } from './piezas';
+import { comparar, type Unidad } from '../comparar';
 
 const PRIVACIDAD = 'https://www.spotify.com/es/account/privacy/';
 const ACEPTA = '.zip,.json,application/zip,application/json';
@@ -257,7 +258,7 @@ async function procesar(vista: HTMLElement, cuenta: string, ficheros: File[]) {
 
 // ---------- Con historial ----------
 
-const PESTANAS: Pestanas = [['artistas', 'Artistas'], ['canciones', 'Canciones'], ['cuando', 'Cuándo'], ['como', 'Cómo escuchas'], ['logros', 'Logros'], ['podcast', 'Pódcast']];
+const PESTANAS: Pestanas = [['artistas', 'Artistas'], ['canciones', 'Canciones'], ['comparar', 'Comparar'], ['cuando', 'Cuándo'], ['como', 'Cómo escuchas'], ['logros', 'Logros'], ['podcast', 'Pódcast']];
 
 function pintarDatos(vista: HTMLElement, cuenta: string, h: Historial, mensaje: string) {
   if (anioElegido !== null && !h.anios.includes(anioElegido)) anioElegido = null;
@@ -279,6 +280,7 @@ function pintarDatos(vista: HTMLElement, cuenta: string, h: Historial, mensaje: 
     <section class="card wr-entrada" id="wr-card" aria-labelledby="wr-h"><div><h2 id="wr-h"></h2><p>En historias, una cifra por pantalla, y al final un cartel para guardar y compartir.</p></div>
       <button class="btn btn-ink" type="button" id="wr-abrir">VER TU WRAPPED</button></section>
     <div class="stats" id="stats"></div>
+    <section class="card espera" id="espera-card" hidden aria-labelledby="espera-h"><div><h2 id="espera-h"></h2><p id="espera-p"></p></div></section>
     ${htmlPestanas('historial', PESTANAS, 'Qué parte de tu historial', true)}
     <section class="card" id="cartel" data-pest="artistas">
       <div class="sec-head"><div><h2 id="cartel-h">Tu cartel histórico</h2><p>Los artistas a los que más minutos has dado.</p></div><button class="more" type="button" id="ver-art" aria-controls="art-100" aria-expanded="false" hidden></button></div>
@@ -286,7 +288,14 @@ function pintarDatos(vista: HTMLElement, cuenta: string, h: Historial, mensaje: 
       <ol class="tiles small" id="t2"></ol>
       <ol class="lista100" id="art-100" hidden></ol>
     </section>
-    <section class="card" data-pest="cuando">
+    <section class="card" id="cmp-card" data-pest="comparar" aria-labelledby="cmp-h">
+      <div class="sec-head"><div><h2 id="cmp-h">Este mes frente al anterior</h2><p id="cmp-p"></p></div>
+        <div class="seg seg-mini" role="group" aria-label="Comparar" id="cmp-seg">${([['semana', 'Semana'], ['mes', 'Mes'], ['anio', 'Año']] as const).map(([k, l]) =>
+          `<button type="button" data-u="${k}" aria-pressed="${k === unidadCmp}">${l}</button>`).join('')}</div></div>
+      <div class="stats cmp-stats" id="cmp-stats"></div>
+      <div class="cmp-listas"><div><h3 class="cmp-t">Tus artistas</h3><ol class="cmp-l" id="cmp-art"></ol></div><div><h3 class="cmp-t">Tus canciones</h3><ol class="cmp-l" id="cmp-can"></ol></div></div>
+    </section>
+    <section class="card" id="calor-card" data-pest="cuando">
       <div class="sec-head"><div><h2>Cuándo escuchas</h2><p id="pico"></p></div></div>
       <figure class="chart calor"><div id="calor"></div>${leyendaCalor()}<figcaption>Minutos por día de la semana y hora.</figcaption><div id="calor-tabla"></div></figure>
     </section>
@@ -312,7 +321,7 @@ function pintarDatos(vista: HTMLElement, cuenta: string, h: Historial, mensaje: 
         <div class="sec-head"><div><h2>Tus himnos</h2><p>Las que más veces has puesto.</p></div><button class="more" type="button" id="ver-can" aria-controls="can-100" aria-expanded="false" hidden></button></div>
         <ol class="setlist fill" id="himnos"></ol>
       </section>
-      <section class="card" data-pest="como">
+      <section class="card" id="facts-card" data-pest="como">
         <div class="sec-head"><div><h2>Curiosidades</h2><p>Lo que cuentan tus datos.</p></div></div>
         <ul class="facts fill" id="facts"></ul>
       </section>
@@ -322,7 +331,7 @@ function pintarDatos(vista: HTMLElement, cuenta: string, h: Historial, mensaje: 
         <div class="sec-head"><div><h2>Descubrimientos</h2><p id="desc-p"></p></div></div>
         <div id="desc"></div>
       </section>
-      <section class="card" data-pest="como">
+      <section class="card" id="rec-card" data-pest="como">
         <div class="sec-head"><div><h2>Tus récords</h2><p>Tus días y tus ratos más largos.</p></div></div>
         <ul class="facts" id="records"></ul>
       </section>
@@ -370,14 +379,56 @@ function pintarDatos(vista: HTMLElement, cuenta: string, h: Historial, mensaje: 
     pintarAnio(vista, cargado?.cuenta === cuenta && cargado.h ? cargado.h : h, ver);
   });
 
+  q('cmp-seg').addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-u]');
+    if (!b || b.dataset.u === unidadCmp) return;
+    unidadCmp = b.dataset.u as Unidad;
+    q('cmp-seg').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    pintarComparar(vista, cargado?.cuenta === cuenta && cargado.h ? cargado.h : h);
+  });
+  pintarComparar(vista, h);
   pintarBorrar(vista, cuenta);
   if (state.user) void pintarFondo(q('fondo-zona'));
   pintarLogros(vista, h);
   pintarAnio(vista, h, ver);
 }
 
+// ---- Comparar periodos (src/comparar.ts): siempre frente a hoy, sin mirar el año elegido arriba. ----
+let unidadCmp: Unidad = 'mes';
+const NOMBRE_U: Record<Unidad, [string, string]> = { semana: ['Esta semana', 'la semana pasada'], mes: ['Este mes', 'el mes pasado'], anio: ['Este año', 'el año pasado'] };
+
+function pintarComparar(vista: HTMLElement, h: Historial) {
+  const q = (id: string) => vista.querySelector<HTMLElement>(`#${id}`);
+  if (!q('cmp-card')) return;
+  const g = h.g, c = comparar(g, unidadCmp);
+  const [este, aquel] = NOMBRE_U[unidadCmp];
+  const antesNombre = unidadCmp === 'mes' ? new Date(c.antes.desde).toLocaleDateString('es-ES', { month: 'long' })
+    : unidadCmp === 'anio' ? String(new Date(c.antes.desde).getFullYear()) : aquel;
+  q('cmp-h')!.textContent = `${este} frente a ${unidadCmp === 'semana' ? aquel : antesNombre}`;
+  const hasta = fecha(c.antes.hasta);
+  q('cmp-p')!.textContent = c.hayAntes
+    ? `Hasta el mismo punto: ${aquel} cuenta hasta el ${hasta}. Las flechas, frente a su puesto de entonces.`
+    : `Aún no tienes datos de ${aquel} entero: las flechas saldrán cuando los haya. Sube tu descarga de datos para comparar ya.`;
+  const pct = c.antes.ms ? Math.round(((c.ahora.ms - c.antes.ms) / c.antes.ms) * 100) : null;
+  const flecha = pct === null || !c.hayAntes ? '' : pct > 0 ? `${icon('up')} ${pct} %` : pct < 0 ? `${icon('dn')} ${-pct} %` : `${icon('same')} igual`;
+  q('cmp-stats')!.innerHTML = `<div class="stat"><span class="l">${este}</span><span class="v">${minutos(c.ahora.ms / 60000)}</span></div>
+    <div class="stat"><span class="l">${esc(aquel[0].toUpperCase() + aquel.slice(1))}, hasta el mismo punto</span><span class="v">${c.hayAntes ? minutos(c.antes.ms / 60000) : '—'}</span></div>
+    ${flecha ? `<div class="stat cmp-dif ${pct! > 0 ? 'sube' : pct! < 0 ? 'baja' : ''}"><span class="l">Diferencia</span><span class="v">${flecha}</span></div>` : ''}`;
+  const fila = (nombre: string, debajo: string, url: string, x: (typeof c.artistas)[number], i: number, dato: string) =>
+    `<li><span class="n">${i + 1}</span><div><b><a href="${esc(url)}" ${FUERA} title="${esc(nombre)}">${esc(nombre)}</a></b>${debajo ? `<span>${esc(debajo)}</span>` : ''}</div><span class="d">${esc(dato)}</span>${c.hayAntes ? mv(movimiento(i, x.antes)) : ''}</li>`;
+  q('cmp-art')!.innerHTML = c.artistas.length
+    ? c.artistas.map((x, i) => fila(g.artistas[x.k], '', enlaceBusqueda(g.artistas[x.k]), x, i, minutos(x.ms / 60000))).join('')
+    : `<li class="vacio">${esc(este)} aún no has escuchado nada.</li>`;
+  q('cmp-can')!.innerHTML = c.canciones.length
+    ? c.canciones.map((x, i) => fila(g.canciones[x.k], g.artistas[g.artistaDe[x.k]], enlaceCancion(g.canciones[x.k], g.artistas[g.artistaDe[x.k]], g.ids[x.k] || undefined), x, i, cuantos(x.veces, 'vez', 'veces'))).join('')
+    : `<li class="vacio">${esc(este)} aún no has escuchado nada.</li>`;
+}
+
 /** Días de historial a partir de los que salen el Wrapped y el calendario. */
 const DIAS_MIN = 30;
+/** Días a partir de los que salen las tarjetas de costumbres (horas, curiosidades, récords…). */
+const DIAS_POCOS = 7;
+let poquitos = false;
 
 type Ver = Record<'art' | 'can', ReturnType<typeof verTodo>>;
 
@@ -386,6 +437,8 @@ function pintarAnio(vista: HTMLElement, h: Historial, ver: Ver) {
   const yo = ++turno, r = resumir(h, anioElegido);
   const vigente = () => yo === turno && enHistorial(vista);
   const q = (id: string) => vista.querySelector<HTMLElement>(`#${id}`)!;
+  const dias = diasDeDatos(r);
+  poquitos = dias < DIAS_POCOS;
   pintarHero(q('hero'), r, h);
   pintado = { r, h, ver, firma: '', inicial: true, horas: '' };
   q('wr-h').textContent = r.anio === null ? 'Tu Wrapped de toda tu vida' : `Tu Wrapped de ${r.anio}`;
@@ -395,7 +448,7 @@ function pintarAnio(vista: HTMLElement, h: Historial, ver: Ver) {
   const pocos = (r.hasta - r.desde) / 864e5 < DIAS_MIN;
   q('wr-card').hidden = pocos;
   q('cal-card').hidden = pocos;
-  q('stats').innerHTML = cifras(r);
+  q('stats').innerHTML = cifras(r, poquitos);
   pintarCartel(vista, r, h, vigente, ver.art);
   pintarCuando(vista, r);
   pintarHoras(vista, r);
@@ -408,8 +461,30 @@ function pintarAnio(vista: HTMLElement, h: Historial, ver: Ver) {
   pintarRecords(q('records'), r, h, vigente);
   pintarPodcast(vista, r, h);
   void pintarEdad(vista, r, h, vigente);
+  pintarEspera(vista, dias);
   ajustarTextos(vista);
   contarEnDirecto(vista);
+}
+
+/** Días de datos del periodo: desde la primera escucha hasta hoy (o hasta la última, en un año que ya acabó). */
+function diasDeDatos(r: Resumen) {
+  const hasta = r.anio === null || r.anio === new Date().getFullYear() ? Math.max(r.hasta, Date.now()) : r.hasta;
+  return r.desde ? (hasta - r.desde) / 864e5 : 0;
+}
+
+/**
+ * Con menos de una semana de datos (p. ej. solo el diario de estos días), las tarjetas que comparan horas, días o
+ * costumbres dicen poco («Saltadas 1 %»): no salen, y en su lugar se dice cuándo volver.
+ */
+const POCOS_IDS = ['calor-card', 'horas-card', 'carrera-card', 'como', 'facts-card', 'rec-card', 'desc-card', 'edad-card'];
+function pintarEspera(vista: HTMLElement, dias: number) {
+  const q = (id: string) => vista.querySelector<HTMLElement>(`#${id}`)!;
+  q('espera-card').hidden = !poquitos;
+  if (!poquitos) return;
+  for (const id of POCOS_IDS) q(id).hidden = true;
+  const faltan = Math.max(1, Math.ceil(DIAS_POCOS - dias)), llevas = Math.max(1, Math.floor(dias));
+  q('espera-h').textContent = `Vuelve en ${cuantos(faltan, 'día', 'días')}`;
+  q('espera-p').textContent = `Llevas ${cuantos(llevas, 'día', 'días')} de datos. Con una semana entera saldrán cuándo y a qué hora escuchas, tus curiosidades, tus récords y tus descubrimientos. Si subes tu descarga de datos de Spotify, salen ya.`;
 }
 
 /** Lo que suma la cifra grande sin lo de en directo (para el año o para todo). */
@@ -441,7 +516,8 @@ function pintarHero(el: HTMLElement, r: Resumen, h: Historial) {
   const min = r.ms / 60000, dias = min / 1440, ini = new Date(r.desde);
   const cuando = r.anio === null ? `desde ${MESES[ini.getMonth()]} de ${ini.getFullYear()}` : `en ${r.anio}`;
   // Seguidos: en días desde dos y en horas desde hora y media; con menos, ya lo dicen los minutos.
-  const seguidos = dias >= 2 ? ` Si los pusieras seguidos, serían ${num(dias)} días.`
+  // Con menos de una semana de datos, «serían 13 horas» no dice nada: no sale.
+  const seguidos = poquitos ? '' : dias >= 2 ? ` Si los pusieras seguidos, serían ${num(dias)} días.`
     : min >= 90 ? ` Si los pusieras seguidos, serían ${num(min / 60)} horas.` : '';
   const podcast = r.podcastMs >= 60000 ? ` Aparte, ${cuantos(Math.round(r.podcastMs / 60000), 'minuto', 'minutos')} de pódcast.` : '';
   const titulo = ch.titulo;
@@ -469,9 +545,9 @@ function pintarHero(el: HTMLElement, r: Resumen, h: Historial) {
 }
 
 /** Reproducciones, canciones y artistas distintos y el % de saltadas. */
-const cifras = (r: Resumen) => ([
+const cifras = (r: Resumen, pocos = false) => ([
   ['Reproducciones', num(r.reproducciones)], ['Canciones distintas', num(r.canciones)], ['Artistas distintos', num(r.artistas)],
-  ['Saltadas', `${r.entradas ? Math.round((r.saltadas / r.entradas) * 100) : 0} %`],
+  ...(pocos ? [] : [['Saltadas', `${r.entradas ? Math.round((r.saltadas / r.entradas) * 100) : 0} %`]]),
 ] as const).map(([l, v]) => `<div class="stat"><span class="l">${l}</span><span class="v">${v}</span></div>`).join('');
 
 /** El diario ha apuntado algo con la pestaña abierta: se vuelve a leer y se repinta solo la cifra de minutos. */
@@ -486,8 +562,9 @@ async function ponerAlDia(vista: HTMLElement, cuenta: string) {
   pintarHero(hero, r, h);
   // Las cifras de debajo también: una canción saltada se nota enseguida en el % de saltadas.
   const stats = vista.querySelector<HTMLElement>('#stats');
-  if (stats) stats.innerHTML = cifras(r);
+  if (stats) stats.innerHTML = cifras(r, poquitos);
   ajustarTextos(hero);
+  pintarComparar(vista, h);
   // Y los himnos (una canción más que llega a 30 s puede adelantar a otra), deslizándose a su puesto nuevo.
   if (pintado) {
     // El cartel y las horas se vuelven a pintar en contarEnDirecto, animados (con flechas si alguien cambia de puesto).
@@ -923,7 +1000,7 @@ async function pintarEdad(vista: HTMLElement, r: Resumen, h: Historial, vigente:
   const card = q('edad-card'), fig = q('edad'), g = h.g;
   const top = r.topCanciones.slice(0, 50).filter((x) => g.ids[x.c]);
   card.hidden = true;
-  if (!haySesion() || top.length < 10) return;
+  if (!haySesion() || top.length < 10 || poquitos) return;
   const ys = await Promise.all(top.map((x) => anioCancion(g.ids[x.c])));
   if (!vigente()) return;
   const con = top.map((x, i) => ({ ...x, anio: ys[i] ?? 0 })).filter((x) => x.anio > 0);

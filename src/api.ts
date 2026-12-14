@@ -148,7 +148,10 @@ document.addEventListener('visibilitychange', () => {
 addEventListener('storage', (e) => { if (e.key === CLAVE_FRENO) vigilarFreno(); });
 vigilarFreno();
 
-export async function api<T>(path: string): Promise<T | null> {
+/** Para escribir (crear una playlist): método y cuerpo JSON. Sin red, no se repite (podría crearse dos veces). */
+export interface Escribir { method: 'POST' | 'PUT'; body: unknown }
+
+export async function api<T>(path: string, escribir?: Escribir): Promise<T | null> {
   const url = path.startsWith('http') ? path : `https://api.spotify.com/v1${path}`;
   const fam = familia(url);
   let rechazado: string | undefined, renovado = false;
@@ -164,9 +167,11 @@ export async function api<T>(path: string): Promise<T | null> {
     if (!token) throw new ApiError(401, 'Sesión caducada');
     let res: Response;
     try {
-      res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+      res = await fetch(url, escribir
+        ? { method: escribir.method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(escribir.body) }
+        : { headers: { Authorization: `Bearer ${token}` } });
     } catch {
-      if (intento < 2) { await espera(800 * (intento + 1)); continue; }
+      if (intento < 2 && !escribir) { await espera(800 * (intento + 1)); continue; }
       throw new ApiError(0, 'Sin conexión');
     }
     if (res.ok || res.status === 204) ponerVeces(fam, 0);
@@ -185,7 +190,7 @@ export async function api<T>(path: string): Promise<T | null> {
       // La cuota agotada o una espera larga: se frena ese grupo y no se vuelve a preguntar hasta entonces.
       throw new ApiError(429, msg, reason, frenar(fam, s, cuota), s > 0);
     }
-    if (res.status >= 500 && intento < 2) { await espera(1000 * (intento + 1)); continue; }
+    if (res.status >= 500 && intento < 2 && !escribir) { await espera(1000 * (intento + 1)); continue; }
     throw new ApiError(res.status, msg, reason);
   }
 }

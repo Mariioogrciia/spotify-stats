@@ -1,6 +1,7 @@
 // Canciones: tu setlist con lo que sube y baja, los artistas que más se repiten, tu top en cifras, de qué época es
 // y cuánto duran sus canciones.
 import { activarPestanas, htmlPestanas, htmlSiguiente, type Pestanas } from '../pestanas';
+import { activarCrear, botonCrear } from '../crear';
 import type { TimeRange, Track } from '../api';
 import { epocas } from '../biblioteca';
 import { ajustarTextos } from '../fit';
@@ -17,7 +18,9 @@ import {
 const A_LA_VISTA = 10;
 let turno = 0;
 
-const PESTANAS: Pestanas = [['setlist', 'Tu setlist'], ['repetidos', 'Repetidos'], ['cifras', 'En cifras'], ['epocas', 'Épocas']];
+const PESTANAS: Pestanas = [['setlist', 'Tu setlist'], ['olvidadas', 'Olvidadas'], ['repetidos', 'Repetidos'], ['cifras', 'En cifras'], ['epocas', 'Épocas']];
+/** Las olvidadas que se ven a la vista (en la playlist van todas). */
+const OLVIDADAS = 10;
 
 export function pintarCanciones(vista: HTMLElement, { alCaducar }: { alCaducar: () => void }) {
   vista.innerHTML = `
@@ -33,6 +36,12 @@ export function pintarCanciones(vista: HTMLElement, { alCaducar }: { alCaducar: 
       <ol class="tiles small" id="t2"></ol>
       <ol class="setlist mas" id="t3" hidden></ol>
       <button class="more" type="button" id="ver" aria-controls="t3" aria-expanded="false" hidden></button>
+      ${botonCrear('crear-top', 'GUARDAR ESTE TOP COMO PLAYLIST')}
+    </section>
+    <section class="card" id="olv-card" data-pest="olvidadas" aria-labelledby="olv-h">
+      <div class="sec-head"><div><h2 id="olv-h">Canciones olvidadas</h2><p id="olv-p">Estaban en tu top del último año y ya no salen en el de las últimas 4 semanas. Vuelve a escucharlas.</p></div></div>
+      <ol class="setlist" id="olv" aria-busy="true">${esqueletoFilas(5)}</ol>
+      ${botonCrear('crear-olv', 'CREAR «TUS OLVIDADAS» EN SPOTIFY')}
     </section>
     <div class="two">
       <section class="card" data-pest="repetidos">
@@ -62,6 +71,50 @@ export function pintarCanciones(vista: HTMLElement, { alCaducar }: { alCaducar: 
   const ver = verTodo(q('ver') as HTMLButtonElement, q('t3'), 'las');
   escucharPeriodo(vista, () => periodo(vista, alCaducar, ver));
   periodo(vista, alCaducar, ver);
+  // Tu top del periodo elegido, como playlist (con lo que haya pintado en ese momento).
+  activarCrear(q('crear-top'), () => {
+    const ts = topActual;
+    if (!ts.length) return null;
+    const hoy = new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
+    return { nombre: `Tu top · ${PERIODO[state.range].titulo.replace(/^Tus? /, '')}`, descripcion: `${PERIODO[state.range].titulo}, a ${hoy}. Hecha con Escuchas.`, ids: ts.map((t) => t.id ?? '') };
+  });
+  void olvidadas(vista, alCaducar);
+}
+
+/** Lo que hay ahora en el setlist (para «Guardar este top como playlist»). */
+let topActual: Track[] = [];
+
+/**
+ * Canciones olvidadas: en tu top del último año y no en el de las últimas 4 semanas, en el orden del año. No depende
+ * del periodo elegido (y no pide nada nuevo: son los mismos tops, ya pedidos).
+ */
+async function olvidadas(vista: HTMLElement, alCaducar: () => void) {
+  const q = (id: string) => vista.querySelector<HTMLElement>(`#${id}`)!;
+  const ol = q('olv');
+  let lista: Track[] = [];
+  const listo = activarCrear(q('crear-olv'), () => (lista.length ? {
+    nombre: 'Tus olvidadas', descripcion: 'Estaban en tu top del último año y ya no las pones. Hecha con Escuchas.', ids: lista.map((t) => t.id ?? ''),
+  } : null));
+  try {
+    const [corto, largo] = await Promise.all([topCanciones('short_term'), topCanciones('long_term')]);
+    if (!ol.isConnected) return;
+    const mes = corto?.items ?? [];
+    lista = (largo?.items ?? []).filter((t) => puestoCancion(t, mes) < 0);
+    ol.removeAttribute('aria-busy');
+    q('olv-p').textContent = lista.length
+      ? `${cuantos(lista.length, 'canción estaba', 'canciones estaban')} en tu top del último año y ya no ${lista.length === 1 ? 'sale' : 'salen'} en el de las últimas 4 semanas. Vuelve a escucharlas.`
+      : 'Estaban en tu top del último año y ya no salen en el de las últimas 4 semanas.';
+    ol.innerHTML = lista.length
+      ? lista.slice(0, OLVIDADAS).map((t) => filaCancion(t, (largo?.items ?? []).indexOf(t))).join('')
+        + (lista.length > OLVIDADAS ? `<li class="vacio">Y ${cuantos(lista.length - OLVIDADAS, 'más', 'más')} en la playlist.</li>` : '')
+      : (largo?.items ?? []).length ? '<li class="vacio">No has olvidado ninguna: todo tu top del año sigue sonando este mes.</li>'
+        : '<li class="vacio">Spotify aún no tiene tu top del último año.</li>';
+    listo();
+  } catch (e) {
+    if (!ol.isConnected) return;
+    ol.removeAttribute('aria-busy');
+    siFalla(e, alCaducar, () => conAviso(ol, e, () => { ol.setAttribute('aria-busy', 'true'); void olvidadas(vista, alCaducar); }, (h) => `<li class="li-aviso">${h}</li>`));
+  }
 }
 
 function periodo(vista: HTMLElement, alCaducar: () => void, ver: ReturnType<typeof verTodo>) {
@@ -119,6 +172,9 @@ function pintarSetlist(vista: HTMLElement, tops: Record<TimeRange, Track[]>, r: 
   hero.removeAttribute('aria-busy');
   setlist.removeAttribute('aria-busy');
   const tracks = tops[r];
+  topActual = tracks;
+  const caja = q('crear-top');
+  if (caja) { const b = caja.querySelector<HTMLButtonElement>('.btn-crear'); if (b) b.disabled = !tracks.length; }
   if (!tracks.length) {
     hero.classList.add('hero-vacio');
     hero.innerHTML = `<div class="hero-text"><span class="nm">Aún no hay setlist</span>

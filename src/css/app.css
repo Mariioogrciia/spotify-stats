@@ -534,3 +534,42 @@ details.explica.plegada { display: block; padding: 0; background: none; margin-t
   .np-plegada [data-np="bar"]:not(.open):not(:focus-within) { transform: translateY(calc(100% + 70px)); opacity: 0; pointer-events: none; }
 }
 @media (max-width: 720px) and (prefers-reduced-motion: reduce) { [data-np="bar"] { transition: none; } }
+
+/* Un selector pequeño dentro de una tarjeta: dos gráficas en el mismo sitio (src/views/piezas.ts → selector). */
+.seg.seg-mini { flex: none; align-self: start; border-width: 1.5px; }
+.seg.seg-mini button { padding: 5px 11px; font-size: var(--fs-1); }
+.seg.seg-mini button + button { border-left-width: 1.5px; }
+.sec-head:has(> .seg-mini) { align-items: flex-start; flex-wrap: wrap; }
+
+/* Historial con menos de una semana de datos: cuándo volver, en vez de tarjetas que aún dicen poco. */
+.espera { border: 2px dashed var(--line); background: transparent; }
+.espera h2 { font: 900 var(--fs-5)/1 var(--display); color: var(--ink); }
+.espera p { color: var(--text-2); font-size: var(--fs-2); margin-top: 6px; max-width: 64ch; }
+
+/* Comparar periodos (Historial → Comparar). */
+.cmp-stats { margin-top: 16px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.cmp-dif .v { display: inline-flex; align-items: center; gap: 4px; }
+.cmp-dif .v .ico { width: 24px; height: 24px; }
+.cmp-dif.baja .v { color: var(--red); }
+.cmp-listas { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px 40px; margin-top: 20px; }
+.cmp-t { font: 800 var(--fs-4)/1 var(--display); color: var(--ink); margin-bottom: 6px; }
+.cmp-l { list-style: none; padding: 0; margin: 0; }
+.cmp-l li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.cmp-l li.vacio { display: block; color: var(--text-2); }
+.cmp-l .n { font: 800 var(--fs-3) var(--display); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.cmp-l b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmp-l b a { color: var(--ink); text-decoration: none; }
+.cmp-l b a:hover { text-decoration: underline; }
+.cmp-l div > span { display: block; font-size: var(--fs-2); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmp-l .d { font-size: var(--fs-2); color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Crear una playlist en Spotify con un clic (src/crear.ts). */
+.crear { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 18px; }
+.crear .btn .ico { width: 18px; height: 18px; }
+.crear .btn:disabled { opacity: .45; cursor: default; }
+.crear-nota { font-size: var(--fs-2); color: var(--text-2); flex: 1 1 240px; }
+.crear-nota:empty { display: none; }
+.sec-head > .crear { margin-top: 0; flex: none; align-self: start; }
+.sec-head > .crear .btn { padding: 8px 12px; font-size: var(--fs-1); }
+.sec-head > .crear .crear-nota { flex-basis: 100%; max-width: 220px; }
+.sec-head:has(> .crear) { flex-wrap: wrap; }

@@ -4,6 +4,7 @@
 // Normas de Spotify: la portada no se recorta, no se tapa ni se anima; la barra de progreso es solo
 // informativa (sin tirador); siempre hay logo de Spotify y enlace para abrirlo.
 import { ApiError, getNowPlaying, getPlayer, getQueue, getRecent, type Episode, type NowPlaying, type Image, type Track } from './api';
+import { abrirLateral, lateralSegun, plegarLateral } from './lateral';
 import { fotoCuandoSeVea } from './perezosa';
 import logoBlanco from './assets/spotify-logo-blanco.svg';
 import { tienePermiso } from './auth';
@@ -90,7 +91,7 @@ export function montarSonando(card: HTMLElement, bar: HTMLElement, opts: { alCad
   antes = []; antesAt = -Infinity; segundo = -1; colaAt = -Infinity; forzarCola = false;
   colaOk = playerOk = tienePermiso('user-read-playback-state');
 
-  card.innerHTML = completa();
+  card.innerHTML = `<button class="np-plegar" type="button" aria-label="Plegar el reproductor" title="Plegar abajo">${icon('down')}</button>${completa()}`;
   bar.innerHTML = `
     <div class="np-bar">
       <button class="np-toggle" type="button" aria-expanded="false" aria-controls="np-panel">
@@ -101,6 +102,7 @@ export function montarSonando(card: HTMLElement, bar: HTMLElement, opts: { alCad
       <div class="np-next"></div>
       <a class="np-open" href="${SPOTIFY}" target="_blank" rel="noopener">ABRIR SPOTIFY ${icon('out')}</a>
       ${LOGO}
+      <button class="np-desplegar" type="button" aria-label="Abrir el reproductor al lado" title="Abrir al lado">${icon('less')}</button>
     </div>
     <div class="np-panel" id="np-panel" role="dialog" aria-label="Sonando ahora" hidden>
       <button class="np-close" type="button" aria-label="Cerrar">${icon('down')}</button>
@@ -114,6 +116,11 @@ export function montarSonando(card: HTMLElement, bar: HTMLElement, opts: { alCad
   tg.addEventListener('click', () => abrir(panel.hidden), { signal });
   bar.querySelector('.np-close')!.addEventListener('click', () => { abrir(false); tg.focus(); }, { signal });
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden) { abrir(false); tg.focus(); } }, { signal });
+
+  // En escritorio, la tarjeta de al lado se pliega a la barra de abajo y vuelve (src/lateral.ts).
+  card.querySelector('.np-plegar')!.addEventListener('click', () => { plegarLateral(); bar.querySelector<HTMLElement>('.np-desplegar')?.focus(); }, { signal });
+  bar.querySelector('.np-desplegar')!.addEventListener('click', () => { abrir(false); abrirLateral(); card.querySelector<HTMLElement>('.np-plegar')?.focus(); requestAnimationFrame(ajustarCola); }, { signal });
+  lateralSegun(modo);
 
   // La cola de la tarjeta enseña las canciones que caben enteras: se recalcula si cambia el alto.
   const ro = new ResizeObserver(() => ajustarCola());
@@ -275,6 +282,7 @@ async function consultar() {
 // ---- Pintado ----
 function pintar(cambio: boolean) {
   const p = actual;
+  lateralSegun(modo);
   for (const r of roots) {
     r.dataset.modo = modo;
     r.toggleAttribute('data-sin-portada', !!p && !p.imgs.length);

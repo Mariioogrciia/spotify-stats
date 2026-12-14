@@ -30,8 +30,10 @@ export function guardarClavePropia(id: string | null): void {
 }
 // Solo lo que se usa: tops, lo último que sonó, lo que suena, la cola («Después») y, para la Biblioteca,
 // tus playlists (también las privadas y las colaborativas), tus me gusta y álbumes guardados y a quién sigues.
-// Todo es de lectura: Escuchas no cambia nada de tu cuenta.
+// Solo escribe una cosa, y solo cuando tú lo pulsas: crear una playlist privada nueva («Tus olvidadas», tu top…).
+// No toca tus playlists de antes, tus me gusta ni a quién sigues.
 export const PERMISOS_BIBLIOTECA = ['playlist-read-private', 'playlist-read-collaborative', 'user-library-read', 'user-follow-read'];
+export const PERMISO_CREAR = 'playlist-modify-private';
 const SCOPES = [
   'user-read-private',
   'user-top-read',
@@ -39,6 +41,7 @@ const SCOPES = [
   'user-read-currently-playing',
   'user-read-playback-state',
   ...PERMISOS_BIBLIOTECA,
+  PERMISO_CREAR,
 ].join(' ');
 
 const TOKEN_KEY = 'ss.token';

@@ -66,3 +66,12 @@ main { max-width: var(--ancho-max); }
 .rail-pal input:checked + .pal-mini { box-shadow: 0 0 0 2px var(--ink); }
 .rail-pal input:focus-visible + .pal-mini { outline: 2px solid var(--ink); outline-offset: 2px; }
 .rail-pal .nm { font-size: var(--fs-1); font-weight: 600; text-align: center; }
+/* Este mes frente al anterior (hasta el mismo día) y el enlace a comparar periodos en Historial. */
+.rail-cmp { padding-top: 12px; border-top: 1px solid var(--line); }
+.rail-cmp b { display: block; font: 900 var(--fs-5)/1 var(--display); color: var(--ink); margin: 4px 0 4px; }
+.rail-cmp > span { font-size: var(--fs-2); color: var(--text-2); }
+.rail-cmp[data-sube="1"] > span::first-letter { color: var(--ink); font-weight: 800; }
+.rail-mas { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: var(--fs-2); color: var(--ink); text-decoration: none; }
+.rail-mas .ico { width: 16px; height: 16px; }
+.rail-mas:hover { text-decoration: underline; text-underline-offset: 3px; }
+.rail-mas:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 4px; }

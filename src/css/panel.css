@@ -318,3 +318,13 @@ html.paleta-cambia * { transition: background-color .35s ease, color .35s ease, 
 /* «Ver los N» de una lista de cinco: como los enlaces de la cabecera. */
 .sec-mas { font: inherit; font-size: var(--fs-2); font-weight: 600; color: var(--text-2); background: none; border: 0; padding: 6px 0; cursor: pointer; white-space: nowrap; flex: none; text-decoration: underline; text-underline-offset: 3px; }
 .sec-mas:hover { color: var(--text); }
+
+/* Recientes: cada sesión se pliega en su cabecera; solo la más reciente sale abierta. */
+button.ses-h { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: baseline; gap: 12px; padding-bottom: 8px; border-bottom: 2px solid var(--ink); cursor: pointer; }
+button.ses-h .ico { width: 18px; height: 18px; margin-left: auto; align-self: center; color: var(--text-2); transition: transform .2s; }
+button.ses-h[aria-expanded="true"] .ico { transform: rotate(180deg); }
+button.ses-h:hover b { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; }
+button.ses-h:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; border-radius: 4px; }
+.ses.plegada > :is(ol, .more) { display: none; }
+.ses.plegada > .ses-h { border-bottom-width: 1px; border-bottom-color: var(--line); }
+@media (prefers-reduced-motion: reduce) { button.ses-h .ico { transition: none; } }

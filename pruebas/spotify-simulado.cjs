@@ -29,7 +29,7 @@ const D = window.DEMO;
 // ---------- Datos simulados ----------
 // Los permisos de antes de la Biblioteca (una sesión de entonces) y los de ahora.
 const SCOPES_VIEJOS = 'user-read-private user-top-read user-read-recently-played user-read-currently-playing user-read-playback-state';
-const SCOPES = `${SCOPES_VIEJOS} playlist-read-private playlist-read-collaborative user-library-read user-follow-read`;
+const SCOPES = `${SCOPES_VIEJOS} playlist-read-private playlist-read-collaborative user-library-read user-follow-read playlist-modify-private`;
 const scdn = (rel) => 'https://i.scdn.co/image/' + path.basename(rel);
 const idDe = (url) => url.split('/').pop();
 // Géneros y fechas de disco de prueba, con la forma en que los da Spotify (géneros en minúscula, fecha AAAA-MM-DD).
@@ -456,6 +456,14 @@ async function api(route, req, u, S) {
   const r = (status, body, extra) => { e.status = status; return json(route, status, body, extra); };
   if (!S.validos.has(tok)) return r(401, { error: { status: 401, message: 'The access token expired' } });
   if (S.sinRed && S.sinRed(p)) { e.status = 'sin red'; return route.abort('internetdisconnected'); }
+  // Crear una playlist (Escuchas solo escribe esto): la crea y le mete las canciones.
+  if (req.method() === 'POST') {
+    e.metodo = 'POST'; e.cuerpo = JSON.parse(req.postData() || 'null');
+    if (S.crear === 403) return r(403, { error: { status: 403, message: 'Forbidden' } });
+    if (p === '/me/playlists') return r(201, { id: 'pl-nueva', name: e.cuerpo?.name, public: false, external_urls: { spotify: 'https://open.spotify.com/playlist/pl-nueva' } });
+    if (/^\/playlists\/[^/]+\/items$/.test(p)) return r(201, { snapshot_id: 'snap-1' });
+    return r(404, { error: { status: 404, message: 'Not found' } });
+  }
   if (p === '/me') {
     if (S.me === 'cuota') return r(429, { error: { status: 429, message: 'Too many requests', reason: 'QUOTA_EXCEEDED' } }, { 'retry-after': '4' });
     if (S.me === 403) return r(403, { error: { status: 403, message: 'Check settings on developer.spotify.com/dashboard, the user may not be registered.' } });
@@ -478,6 +486,8 @@ async function api(route, req, u, S) {
     if (S.topGira === true && rango === 'short_term') items = [items[1], items[0], ...items.slice(2)];
     if (S.topGira === 'medio' && rango === 'short_term') items = [items[0], items[1], items[3], items[2], ...items.slice(4)];
     if (S.cincuenta) items = hasta50(items, art ? RELLENO_ART : RELLENO_CAN, rango !== 'short_term');
+    // Canciones olvidadas: el top del año trae 12 que no están en el de 4 semanas.
+    if (S.olvidadas && !art && rango === 'long_term') items = [...items.slice(0, 5), ...RELLENO_CAN.slice(0, 12), ...items.slice(5)];
     if (S.largo) items = art ? [...LARGOS, ...items.slice(2)] : [CANCION_LARGA, ...items.slice(1)];
     if (art && S.sinGeneros) items = items.map((a) => ({ ...a, genres: [] }));
     return r(200, pagina(items.slice(0, Number(q.get('limit') || 20))));
@@ -1100,7 +1110,7 @@ const ESCENARIOS = {
     const a = S.authorize || {};
     ok(a.client_id === 'prueba' && a.response_type === 'code' && a.code_challenge_method === 'S256', 'authorize: client_id, code y S256', a);
     ok(a.redirect_uri === BASE, `authorize: redirect_uri ${BASE}`, a.redirect_uri);
-    ok(a.scope === SCOPES, 'authorize: los 9 permisos justos, todos de lectura', a.scope);
+    ok(a.scope === SCOPES, 'authorize: los 10 permisos justos: de lectura y crear playlists privadas', a.scope);
     ok((a.state || '').length >= 16 && (a.code_challenge || '').length === 43, 'authorize: state aleatorio y challenge en base64url');
     ok(S.canjeBien === true, 'token: el verifier casa con el challenge, mismo redirect_uri y client_id', S.cuentas[0]);
     ok(p.url() === BASE, 'la dirección queda limpia, sin code ni state', p.url());
@@ -1366,9 +1376,21 @@ const ESCENARIOS = {
     await esperarInicio(p);
     ok((await p.getAttribute(CARD, 'data-modo')) === 'nada', 'cuenta sin escuchas: modo «nada»');
     ok((await txt(p, `${CARD} .np-p-title`)) === 'Nada sonando', 'Nada sonando');
-    ok(await p.isVisible(`${CARD} .np-hueco`) && await p.isVisible(`${CARD} .np-open`), 'hueco con icono y ABRIR SPOTIFY');
-    ok(errs.length === 0, 'sin errores de consola', errs);
+    // Sin nada sonando, el reproductor de al lado se pliega a la barra de abajo y el contenido gana el ancho.
+    ok(await p.evaluate(() => document.documentElement.classList.contains('np-cerrado')) && !(await p.isVisible(CARD)) && await p.isVisible('[data-np="bar"] .np-bar'), 'nada sonando: el lateral, plegado en la barra de abajo');
+    await captura(p, 'sonando-nada-plegado-escritorio');
+    await p.click('[data-np="bar"] .np-desplegar');
+    await p.waitForTimeout(200);
+    ok(await p.isVisible(`${CARD} .np-hueco`) && await p.isVisible(`${CARD} .np-open`), 'abierto a mano: hueco con icono y ABRIR SPOTIFY');
+    ok(!(await p.isVisible('[data-np="bar"] .np-bar')), 'abierto a mano: la barra de abajo se va');
     await captura(p, 'sonando-nada-escritorio');
+    await p.reload();
+    await esperarInicio(p);
+    ok(await p.isVisible(CARD), 'abierto a mano: se recuerda al volver');
+    await p.click(`${CARD} .np-plegar`);
+    await p.waitForTimeout(200);
+    ok(!(await p.isVisible(CARD)) && await p.isVisible('[data-np="bar"] .np-desplegar'), 'plegar a mano: vuelve a la barra');
+    ok(errs.length === 0, 'sin errores de consola', errs);
     await ctx.close();
   },
 
@@ -1553,8 +1575,13 @@ const ESCENARIOS = {
       await p.waitForTimeout(1500);
       ok((await p.$$eval('#cartel .flip-mov', (n) => n.length)) >= 2, 'las flechas siguen al llegar las fotos');
     }
-    await pest(p, 'cuando');
-    ok((await p.$$eval('#horas .columnas *', (n) => n.length)) > 0 && /Tu hora fuerte/.test(await txt(p, '#horas-p')), 'A qué hora escuchas, con todo el historial', await txt(p, '#horas-p'));
+    // Con menos de una semana de datos, «A qué hora escuchas» espera: sale «Vuelve en X días».
+    if (await p.isVisible('#espera-card')) {
+      ok(/^Vuelve en \d+ días?$/.test(await txt(p, '#espera-h')) && await p.$eval('#horas-card', (e) => e.hidden), 'pocos días: A qué hora escuchas espera', await txt(p, '#espera-h'));
+    } else {
+      await pest(p, 'cuando');
+      ok((await p.$$eval('#horas .columnas *', (n) => n.length)) > 0 && /Tu hora fuerte/.test(await txt(p, '#horas-p')), 'A qué hora escuchas, con todo el historial', await txt(p, '#horas-p'));
+    }
     ok(excepciones(errs).length === 0, 'sin excepciones', errs);
     await ctx.close();
   },
@@ -1927,7 +1954,8 @@ const ESCENARIOS = {
     ok((await p.$$('#cartel .mv.new')).length === 2, '6 meses: dos nuevos frente al año');
     await p.click('.seg button[data-range="long_term"]');
     await esperarInicio(p);
-    ok((await txt(p, '#hero .nm')) === 'Arctic Monkeys' && (await txt(p, '#hero p')) === 'Tu nº 1 en el último año.', '1 año: su nº 1, sin comparar', await txt(p, '#hero p'));
+    // Tu nº 1 ya sale en grande en Inicio: aquí, uno de los de siempre (o tu nº 2), con el enlace a Inicio.
+    ok((await txt(p, '#hero .nm')) !== 'Arctic Monkeys' && /lo tienes en grande en Inicio\.$/.test(await txt(p, '#hero p')) && !!(await p.$('#hero p a[href="#inicio"]')), '1 año: no repite el nº 1 de Inicio', await txt(p, '#hero p'));
     ok((await p.$$('#cartel .mv')).length === 0 && (await txt(p, '#cartel-sub')).startsWith('Tu año entero'), '1 año: sin flechas, y dice por qué');
     ok(['short_term', 'medium_term', 'long_term'].every((r) => cuenta(S, `/me/top/artists?time_range=${r}`) === 2), 'cambiar de periodo no repite peticiones (una por top y por carga)');
 
@@ -2309,11 +2337,19 @@ const ESCENARIOS = {
       const { ctx, p, errs } = await abrir(b, S, { hash: '#historial', reloj: AHORA_FIJO });
       await esperarHistorial(p);
       const saltadas = () => p.$$eval('#stats .stat', (n) => n.find((x) => x.querySelector('.l').textContent === 'Saltadas')?.querySelector('.v').textContent);
-      ok((await saltadas()) === '0 %', 'sin saltar nada, 0 % de saltadas', await saltadas());
+      // Con menos de una semana de datos, el % de saltadas aún dice poco: no sale (pero se cuenta igual en el diario).
+      ok((await saltadas()) === undefined && await p.isVisible('#espera-card'), 'pocos días: sin % de saltadas', await saltadas());
       S.item = CANC[3]; S.progreso = 2000;
       await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-      await p.waitForFunction(() => [...document.querySelectorAll('#stats .stat')].some((x) => x.textContent.includes('Saltadas') && !x.textContent.includes('0 %')), null, { timeout: 10000 }).catch(() => {});
-      ok((await saltadas()) === '2 %', 'al pasar la canción a los pocos segundos, cuenta como saltada (1 de 51)', await saltadas());
+      for (let k = 0; k < 40; k++) {
+        const ya = await p.evaluate(() => new Promise((ok) => {
+          const r = indexedDB.open('escuchas');
+          r.onsuccess = () => { const db = r.result; const st = db.transaction(db.objectStoreNames[0]).objectStore(db.objectStoreNames[0]); const all = st.getAll(); all.onsuccess = () => ok((all.result.find((x) => x && x.e)?.e ?? []).some((x) => x.m !== undefined)); };
+          r.onerror = () => ok(false);
+        }));
+        if (ya) break;
+        await p.waitForTimeout(250);
+      }
       const diario = await p.evaluate(() => new Promise((ok) => {
         const r = indexedDB.open('escuchas');
         r.onsuccess = () => { const db = r.result; const st = db.transaction(db.objectStoreNames[0]).objectStore(db.objectStoreNames[0]); const all = st.getAll(); all.onsuccess = () => ok(all.result.find((x) => x && x.e)?.e ?? []); };
@@ -3009,7 +3045,7 @@ const ESCENARIOS = {
     const paginas = [
       ['', 'cartel|canciones|nuevos|compat', { canciones: '#tracks', compat: '.compat-entrada' }],
       ['#artistas', 'cartel|siempre|generos|semanas', { generos: '#generos', semanas: '#evo' }],
-      ['#canciones', 'setlist|repetidos|cifras|epocas', { cifras: '#cifras', epocas: '#dec' }],
+      ['#canciones', 'setlist|olvidadas|repetidos|cifras|epocas', { cifras: '#cifras', epocas: '#dec' }],
       ['#recientes', 'dias|horas|quien', { horas: '#horas', quien: '#quien' }],
     ];
     for (const [hash, tabs, ver] of paginas) {
@@ -3064,7 +3100,7 @@ const ESCENARIOS = {
     await esperarHistorial(p);
     // En el móvil, en pestañas: al entrar, «Artistas»; el mapa de calor, en «Cuándo».
     const tabsH = await p.$$eval('#pestanas button:not([hidden])', (n) => n.map((x) => x.dataset.pestIr));
-    ok(tabsH.join('|') === 'artistas|canciones|cuando|como|logros|podcast', 'móvil: el historial, en pestañas', tabsH);
+    ok(tabsH.join('|') === 'artistas|canciones|comparar|cuando|como|logros|podcast', 'móvil: el historial, en pestañas', tabsH);
     ok(await p.$eval('details.explica.plegada', (d) => !d.open && d.getBoundingClientRect().height < 50), 'móvil: «De dónde sale», plegado en una línea');
     ok(await p.isVisible('#cartel') && await p.isHidden('#logros-card') && await p.isVisible('#stats'), 'móvil: al entrar, los artistas (y las cifras siempre a la vista)');
     // Sin pódcast (lo normal), su pestaña se esconde; y con una pestaña escondida, antes se repintaba en bucle.
@@ -3516,7 +3552,12 @@ const ESCENARIOS = {
       return r.width > 0 && (r.right > f.right + 1 || r.left < f.left - 1);
     }).map((svg) => svg.getAttribute('aria-label')));
     const total = await p.$$eval('figure.chart svg', (n) => n.length);
-    ok(total >= 2, 'hay gráficos en Biblioteca', total);
+    ok(total >= 1, 'hay gráficos en Biblioteca', total);
+    // «Mes a mes» y «Año a año» son una sola tarjeta con un selector: se ve una gráfica cada vez.
+    ok(await p.isVisible('#an-meses') && !(await p.isVisible('#an-anios')), 'cuándo añades: por mes a la vista');
+    await p.click('[data-selector] button[data-ver="anios"]');
+    await p.waitForFunction(() => document.querySelector('#an-anios svg'), null, { timeout: 5000 }).catch(() => {});
+    ok(!(await p.isVisible('#an-meses')) && await p.isVisible('#an-anios svg') && await p.isVisible('#an-anios-sub'), 'cuándo añades: por año al pulsar', await txt(p, '#an-anios-sub'));
     for (const [w, h] of [[1340, 900], [1100, 900], [820, 1000], [390, 844], [844, 390], [1440, 900]]) {
       await p.setViewportSize({ width: w, height: h });
       await p.waitForTimeout(250);
@@ -3712,7 +3753,8 @@ const ESCENARIOS = {
       ok(excepciones(errs).length === 0, `sin excepciones (${tab})`, errs);
       const ind = await p.evaluate(() => ({ vis: getComputedStyle(document.querySelector('.indice')).display, fichas: document.querySelectorAll('.ficha').length,  txt: document.querySelector('.rail')?.textContent.replace(/\s+/g, ' ').trim().slice(0, 300) }));
       ok(ind.vis === 'grid' && ind.fichas === 1, `ficha a la izquierda (${tab})`, ind);
-      ok(/Tu nº 1\s*ROSALÍA/.test(ind.txt) && /Tu canción\s*DtMF/.test(ind.txt) && /Hoy llevas/.test(ind.txt) && /Atajos/.test(ind.txt), `«Tu mes» y los atajos (${tab})`, ind.txt);
+      // Tu nº 1, tu canción y tus géneros ya tienen su pestaña: aquí no se repiten.
+      ok(!/Tu nº 1|Tu canción/.test(ind.txt) && /Hoy llevas/.test(ind.txt) && /Este mes/.test(ind.txt) && /Comparar periodos/.test(ind.txt) && /Atajos/.test(ind.txt), `«Tu mes» y los atajos (${tab})`, ind.txt);
       const cabe = await p.$eval('.indice', (n) => n.scrollHeight - n.clientHeight);
       ok(cabe <= 1, `la columna de la izquierda cabe entera a 1920×1080 (${tab})`, cabe);
       await captura(p, `ancho-${tab}`, { completa: true });
@@ -3728,10 +3770,10 @@ const ESCENARIOS = {
     await esperarInicio(p);
     await p.waitForFunction(() => /\d/.test(document.querySelector('.rail-hoy b')?.textContent ?? ''));
     await p.waitForTimeout(300);
-    const leer = () => p.evaluate(() => ({ hoy: document.querySelector('.rail-hoy b').textContent, sub: document.querySelector('.rail-hoy > span').textContent }));
+    const leer = () => p.evaluate(() => ({ hoy: document.querySelector('.rail-hoy b').textContent, sub: document.querySelector('.rail-hoy > span').textContent, mes: document.querySelector('.rail-cmp b').textContent, cmp: document.querySelector('.rail-cmp > span').textContent }));
     const min = (t) => { const m = /(?:(\d+)\sh\s)?(\d+)\smin/.exec(t); return m ? (+(m[1] ?? 0)) * 60 + +m[2] : NaN; };
     const antes = await leer();
-    ok(!/50/.test(antes.sub) && /^de música\. Este mes, /.test(antes.sub), 'ya no habla de las 50 últimas: dice lo del mes', antes);
+    ok(!/50/.test(antes.sub) && /\d/.test(antes.mes) && /noviembre/.test(antes.cmp), 'ya no habla de las 50 últimas: dice lo del mes, frente a noviembre', antes);
     const extra = [
       ['2026-12-09T03:00:00+01:00', 200000], ['2026-12-09T04:00:00+01:00', 200000], ['2026-12-09T05:00:00+01:00', 200000],
       ['2026-12-03T12:00:00+01:00', 240000], ['2026-12-03T13:00:00+01:00', 240000], ['2026-11-30T12:00:00+01:00', 600000],
@@ -3752,10 +3794,78 @@ const ESCENARIOS = {
     await p.waitForFunction((h) => document.querySelector('.rail-hoy b').textContent !== h, antes.hoy);
     const despues = await leer();
     ok(min(despues.hoy) - min(antes.hoy) === 10, 'hoy suma las de esta madrugada, más antiguas que las 50', [antes, despues]);
-    ok(min(despues.sub) - min(antes.sub) === 18, 'el mes suma también las de días atrás (y no las de noviembre)', [antes, despues]);
+    ok(min(despues.mes) - min(antes.mes) === 18, 'el mes suma también las de días atrás (y no las de noviembre)', [antes, despues]);
     ok(excepciones(errs).length === 0, 'sin excepciones', errs);
     await captura(p, 'ancho-hoy-llevas');
     await ctx.close();
+  },
+
+  // Las mejoras del 14-dic: sesiones plegadas en Recientes, canciones olvidadas, crear playlists con un clic y
+  // comparar periodos en el Historial.
+  async mejoras(b) {
+    {
+      const S = escenario({ ahora: 'nada', recientes: 'sesiones' });
+      const { ctx, p, errs } = await abrir(b, S, { hash: '#recientes', reloj: AHORA_FIJO });
+      await esperarInicio(p);
+      await p.waitForSelector('#dias .ses');
+      const pl = await p.$$eval('#dias .ses', (n) => n.map((x) => x.classList.contains('plegada')));
+      ok(pl.length === 5 && pl[0] === false && pl.slice(1).every(Boolean), 'recientes: solo la sesión más reciente abierta', pl);
+      ok(!(await p.isVisible('#dias .ses.plegada ol')), 'recientes: las plegadas, solo su cabecera');
+      const seg = '#dias .day:first-child .ses:nth-of-type(2)';
+      await p.click(`${seg} button.ses-h`);
+      ok(await p.isVisible(`${seg} ol`) && (await p.getAttribute(`${seg} button.ses-h`, 'aria-expanded')) === 'true', 'recientes: se abre al pulsar su cabecera');
+      await p.evaluate(() => dispatchEvent(new CustomEvent('envivo', { detail: { acabo: false, saltada: false } })));
+      await p.waitForTimeout(300);
+      ok(await p.isVisible(`${seg} ol`), 'recientes: la abierta a mano sigue abierta al repintar');
+      await captura(p, 'mejoras-recientes-plegadas');
+      ok(excepciones(errs).length === 0, 'recientes: sin excepciones', errs);
+      await ctx.close();
+    }
+    {
+      const S = escenario({ olvidadas: true });
+      const { ctx, p, errs } = await abrir(b, S, { hash: '#canciones' });
+      await esperarInicio(p);
+      await p.waitForFunction(() => !document.querySelector('#olv[aria-busy]'));
+      const olv = await p.$$eval('#olv li b', (n) => n.map((x) => x.textContent));
+      ok(olv.length === 10 && olv[0] === RELLENO_CAN[0].name && /12 canciones estaban/.test(await txt(p, '#olv-p')), 'olvidadas: las del año que no están en 4 semanas (10 a la vista)', [olv, await txt(p, '#olv-p')]);
+      await p.click('#crear-olv .btn-crear');
+      await p.waitForSelector('#crear-olv a.btn', { timeout: 8000 }).catch(() => {});
+      const posts = S.api.filter((e) => e.metodo === 'POST');
+      ok(posts[0]?.p === '/me/playlists' && posts[0].cuerpo?.name === 'Tus olvidadas' && posts[0].cuerpo?.public === false, 'crear: una playlist privada «Tus olvidadas»', posts.map((e) => e.p));
+      const uris = posts.filter((e) => e.p === '/playlists/pl-nueva/items').flatMap((e) => e.cuerpo.uris);
+      ok(uris.length === 12 && uris.every((u) => u.startsWith('spotify:track:')), 'crear: con las 12 olvidadas', uris.length);
+      ok((await p.getAttribute('#crear-olv a.btn', 'href')) === 'https://open.spotify.com/playlist/pl-nueva' && /^Hecha: «Tus olvidadas»/.test(await txt(p, '#crear-olv .crear-nota')), 'crear: luego, el enlace para abrirla', await txt(p, '#crear-olv .crear-nota'));
+      await p.$eval('#olv-card', (e) => e.scrollIntoView());
+      await captura(p, 'mejoras-olvidadas');
+      ok(excepciones(errs).length === 0, 'olvidadas: sin excepciones', errs);
+      await ctx.close();
+    }
+    {
+      // Una sesión de antes del permiso de crear: el primer clic explica y el segundo lleva a Spotify.
+      const S = escenario();
+      const { ctx, p } = await abrir(b, S, { hash: '#canciones', scope: SCOPES.replace(' playlist-modify-private', '') });
+      await esperarInicio(p);
+      await p.waitForFunction(() => !document.querySelector('#crear-top .btn-crear[disabled]'));
+      await p.click('#crear-top .btn-crear');
+      ok(/permiso nuevo/.test(await txt(p, '#crear-top .crear-nota')) && S.api.every((e) => e.metodo !== 'POST'), 'sin permiso: lo explica y no crea nada', await txt(p, '#crear-top .crear-nota'));
+      await p.click('#crear-top .btn-crear');
+      await p.waitForTimeout(1500);
+      ok(/playlist-modify-private/.test(S.authorize?.scope ?? ''), 'sin permiso: el segundo clic lo pide en Spotify', S.authorize?.scope);
+      await ctx.close();
+    }
+    {
+      const S = escenario({ recientes: 'sesiones' });
+      const { ctx, p, errs } = await abrir(b, S, { hash: '#historial/comparar', reloj: AHORA_FIJO });
+      await esperarHistorial(p);
+      ok(await p.isVisible('#cmp-card') && (await txt(p, '#cmp-h')) === 'Este mes frente a noviembre', 'comparar: #historial/comparar abre esa pestaña', await txt(p, '#cmp-h'));
+      ok((await p.$$('#cmp-art li')).length === 5 && (await p.$$('#cmp-can li')).length === 5, 'comparar: tus 5 artistas y tus 5 canciones');
+      await p.click('#cmp-seg button[data-u="semana"]');
+      ok((await txt(p, '#cmp-h')) === 'Esta semana frente a la semana pasada', 'comparar: por semana', await txt(p, '#cmp-h'));
+      await captura(p, 'mejoras-comparar');
+      ok(await p.isVisible('#espera-card') && /^Vuelve en \d+ días?$/.test(await txt(p, '#espera-h')), 'pocos días: «vuelve en X días»', await txt(p, '#espera-h'));
+      ok(excepciones(errs).length === 0, 'comparar: sin excepciones', errs);
+      await ctx.close();
+    }
   },
 
   async sinid(b) {

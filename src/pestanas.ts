@@ -18,6 +18,9 @@ export const htmlPestanas = (pagina: string, ps: Pestanas, etiqueta: string, sie
   return `<div class="chips pestanas${siempre ? ' siempre' : ''}" id="pestanas" role="group" aria-label="${etiqueta}">${
     ps.map(([c, nombre, cn]) => `<button type="button" data-pest-ir="${c}" aria-pressed="${c === k}">${nombre}${cn ? ` <span class="cn" data-cn="${cn}"></span>` : ''}</button>`).join('')}</div>`;
 };
+/** Abre una página en una pestaña concreta (un enlace como #historial/comparar). */
+export function elegirPestana(pagina: string, k: string) { elegida.set(pagina, k); }
+
 export const htmlSiguiente = () => '<div class="pest-sig" id="pest-sig"></div>';
 
 /** Pone una cifra en su pestaña (vacía si no hay dato). */

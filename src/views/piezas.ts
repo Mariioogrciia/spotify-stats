@@ -199,3 +199,22 @@ export function masEnLista(btn: HTMLButtonElement, ol: HTMLElement, palabra: 'lo
   btn.onclick = () => { abierto = !abierto; poner(); };
   poner();
 }
+
+/**
+ * Un selector pequeño dentro de una tarjeta para ver una gráfica u otra en el mismo sitio (en vez de dos tarjetas
+ * iguales una al lado de otra). Cada vista lleva data-vista="<clave>"; lo activa `activarSelectores`.
+ */
+export const selector = (etiqueta: string, vistas: [string, string][]) =>
+  `<div class="seg seg-mini" role="group" aria-label="${esc(etiqueta)}" data-selector>${vistas.map(([k, l], i) =>
+    `<button type="button" data-ver="${k}" aria-pressed="${i === 0}">${esc(l)}</button>`).join('')}</div>`;
+
+/** Los selectores de una página: al pulsar, se ve lo de esa clave en su tarjeta y se esconde lo demás. */
+export function activarSelectores(vista: HTMLElement) {
+  vista.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-selector] button[data-ver]');
+    if (!b || b.getAttribute('aria-pressed') === 'true') return;
+    const card = b.closest('section')!, k = b.dataset.ver!;
+    b.parentElement!.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    card.querySelectorAll<HTMLElement>('[data-vista]').forEach((el) => { el.hidden = el.dataset.vista !== k; });
+  });
+}

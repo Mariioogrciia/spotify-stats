@@ -1,3 +1,4 @@
+import { elegirPestana } from './pestanas';
 import '@fontsource-variable/big-shoulders-display';
 import '@fontsource-variable/inter';
 import './css/base.css';
@@ -48,6 +49,8 @@ function leerHash(): { tab: Tab; sub: string } {
   if (!TABS.some(([id]) => id === h)) return { tab: 'inicio', sub: '' };
   let sub = '';
   try { sub = h === 'biblioteca' ? decodeURIComponent(resto.join('/')) : ''; } catch { sub = ''; }
+  // #historial/comparar (y cualquier otra pestaña de dentro): se abre en esa pestaña.
+  if (h === 'historial' && resto[0]) { elegirPestana('historial', resto[0]); sub = resto[0]; }
   return { tab: h as Tab, sub };
 }
 
@@ -236,6 +239,7 @@ addEventListener('resize', () => {
   pendiente = requestAnimationFrame(() => ajustarTextos());
 });
 document.fonts.addEventListener('loadingdone', () => ajustarTextos());
+addEventListener('lateral', () => requestAnimationFrame(() => ajustarTextos()));
 
 seguirAlSistema();
 seguirApuntando();
