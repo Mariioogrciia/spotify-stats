@@ -595,3 +595,4 @@ details.explica.plegada { display: block; padding: 0; background: none; margin-t
 .cont-rank .by { font-size: var(--fs-2); color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cont-rank i { display: block; height: 4px; border-radius: 2px; background: var(--ink); margin-top: 4px; min-width: 4px; }
 .cont-rank .v { font: 600 var(--fs-2)/1.2 var(--sans); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cont-vivo { color: var(--red); font-weight: 700; }

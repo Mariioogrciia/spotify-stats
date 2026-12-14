@@ -2,6 +2,7 @@
 // escuchas (lo que la app apunta al abrirla y lo que la nube apunta cada hora), así que cuentan desde el día en que
 // vinculaste la cuenta, no desde siempre. Artistas y Canciones los ponen junto a cada puesto del top de Spotify.
 import { cargarDiario, versionDiario } from './diario';
+import { sinApuntar, sonandoAhora } from './envivo';
 import { UMBRAL, type Apunte } from './history';
 import { num } from './graficos';
 import { PERIODO, state } from './store';
@@ -23,6 +24,8 @@ export interface Contadas {
   porId: Map<string, Cuenta>;
   /** Por «canción|artista» en minúsculas, para cuando Spotify da otro id a la misma canción. */
   porNombre: Map<string, Cuenta & { n: string; a: string; id: string }>;
+  /** Claves (de artista y de canción) de lo que suena ahora mismo. */
+  vivo: Set<string>;
 }
 
 const bajo = (s: string) => s.trim().toLocaleLowerCase('es');
@@ -30,7 +33,7 @@ export const claveCancion = (nombre: string, artista: string) => `${bajo(nombre)
 
 /** Cuenta el diario: cada escucha dura lo que la canción o, si la siguiente empezó antes, hasta entonces (como el Historial). */
 export function contar(apuntes: Apunte[], inicio = -Infinity): Contadas {
-  const r: Contadas = { vinculo: null, desde: null, recortado: false, total: { veces: 0, ms: 0 }, artistas: new Map(), porId: new Map(), porNombre: new Map() };
+  const r: Contadas = { vinculo: null, desde: null, recortado: false, total: { veces: 0, ms: 0 }, artistas: new Map(), porId: new Map(), porNombre: new Map(), vivo: new Set() };
   const sumar = <T extends Cuenta>(m: Map<string, T>, k: string, ms: number, nuevo: () => T) => {
     let x = m.get(k);
     if (!x) m.set(k, (x = nuevo()));
@@ -54,7 +57,9 @@ export function contar(apuntes: Apunte[], inicio = -Infinity): Contadas {
 }
 
 const cuentaActual = () => state.user?.account_id || state.user?.id || '';
-let guardadas: { cuenta: string; version: number; p: Promise<Apunte[]> } | null = null;
+interface Leido { cuenta: string; version: number; p: Promise<Apunte[]> }
+let guardadas: Leido | null = null;
+let contado: { g: Leido; k: number; c: Contadas } | null = null;
 
 // Lo que llega de la nube (las escuchas que apunta cada hora) avisa con `diario` sin pasar por apuntar(): se vuelve a leer.
 addEventListener('diario', () => { guardadas = null; });
@@ -70,8 +75,49 @@ export function contadas(): Promise<Contadas> {
   const cuenta = cuentaActual(), version = versionDiario(), inicio = inicioPeriodo();
   if (guardadas?.cuenta !== cuenta || guardadas.version !== version) {
     guardadas = { cuenta, version, p: (cuenta ? cargarDiario(cuenta) : Promise.resolve([])).catch(() => [] as Apunte[]) };
+    contado = null;
   }
-  return guardadas.p.then((a) => contar(a, inicio));
+  const g = guardadas;
+  return g.p.then((a) => {
+    // Lo del diario se cuenta una vez por periodo (el principio del periodo, redondeado a la hora); lo de ahora, siempre.
+    const k = Math.floor(inicio / 36e5);
+    if (contado?.g !== g || contado.k !== k) contado = { g, k, c: contar(a, inicio) };
+    return conVivo(contado!.c, a, inicio);
+  });
+}
+
+/**
+ * Suma lo que ha sonado y aún no está en el diario: la canción de ahora hasta donde va (cuenta como una vez al pasar
+ * de los 30 s, igual que al apuntarse) y las que acabaron y Spotify todavía no ha dado. Como en Recientes e Historial.
+ */
+function conVivo(c: Contadas, apuntes: Apunte[], inicio: number): Contadas {
+  const apuntadas = [{ id: '', fin: -Infinity }, ...apuntes.slice(-60).map((x) => ({ id: x.id || `${x.n}·${x.d}`, fin: x.f }))];
+  const falta = sinApuntar(apuntadas).filter((o) => o.ms > 0 && o.ini + o.ms >= inicio && o.t.name && o.t.artists?.[0]?.name);
+  if (!falta.length) return c;
+  const r: Contadas = {
+    ...c, total: { ...c.total }, artistas: new Map(c.artistas), porId: new Map(c.porId), porNombre: new Map(c.porNombre), vivo: new Set(),
+  };
+  const sumar = <T extends Cuenta>(m: Map<string, T>, k: string, ms: number, nuevo: () => T) => {
+    const x = { ...(m.get(k) ?? nuevo()) };
+    x.ms += ms;
+    if (ms >= UMBRAL) x.veces++;
+    m.set(k, x);
+  };
+  for (const o of falta) {
+    const t = o.t, a0 = t.artists[0].name, kc = claveCancion(t.name, a0);
+    r.desde ??= o.ini;
+    r.vinculo ??= o.ini;
+    r.total.ms += o.ms;
+    if (o.ms >= UMBRAL) r.total.veces++;
+    for (const a of new Set(t.artists.map((x) => x.name.trim()).filter(Boolean))) {
+      sumar(r.artistas, bajo(a), o.ms, () => ({ veces: 0, ms: 0, nombre: a }));
+      if (o.vivo) r.vivo.add(`a:${bajo(a)}`);
+    }
+    if (t.id) sumar(r.porId, t.id, o.ms, () => ({ veces: 0, ms: 0 }));
+    sumar(r.porNombre, kc, o.ms, () => ({ veces: 0, ms: 0, n: t.name, a: a0, id: t.id ?? '' }));
+    if (o.vivo) { r.vivo.add(`c:${kc}`); if (t.id) r.vivo.add(`i:${t.id}`); }
+  }
+  return r;
 }
 
 /** «en las últimas 4 semanas (desde el 16 de noviembre de 2026)» o «desde el 8 de diciembre de 2026, cuando vinculaste tu cuenta». */
@@ -107,7 +153,9 @@ export async function rellenar(raiz: HTMLElement) {
   for (const el of raiz.querySelectorAll<HTMLElement>('.cont')) {
     const x = el.dataset.ca !== undefined ? c.artistas.get(el.dataset.ca) : deCancion(c, el.dataset.cid ?? '', el.dataset.cn ?? '');
     const corto = !el.classList.contains('cont-largo');
-    el.innerHTML = c.desde === null ? '' : `${icon('clock')}${esc(textoCuenta(x, corto))}`;
+    const suena = el.dataset.ca !== undefined ? c.vivo.has(`a:${el.dataset.ca}`) : c.vivo.has(`i:${el.dataset.cid}`) || c.vivo.has(`c:${el.dataset.cn}`);
+    const html = c.desde === null ? '' : `${icon('clock')}${esc(textoCuenta(x, corto))}${suena && sonandoAhora() ? ' <span class="cont-vivo">· sonando</span>' : ''}`;
+    if (el.innerHTML !== html) el.innerHTML = html;
     el.classList.toggle('cont-cero', !x || !x.veces);
     el.title = c.desde === null ? '' : `Contado por la app ${frasePeriodo(c)}`;
   }
@@ -126,8 +174,17 @@ export async function rellenar(raiz: HTMLElement) {
 
 /** Vuelve a rellenar mientras la vista siga puesta, cada vez que el diario apunta algo (abriendo la app o desde la nube). */
 export function seguirRellenando(raiz: HTMLElement, tambien?: () => void) {
-  const al = () => { if (!raiz.isConnected) { removeEventListener('diario', al); return; } void rellenar(raiz); tambien?.(); };
+  let reloj = 0;
+  const al = () => {
+    if (!raiz.isConnected) { removeEventListener('diario', al); removeEventListener('envivo', al); clearInterval(reloj); return; }
+    void rellenar(raiz); tambien?.();
+    // Mientras suena algo, los minutos de esa canción y su artista van subiendo (cada 5 s basta para una cifra en minutos).
+    clearInterval(reloj);
+    if (sonandoAhora()) reloj = window.setInterval(() => { if (document.hidden) return; if (!raiz.isConnected || !sonandoAhora()) { al(); return; } void rellenar(raiz); tambien?.(); }, 5000);
+  };
   addEventListener('diario', al);
+  addEventListener('envivo', al);
+  if (sonandoAhora()) al();
 }
 
 /**

@@ -3961,6 +3961,24 @@ const ESCENARIOS = {
     await ctx.close();
   },
 
+  // Lo que suena ahora cuenta al momento: pasados los 30 s ya es una vez más, y los minutos van subiendo.
+  async contadasVivo(b) {
+    const t = CANC[1];
+    const S = escenario({ ahora: 'sonando', progreso: 40000, item: t, recientes: 'sesiones' });
+    const { ctx, p, errs } = await abrir(b, S, { hash: '#canciones', dsf: 2 });
+    const sel = `#t1 li:has(a[href$="${t.id}"]) .cont`;
+    // Lo que ya tenía el diario de esa canción (las 50 recientes), sin la de ahora.
+    const rec = sesiones50().map((x) => ({ fin: Date.parse(x.played_at), d: x.track.duration_ms, id: x.track.id })).sort((x, y) => x.fin - y.fin);
+    let v = 0;
+    rec.forEach((x, i) => { const ms = Math.max(0, Math.min(x.d, i ? x.fin - rec[i - 1].fin : Infinity)); if (x.id === t.id && ms >= 30000) v++; });
+    await p.waitForFunction(([s, n]) => (document.querySelector(s)?.textContent ?? '').startsWith(`${n} veces`), [sel, v + 1], { timeout: 15000 }).catch(() => {});
+    const c = await txt(p, sel);
+    ok(c.startsWith(`${v + 1} ${v + 1 === 1 ? 'vez' : 'veces'} · `) && c.endsWith('· sonando'), 'la que suena (40 s) ya cuenta una vez más y dice «sonando»', [c, v]);
+    await captura(p, 'contadas-sonando');
+    ok(excepciones(errs).length === 0, 'sin excepciones', errs);
+    await ctx.close();
+  },
+
   async sinid(b) {
     const S = escenario();
     const { ctx, p, errs } = await abrir(b, S, { sesion: false, dsf: 2 });
