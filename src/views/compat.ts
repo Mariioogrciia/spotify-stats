@@ -1,6 +1,6 @@
 // Compatibilidad: comparte tu tarjeta de gustos en un enlace y, al abrir la de un amigo, cuánto os parecéis.
 // #compatibilidad sin más: tu tarjeta y dónde pegar la suya. #compatibilidad/<código>: la comparación.
-import { codificar, comparar, decodificar, frase, hacerTarjeta, rellenarGeneros, tarjetaCorta, type Tarjeta } from '../compat';
+import { acortar, codificar, comparar, decodificar, frase, hacerTarjeta, rellenarGeneros, tarjetaCorta, type Tarjeta } from '../compat';
 import { generosDe } from '../generos';
 import { esNativa } from '../nativo';
 import { state } from '../store';
@@ -39,7 +39,7 @@ export function pintarCompat(vista: HTMLElement, { alCaducar }: { alCaducar: () 
     <div id="resultado" class="compat-res"></div>
     <div class="two">
       <section class="card compat-tarjeta" aria-labelledby="mia-h">
-        <div class="sec-head"><div><h2 id="mia-h">Tu tarjeta</h2><p>Mándasela a quien quieras. Al abrirla con su cuenta verá cuánto os parecéis; no se guarda en ningún servidor.</p></div></div>
+        <div class="sec-head"><div><h2 id="mia-h">Tu tarjeta</h2><p>Mándasela a quien quieras. Al abrirla con su cuenta verá cuánto os parecéis.</p></div></div>
         <div><div class="actions"><button class="btn btn-ink" type="button" id="compartir" disabled>COMPARTIR MI TARJETA</button>
           <button class="btn btn-line" type="button" id="copiar" disabled>COPIAR</button>
           <button class="btn btn-line" type="button" id="ver-qr" hidden>VER QR</button></div>
@@ -49,7 +49,7 @@ export function pintarCompat(vista: HTMLElement, { alCaducar }: { alCaducar: () 
         <div class="sec-head"><div><h2 id="otra-h">La de tu amigo</h2><p>Pega aquí el enlace o el código que te ha mandado.</p></div></div>
         <div><form class="compat-pegar" id="pegar">
           <label class="sr" for="codigo">Enlace o código de la tarjeta</label>
-          <input id="codigo" name="codigo" type="text" autocomplete="off" spellcheck="false" placeholder="https://…#compatibilidad/z…">
+          <input id="codigo" name="codigo" type="text" autocomplete="off" spellcheck="false" placeholder="https://…#compatibilidad/c…">
           <button class="btn btn-ink" type="submit">COMPARAR</button>
         </form>
         <p class="estado" id="pegar-estado" role="status"></p></div>
@@ -70,7 +70,11 @@ export function pintarCompat(vista: HTMLElement, { alCaducar }: { alCaducar: () 
   const mia = miTarjeta();
   mia.then(async (t) => {
     if (!vigente()) return;
-    const cod = await codificar(t), url = enlaceDe(cod);
+    // El enlace corto, guardado en la nube; si la nube no contesta, el largo de siempre (también vale).
+    const largo = await codificar(t);
+    const corto = await acortar(largo);
+    if (!vigente()) return;
+    const cod = corto ?? largo, url = enlaceDe(cod);
     const texto = url ?? cod;
     const estado = q('mia-estado');
     estado.textContent = t.a.length ? '' : 'Aún no hay tops de 6 meses en tu cuenta: tu tarjeta irá casi vacía.';
@@ -81,11 +85,11 @@ export function pintarCompat(vista: HTMLElement, { alCaducar }: { alCaducar: () 
     compartir.addEventListener('click', () => {
       navigator.share({ title: 'Mi tarjeta de Escuchas', text: mensaje }).catch(() => {});
     });
-    // El QR, solo si hay una dirección que abrir: con la tarjeta corta, para que se lea bien.
+    // El QR, solo si hay una dirección que abrir: con el enlace corto o, sin nube, con la tarjeta corta, para que se lea bien.
     const qr = q('ver-qr') as HTMLButtonElement;
     if (url) {
       qr.hidden = false;
-      qr.addEventListener('click', async () => abrirQr(enlaceDe(await codificar(tarjetaCorta(t)))!, qr));
+      qr.addEventListener('click', async () => abrirQr(corto ? url : enlaceDe(await codificar(tarjetaCorta(t)))!, qr));
     }
     copiar.addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(texto); estado.textContent = url ? 'Enlace copiado.' : 'Código copiado: tu amigo lo pega en «La de tu amigo».'; }

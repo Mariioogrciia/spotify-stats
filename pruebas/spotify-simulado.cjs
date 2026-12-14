@@ -306,6 +306,7 @@ async function enrutar(route, S) {
   if (u.pathname.endsWith('/api/sync')) return nube(route, req, S);
   if (u.pathname.endsWith('/api/admin')) return admin(route, req, u, S);
   if (u.pathname.endsWith('/api/fondo')) return fondo(route, req, S);
+  if (u.pathname.endsWith('/api/tarjeta')) return tarjeta(route, req, u, S);
   S.fuera.push(req.url());
   return route.abort();
 }
@@ -345,6 +346,24 @@ async function nube(route, req, S) {
   if (req.method() === 'PUT') { almacen.datos = req.postDataBuffer(); return route.fulfill({ status: 204, headers: h, body: '' }); }
   if (req.method() === 'DELETE') { almacen.datos = null; return route.fulfill({ status: 204, headers: h, body: '' }); }
   return route.fulfill({ status: 405, headers: h, body: '' });
+}
+
+// Enlaces cortos de compatibilidad (api/tarjeta.ts): PUT con sesión guarda el código y da un id; GET ?id= lo devuelve.
+// Con `S.sinTarjetas` la nube falla y la app debe seguir con el enlace largo.
+async function tarjeta(route, req, u, S) {
+  const h = { ...CORS, 'access-control-allow-methods': 'GET, PUT, DELETE, OPTIONS' };
+  if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: h });
+  if (S.sinTarjetas) return route.fulfill({ status: 500, headers: h, body: '' });
+  const almacen = S.tarjetas ?? (S.tarjetas = new Map());
+  if (req.method() === 'PUT') {
+    if (!S.validos.has((req.headers().authorization || '').replace(/^Bearer /, ''))) return route.fulfill({ status: 401, headers: h, body: '' });
+    const codigo = req.postData().trim();
+    const id = require('crypto').createHash('sha256').update(codigo).digest('base64url').slice(0, 10);
+    almacen.set(id, codigo);
+    return json(route, 200, { id });
+  }
+  const c = almacen.get(u.searchParams.get('id'));
+  return c ? route.fulfill({ status: 200, headers: { ...h, 'content-type': 'text/plain' }, body: c }) : route.fulfill({ status: 404, headers: h, body: '' });
 }
 
 // Escuchas en segundo plano (api/fondo.ts). `S.fondo`: { activo, llave, peticiones }; sin `S.fondo`, la nube no lo ofrece.
@@ -2878,7 +2897,7 @@ const ESCENARIOS = {
     await p.waitForSelector('#copiar:not([disabled])');
     await p.click('#copiar');
     const tuyo = await p.evaluate(() => navigator.clipboard.readText());
-    ok(tuyo.startsWith(`${ORIGIN}/#compatibilidad/z`), 'copia el enlace de tu tarjeta', tuyo.slice(0, 60));
+    ok(/^.*\/#compatibilidad\/c[A-Za-z0-9_-]{10}$/.test(tuyo) && tuyo.startsWith(ORIGIN), 'copia el enlace corto de tu tarjeta', tuyo);
     await p.fill('#codigo', tuyo);
     await p.click('#pegar button');
     await p.waitForFunction(() => document.querySelector('.compat-hero .fig')?.textContent === '100 %');
@@ -2887,6 +2906,7 @@ const ESCENARIOS = {
     await p.click('#ver-qr');
     await p.waitForSelector('dialog.qr-dlg[open] svg.qr');
     const version = Number(await p.getAttribute('dialog.qr-dlg svg.qr', 'data-version'));
+    ok(version > 0 && version <= 5, 'con el enlace corto, el QR es pequeñito', version);
     ok(version > 0 && version <= 25, 'el QR es de los que la cámara lee bien (versión 25 como mucho)', version);
     let jsqr = null;
     try { jsqr = require.resolve('jsqr/dist/jsQR.js'); } catch { /* sin jsQR, no se lee */ }
@@ -2901,7 +2921,7 @@ const ESCENARIOS = {
         x.drawImage(img, 0, 0, n, n);
         return window.jsQR(x.getImageData(0, 0, n, n).data, n, n)?.data ?? null;
       });
-      ok(leido?.startsWith(`${ORIGIN}/#compatibilidad/z`), 'el QR se lee y lleva a tu tarjeta', leido?.slice(0, 60));
+      ok(leido === tuyo, 'el QR se lee y lleva al mismo enlace corto', leido);
       await captura(p, 'compatibilidad-qr-escritorio');
       await p.click('#qr-cerrar');
       await p.waitForFunction(() => !document.querySelector('dialog.qr-dlg'), null, { timeout: 3000 }).catch(() => {});
@@ -2915,12 +2935,29 @@ const ESCENARIOS = {
     await p.fill('#codigo', 'esto no es nada');
     await p.click('#pegar button');
     ok((await txt(p, '#pegar-estado')).startsWith('Eso no parece una tarjeta'), 'un código que no vale, lo dice');
+    const errsAntes = errs.length; // desde aquí, la nube contesta 404 y 500 adrede: esos los apunta el navegador
+    await p.goto(`${BASE}#compatibilidad/cNOEXISTE00`);
+    await p.waitForSelector('#resultado .aviso');
+    ok((await txt(p, '#resultado .aviso b')) === 'Este enlace no se entiende', 'un enlace corto que la nube no tiene, lo dice');
+    // Sin nube: el enlace largo de siempre, que sigue funcionando.
+    S.sinTarjetas = true;
+    await p.goto(`${BASE}#compatibilidad`);
+    await p.waitForSelector('#copiar:not([disabled])');
+    await p.click('#copiar');
+    const largo = await p.evaluate(() => navigator.clipboard.readText());
+    ok(largo.startsWith(`${ORIGIN}/#compatibilidad/z`), 'si la nube falla, se comparte el enlace largo', largo.slice(0, 60));
+    await p.goto(largo);
+    await p.waitForFunction(() => document.querySelector('.compat-hero .fig')?.textContent === '100 %');
+    ok(true, 'y el enlace largo sigue abriéndose');
+    S.sinTarjetas = false;
     await p.goto(`${BASE}#compatibilidad/zroto`);
     await p.waitForSelector('#resultado .aviso');
     ok((await txt(p, '#resultado .aviso b')) === 'Este enlace no se entiende', 'un enlace cortado, lo dice');
     await p.goto(`${BASE}#inicio`);
     await p.waitForSelector('.compat-entrada a');
     ok((await p.$eval('.compat-entrada a', (a) => a.getAttribute('href'))) === '#compatibilidad', 'desde Inicio se llega a la compatibilidad');
+    ok(errs.length === errsAntes || errs.slice(errsAntes).every((e) => /Failed to load resource.*(404|500)/.test(e)), 'sin errores de consola (salvo los fallos de la nube a propósito)', errs);
+    errs.length = errsAntes;
     ok(errs.length === 0, 'sin errores de consola', errs);
     await ctx.close();
   },
