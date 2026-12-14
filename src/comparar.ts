@@ -59,6 +59,12 @@ function ranking(g: Guardado, de: number, a: number, porArtista: boolean) {
     if (g.ms[i] >= 30_000) veces.set(k, (veces.get(k) ?? 0) + 1);
     total += g.ms[i];
   }
+  // Lo que Spotify apuntó sin nombre suma a los minutos del periodo, no a ningún puesto.
+  for (let i = (g.nt?.length ?? 0) - 1; i >= 0; i--) {
+    const fin = g.nt![i] * 1000;
+    if (fin <= de) break;
+    if (fin <= a) total += g.nms![i];
+  }
   const orden = [...ms.keys()].sort((x, y) => porArtista
     ? (ms.get(y)! - ms.get(x)!) : ((veces.get(y) ?? 0) - (veces.get(x) ?? 0) || ms.get(y)! - ms.get(x)!));
   return { total, orden, ms, veces };

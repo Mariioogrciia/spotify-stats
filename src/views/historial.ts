@@ -523,6 +523,8 @@ function pintarHero(el: HTMLElement, r: Resumen, h: Historial) {
   const seguidos = poquitos ? '' : dias >= 2 ? ` Si los pusieras seguidos, serían ${num(dias)} días.`
     : min >= 90 ? ` Si los pusieras seguidos, serían ${num(min / 60)} horas.` : '';
   const podcast = r.podcastMs >= 60000 ? ` Aparte, ${cuantos(Math.round(r.podcastMs / 60000), 'minuto', 'minutos')} de pódcast.` : '';
+  // Spotify apunta a veces escuchas sin decir qué canción era: cuentan en los minutos, no en los tops.
+  const sinNombre = r.sinNombreMs >= 60000 ? ` ${cuantos(Math.round(r.sinNombreMs / 60000), 'minuto', 'minutos')} los apuntó Spotify sin decir qué sonó: cuentan aquí, pero en ningún top.` : '';
   const titulo = ch.titulo;
   const n = cols.length;
   // Con muchas columnas no caben todos los rótulos: un año sí y otro no (o uno de cada cinco), o un mes de cada tres.
@@ -534,7 +536,7 @@ function pintarHero(el: HTMLElement, r: Resumen, h: Historial) {
     return n <= 13 || (k % 12) % 3 === 0 ? MESES[k % 12].slice(0, 3) : '';
   };
   el.innerHTML = `<div class="hero-text"><span class="hero-eti">${icon('chart')} Tus minutos</span><span class="fig" data-fit="88" id="hero-min">${num(min)}</span>
-      <p><strong>Minutos de música</strong> ${cuando}.${seguidos}${podcast}</p>${
+      <p><strong>Minutos de música</strong> ${cuando}.${seguidos}${podcast}${sinNombre}</p>${
       h.ampliado ? '' : h.soloDiario
         ? '<p class="hero-nota">Es tu diario: lo que la app ha ido apuntando desde que vinculaste tu cuenta. Sube tu descarga de datos para verlo desde el primer día.</p>'
         : '<p class="hero-nota">Es tu último año, el de los datos de la cuenta. Con el historial ampliado lo verías desde el primer día.</p>'}</div>
@@ -966,7 +968,7 @@ function pintarRecords(ul: HTMLElement, r: Resumen, h: Historial, vigente: () =>
   const g = h.g, xs: Curiosidad[] = [];
   if (r.diaRecord) {
     const { dia, ms, c } = r.diaRecord;
-    xs.push({ icono: 'fuego', titulo: duracion(ms), texto: `Tu día con más música: el ${fechaDia(dia)}. La que más sonó, ${conPunto(g.canciones[c])}` });
+    xs.push({ icono: 'fuego', titulo: duracion(ms), texto: `Tu día con más música: el ${fechaDia(dia)}.${c >= 0 ? ` La que más sonó, ${conPunto(g.canciones[c])}` : ''}` });
   }
   if (r.maraton && r.maraton.ms >= 3600_000) {
     const { ms, ini, fin, n } = r.maraton, otroDia = new Date(ini).toDateString() !== new Date(fin).toDateString();

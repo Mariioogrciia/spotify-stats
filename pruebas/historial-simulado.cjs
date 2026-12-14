@@ -189,17 +189,21 @@ function preparar(CANC, AR) {
   const cue = musica.filter((e) => e.t > DESDE_CUENTA), cuePods = pods.filter((e) => e.t > DESDE_CUENTA);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'escuchas-historial-'));
 
-  // El ampliado, en trozos como los de Spotify, mezclando música y pódcast, con una entrada de audiolibro (ni música
-  // ni pódcast) y, aparte, un fichero de vídeos que no cuenta.
+  // El ampliado, en trozos como los de Spotify, mezclando música y pódcast, con una entrada de audiolibro (va con los
+  // pódcast, por su título) y, aparte, un fichero de vídeos (un pódcast en vídeo, que también cuenta).
   const registros = [...amp.map((e, k) => ({ t: e.t, r: ampliado(e, k) })), ...ampPods.map((e, k) => ({ t: e.t, r: ampliadoPodcast(e, k) }))]
     .sort((a, b) => a.t - b.t).map((x) => x.r);
-  registros.splice(500, 0, { ...registro(Date.parse(registros[500].ts) - 60000, 1800000, 7), audiobook_title: 'Audiolibro de prueba' });
+  const libro = { t: Math.floor(Date.parse(registros[500].ts) / 1000) * 1000 - 60000, ms: 1800000, show: 'Audiolibro de prueba' };
+  registros.splice(500, 0, { ...registro(libro.t, libro.ms, 7), audiobook_title: libro.show });
   const trozos = [];
   for (let i = 0; i < registros.length; i += 15000) {
     const r = registros.slice(i, i + 15000), y0 = r[0].ts.slice(0, 4), y1 = r[r.length - 1].ts.slice(0, 4);
     trozos.push({ nombre: `Spotify Extended Streaming History/Streaming_History_Audio_${y0 === y1 ? y0 : `${y0}-${y1}`}_${trozos.length}.json`, datos: JSON.stringify(r, null, 1) });
   }
-  const video = [{ ...ampliado(amp[10], 1), master_metadata_track_name: 'Vídeo de prueba', master_metadata_album_artist_name: 'Artista de prueba 1' }];
+  const enVideo = { t: Math.floor(amp[10].t / 1000) * 1000 + 3600e3, ms: 1500000, show: 'Programa de prueba', ep: 'Episodio en vídeo' };
+  const video = [ampliadoPodcast(enVideo, 1)];
+  ampPods.push(libro, enVideo);
+  ampPods.sort((a, b) => a.t - b.t);
   const zipAmpliado = path.join(dir, 'my_spotify_data.zip');
   fs.writeFileSync(zipAmpliado, crearZip([
     ...trozos,
@@ -236,8 +240,13 @@ function preparar(CANC, AR) {
   fs.writeFileSync(malos.raro, JSON.stringify({ hola: 'esto no es una lista' }));
   fs.writeFileSync(malos.texto, 'notas');
   fs.writeFileSync(malos.antiguo, JSON.stringify(amp.slice(0, 3).map((e, k) => ampliado(e, k))));
+  // Las mismas tres y dos que Spotify apunta con todo en blanco menos cuándo y cuánto (10 y 5 minutos): cuentan.
+  const sinNombre = path.join(dir, 'sin-nombre', 'Streaming_History_Audio_2019_0.json');
+  fs.mkdirSync(path.dirname(sinNombre));
+  const tras = Math.floor(amp[2].t / 1000) * 1000;
+  fs.writeFileSync(sinNombre, JSON.stringify([...amp.slice(0, 3).map((e, k) => ampliado(e, k)), registro(tras + 700e3, 600000, 1), registro(tras + 1100e3, 300000, 2)]));
 
-  return { dir, zipAmpliado, zipCuenta, jsonCuenta, jsonPodcast, malos, canciones, amp, ampPods, cue, cuePods };
+  return { dir, sinNombre, zipAmpliado, zipCuenta, jsonCuenta, jsonPodcast, malos, canciones, amp, ampPods, cue, cuePods };
 }
 
 // ---------- Las cifras esperadas, calculadas aquí y no con el código de la app ----------

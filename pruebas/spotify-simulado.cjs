@@ -2601,7 +2601,7 @@ const ESCENARIOS = {
     const g = await leerGuardado(p);
     ok(g && g.n === h.amp.length && g.pods === h.ampPods.length, 'guardado en este navegador: toda la música y los pódcast', g && [g.n, g.pods]);
     ok(g && g.claves.join(',') === 'v,subido,canciones,artistaDe,ids,artistas,t,ms,c,f,x,shows,pt,pms,ps,pf', 'se guarda lo justo: cuándo, cuánto, qué canción, de quién y cómo sonó', g?.claves);
-    ok(g && !/192\.0\.2|example\.com|Vídeo de prueba|Audiolibro/.test(g.texto), 'ni la IP, ni vídeos, ni audiolibros');
+    ok(g && !/192\.0\.2|example\.com/.test(g.texto) && /Audiolibro de prueba/.test(g.texto), 'ni la IP ni el correo; el audiolibro y el pódcast en vídeo, con los pódcast');
     let d = await desborde(p);
     ok(d.scroll <= 0 && !d.fuera.length, 'sin desborde', d);
     await captura(p, 'historial-escritorio', { completa: true });
@@ -2737,6 +2737,31 @@ const ESCENARIOS = {
     const d = await desborde(p);
     ok(d.scroll <= 0 && !d.fuera.length, 'sin desborde', d);
     await captura(p, 'historial-poco-escritorio', { completa: true });
+    ok(errs.length === 0, 'sin errores de consola', errs);
+    await ctx.close();
+  },
+
+  async historialSinNombre(b) {
+    // Spotify deja a veces escuchas con todo en blanco menos cuándo y cuánto: son minutos tuyos y no se pueden perder.
+    const h = hist();
+    const S = escenario({ ahora: 'nada', recientes: 'vacio' });
+    const { ctx, p, errs } = await abrir(b, S, { hash: '#historial', dsf: 2 });
+    await p.waitForSelector('.subir');
+    await subir(p, h.sinNombre);
+    await esperarHistorial(p);
+    const e = HIST.esperado(HIST.plano(h.amp.slice(0, 3)), []);
+    const min = await txt(p, '#hero-min');
+    ok(min === HIST.num(e.min + 15), 'los 15 minutos sin nombre suman a tus minutos', [min, HIST.num(e.min + 15)]);
+    const frase = await txt(p, '.hero-text p');
+    ok(frase.includes('15 minutos los apuntó Spotify sin decir qué sonó: cuentan aquí, pero en ningún top.'), 'y lo dice', frase);
+    const artistas = await p.$$eval('#t1 > li, #t2 > li', (n) => n.map((li) => li.textContent.trim()));
+    ok(artistas.length === new Set(h.amp.slice(0, 3).map((x) => x.c.artista)).size && artistas.every((x) => x), 'en el cartel, solo los artistas con nombre', artistas);
+    const g = await leerGuardado(p);
+    ok(g && g.n === 3 && g.claves.includes('nt') && g.claves.includes('nms'), 'se guardan aparte (cuándo y cuánto)', g && [g.n, g.claves]);
+    // Subirlo otra vez no las cuenta dos veces.
+    await subir(p, h.sinNombre);
+    await p.waitForFunction(() => /No había nada nuevo/.test(document.querySelector('#estado')?.textContent ?? ''));
+    ok((await txt(p, '#hero-min')) === HIST.num(e.min + 15), 'subido dos veces, cuentan una', await txt(p, '#hero-min'));
     ok(errs.length === 0, 'sin errores de consola', errs);
     await ctx.close();
   },
