@@ -6,6 +6,7 @@ import './css/sonando.css';
 import './css/panel.css';
 import './css/app.css';
 import './css/wrapped.css';
+import './css/amigos.css';
 import './css/ancho.css';
 import './css/bordes.css';
 import { ApiError, getMe, soltarFreno, type User } from './api';
@@ -28,7 +29,9 @@ import { pintarAdmin } from './views/admin';
 import { pintarArtistas } from './views/artistas';
 import { pintarBiblioteca } from './views/biblioteca';
 import { pintarCanciones } from './views/canciones';
-import { pintarCompat } from './views/compat';
+import { miTarjeta, pintarCompat } from './views/compat';
+import { pintarAmigos } from './views/amigos';
+import { subirTarjeta, tocaSubir } from './amigos';
 import { pintarClave } from './views/clave';
 import { pintarEntrar } from './views/entrar';
 import { pintarHistorial } from './views/historial';
@@ -44,6 +47,8 @@ function leerHash(): { tab: Tab; sub: string } {
   const [h, ...resto] = location.hash.slice(1).split('/');
   // Compatibilidad no es una pestaña de la barra: se llega desde Inicio o con el enlace de un amigo.
   if (h === 'compatibilidad') return { tab: 'compatibilidad', sub: resto.join('/') };
+  // El enlace de amigo de otro (#amigo/<código>): se abre en Amigos, que pregunta si quieres añadirle.
+  if (h === 'amigo') return { tab: 'amigos', sub: (resto[0] ?? '').toLowerCase() };
   // El panel de administración tampoco: solo se llega escribiendo #admin (y solo deja entrar a quien está en ADMIN_IDS).
   if (h === 'admin') return { tab: 'admin', sub: resto.join('/') };
   if (!TABS.some(([id]) => id === h)) return { tab: 'inicio', sub: '' };
@@ -131,6 +136,7 @@ function pintarVista(enfocar: boolean, suave = false) {
   else if (tab === 'recientes') pintarRecientes(vista, con);
   else if (tab === 'biblioteca') pintarBiblioteca(vista, con, state.sub);
   else if (tab === 'compatibilidad') pintarCompat(vista, con, state.sub);
+  else if (tab === 'amigos') pintarAmigos(vista, con, state.sub);
   else if (tab === 'admin') pintarAdmin(vista, state.sub);
   else pintarHistorial(vista);
   const nombre = TABS.find(([id]) => id === tab)?.[1] ?? (tab === 'admin' ? 'Administración' : 'Compatibilidad');
@@ -184,6 +190,8 @@ async function arrancar(vuelta?: string) {
   // Después de pintar: si la pestaña es Recientes, comparten la misma petición.
   apuntarRecientes();
   conNube();
+  // Con amigos, tu tarjeta de gustos se pone al día en la nube de vez en cuando (si no, se sube al abrir Amigos).
+  if (state.tab !== 'amigos' && tocaSubir()) setTimeout(() => { void miTarjeta().then(subirTarjeta).catch(() => {}); }, 20_000);
   // Si se vuelve de dar el permiso del segundo plano, se le entrega a la nube y luego se trae lo que apuntó.
   void entregarLlave().then((ok) => { if (ok) { ultimaNube = -Infinity; conNube(); } });
 }

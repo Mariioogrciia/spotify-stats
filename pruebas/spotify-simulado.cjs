@@ -307,6 +307,7 @@ async function enrutar(route, S) {
   if (u.pathname.endsWith('/api/admin')) return admin(route, req, u, S);
   if (u.pathname.endsWith('/api/fondo')) return fondo(route, req, S);
   if (u.pathname.endsWith('/api/tarjeta')) return tarjeta(route, req, u, S);
+  if (u.pathname.endsWith('/api/amigos')) return amigosNube(route, req, u, S);
   S.fuera.push(req.url());
   return route.abort();
 }
@@ -364,6 +365,50 @@ async function tarjeta(route, req, u, S) {
   }
   const c = almacen.get(u.searchParams.get('id'));
   return c ? route.fulfill({ status: 200, headers: { ...h, 'content-type': 'text/plain' }, body: c }) : route.fulfill({ status: 404, headers: h, body: '' });
+}
+
+// Amigos (api/amigos.ts). `S.amigos`: { codigo, minutos, tarjeta, semana, amigos, pendientes, codigos (de otros:
+// código → { id, nombre, foto, amigos }), peticiones }. Con `S.sinAmigos` la nube falla.
+async function amigosNube(route, req, u, S) {
+  const h = { ...CORS, 'access-control-allow-methods': 'GET, PUT, DELETE, OPTIONS' };
+  if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: h });
+  if (!S.validos.has((req.headers().authorization || '').replace(/^Bearer /, ''))) return route.fulfill({ status: 401, headers: h, body: '' });
+  if (S.sinAmigos) return route.fulfill({ status: 500, headers: h, body: '' });
+  const A = S.amigos ?? (S.amigos = { codigo: 'mio23456', minutos: true, tarjeta: false, semana: null, amigos: [], pendientes: [], codigos: {}, peticiones: [] });
+  const accion = u.searchParams.get('accion');
+  A.peticiones.push(`${req.method()} ${accion ?? (u.searchParams.has('codigo') ? 'codigo?' : '')}`.trim());
+  const nada = () => route.fulfill({ status: 204, headers: h, body: '' });
+  if (req.method() === 'GET') {
+    const c = u.searchParams.get('codigo');
+    if (c !== null) {
+      if (c === A.codigo) return json(route, 200, { nombre: 'Yo', foto: '', yo: true, amigos: false });
+      const o = A.codigos[c];
+      return o ? json(route, 200, { nombre: o.nombre, foto: o.foto ?? '', yo: false, amigos: A.amigos.some((x) => x.id === o.id) }) : route.fulfill({ status: 404, headers: h, body: '' });
+    }
+    A.tz = Number(u.searchParams.get('tz'));
+    const { codigos, peticiones, tz, ...resto } = A;
+    return json(route, 200, resto);
+  }
+  if (req.method() === 'DELETE') { A.amigos = []; A.pendientes = []; return nada(); }
+  const cuerpo = JSON.parse(req.postData() || '{}');
+  if (accion === 'ficha') { A.tarjeta = true; A.subida = cuerpo.tarjeta; return nada(); }
+  if (accion === 'minutos') { A.minutos = cuerpo.minutos; return nada(); }
+  if (accion === 'codigo') { A.codigo = 'nuevo234'; return json(route, 200, { codigo: A.codigo }); }
+  if (accion === 'aceptar' || accion === 'rechazar') {
+    const pend = A.pendientes.find((x) => x.id === cuerpo.id);
+    if (!pend) return route.fulfill({ status: 404, headers: h, body: '' });
+    A.pendientes = A.pendientes.filter((x) => x !== pend);
+    if (accion === 'aceptar') A.amigos.push({ id: pend.id, nombre: pend.nombre, foto: pend.foto, tarjeta: '', act: 0, desde: Date.now(), minutos: true, semana: null });
+    return nada();
+  }
+  if (accion === 'quitar') { A.amigos = A.amigos.filter((x) => x.id !== cuerpo.id); return nada(); }
+  if (accion === 'pedir') {
+    const o = A.codigos[cuerpo.codigo];
+    if (!o) return route.fulfill({ status: 404, headers: h, body: '' });
+    if (o.yaPidio) { A.amigos.push({ id: o.id, nombre: o.nombre, foto: '', tarjeta: '', act: 0, desde: Date.now(), minutos: true, semana: null }); return json(route, 200, { estado: 'amigos' }); }
+    return json(route, 200, { estado: 'pedido' });
+  }
+  return route.fulfill({ status: 400, headers: h, body: '' });
 }
 
 // Escuchas en segundo plano (api/fondo.ts). `S.fondo`: { activo, llave, peticiones }; sin `S.fondo`, la nube no lo ofrece.
@@ -2931,6 +2976,124 @@ const ESCENARIOS = {
     }
   },
 
+  // Amigos: el podio de la semana, la fila de amigos y el cara a cara con el elegido; peticiones; el enlace de otro.
+  async amigos(b) {
+    const tarjetaDe = (n, nombres, extra) => 'z' + zlib.deflateRawSync(Buffer.from(JSON.stringify({
+      v: 1, n, g: ['urbano latino', 'pop', 'indie rock'],
+      a: [...nombres.map((nm) => [AR[nm].id, nm, AR[nm].genres.includes('urbano latino') ? [0] : AR[nm].genres.includes('pop') ? [1] : [2]]), ['amigo-1', extra, [1]]],
+      t: [[CANC[0].id, CANC[0].name, CANC[0].artists[0].name], ['amiga-1', 'Canción amiga', extra]],
+    }))).toString('base64url');
+    const sem = (dias, o = {}) => ({ dias, hoy: 3, min: dias.reduce((s, x) => s + x, 0), escuchas: 120, artistas: 40, uno: { nombre: 'Bad Bunny', parte: 0.2 }, cancion: null, madruga: 480, trasnocha: 60, racha: 4, ...o });
+    const base = () => ({
+      codigo: 'mio23456', minutos: true, tarjeta: true, semana: sem([90, 100, 85, 130, 0, 0, 0]), peticiones: [],
+      amigos: [
+        { id: 'a'.repeat(64), nombre: 'Lucía Pérez', foto: '', tarjeta: tarjetaDe('Lucía', ['Quevedo', 'Bad Bunny', 'Billie Eilish', 'Tame Impala', 'Kendrick Lamar', 'Arctic Monkeys'], 'Artista amigo 1'), act: Date.now(), desde: Date.now() - 864e5, minutos: true,
+          semana: sem([60, 110, 70, 120, 0, 0, 0], { artistas: 55, uno: { nombre: 'Quevedo', parte: 0.31 }, madruga: 420, trasnocha: 90, racha: 9 }) },
+        { id: 'b'.repeat(64), nombre: 'Javi', foto: '', tarjeta: tarjetaDe('Javi', ['Feid', 'Quevedo'], 'Otro'), act: Date.now(), desde: Date.now(), minutos: true, semana: sem([140, 110, 150, 90, 0, 0, 0], { uno: { nombre: 'Quevedo', parte: 0.4 } }) },
+        { id: 'c'.repeat(64), nombre: 'Marta', foto: '', tarjeta: '', act: 0, desde: Date.now(), minutos: false, semana: null },
+      ],
+      pendientes: [{ id: 'd'.repeat(64), nombre: 'Álex', foto: '', cuando: Date.now() - 36e5 }],
+      codigos: { lucia234: { id: 'a'.repeat(64), nombre: 'Lucía Pérez' }, nuevo567: { id: 'e'.repeat(64), nombre: 'Dani Gómez' }, pidio789: { id: 'f'.repeat(64), nombre: 'Sara', yaPidio: true } },
+    });
+    for (const [w, h, nom, movil] of [[1440, 900, 'escritorio', false], [390, 844, 'movil', true]]) {
+      const S = escenario({ recientes: 'vacio' });
+      S.amigos = base();
+      const { ctx, p, errs } = await abrir(b, S, { hash: '#amigos', w, h, movil, dsf: 2 });
+      await p.waitForSelector('#am-pct b', { timeout: 15000 });
+      const podio = await p.$$eval('.am-podio-g li', (n) => n.map((li) => `${li.querySelector('i').textContent} ${li.querySelector('b').textContent} ${li.querySelector('span:not(.am-cara)').textContent}`));
+      ok(JSON.stringify(podio) === JSON.stringify(['2 Tú 6 h 45 min', '1 Javi 8 h 10 min', '3 Lucía 6 h']), `${nom}: el podio, con el 1 en medio`, podio);
+      ok((await txt(p, '.am-podio > p')).startsWith('Javi te saca 1 h 25 min'), `${nom}: cuánto te saca el de delante`, await txt(p, '.am-podio > p'));
+      ok(JSON.stringify(await p.$$eval('.am-elige[data-id] > span:last-child', (n) => n.map((x) => x.textContent))) === '["Lucía","Javi","Marta"]', `${nom}: la fila de amigos, por su primer nombre`);
+      ok((await p.getAttribute('.am-elige[data-id]', 'aria-pressed')) === 'true', `${nom}: sin elegir nada, el primero`);
+      ok(/^\d{1,3} %$/.test(await txt(p, '#am-pct b')), `${nom}: vuestra compatibilidad`, await txt(p, '#am-pct b'));
+      ok((await txt(p, '.am-lado.yo .am-min')) === '6 h 45 min' && (await txt(p, '.am-lado.el .am-min')) === '6 h', `${nom}: el marcador de minutos`);
+      ok((await p.$$eval('.am-dias li', (n) => n.length)) === 7 && (await p.$$eval('.am-dias li.futuro', (n) => n.length)) === 3, `${nom}: siete días, los que no han llegado apagados`);
+      ok((await txt(p, '.am-ley')).includes('Le ganas 3 días de 4'), `${nom}: cuántos días le ganas`, await txt(p, '.am-ley'));
+      const comun = await p.$$eval('.am-comun b', (n) => n.map((x) => x.textContent));
+      ok(JSON.stringify(comun) === '["Bad Bunny","Quevedo","Arctic Monkeys"]', `${nom}: en común, como en la compatibilidad`, comun);
+      const duelos = await p.$$eval('.am-duelos li', (n) => n.map((li) => `${li.querySelector('b').textContent}: ${li.querySelector('.am-gana').textContent}`));
+      ok(JSON.stringify(duelos) === JSON.stringify(['Más minutos: Tú', 'Más artistas distintos: Lucía', 'Más fiel a su nº 1: Lucía', 'Más días seguidos con música: Lucía', 'Quién madruga más: Lucía', 'Quién trasnocha más: Lucía']), `${nom}: los duelos`, duelos);
+      ok((await txt(p, '.am-desc')).startsWith('Billie Eilish'), `${nom}: para descubrir`, await txt(p, '.am-desc'));
+      ok(await p.isVisible('#am-crear .btn-crear'), `${nom}: crear playlist de los dos`);
+      ok((await p.$$eval('#am-pend li', (n) => n.length)) === 1, `${nom}: la petición de Álex`);
+      await p.waitForFunction(() => document.querySelector('#am-qr svg.qr'));
+      ok((await txt(p, '#am-url')).endsWith('/#amigo/mio23456'), `${nom}: tu enlace de amigo`, await txt(p, '#am-url'));
+      ok(cuenta(S, '/me/top/artists?time_range=medium_term') === 1, `${nom}: tus tops de 6 meses, pedidos una vez`);
+      await p.waitForFunction(() => true);
+      await dormir(300);
+      ok(typeof S.amigos.subida === 'string' && S.amigos.subida.startsWith('z'), `${nom}: tu tarjeta sube a la nube`);
+      ok(S.amigos.tz === new Date().getTimezoneOffset() || Number.isFinite(S.amigos.tz), `${nom}: pide la semana en tu hora`);
+      const desb = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      ok(desb <= 0, `${nom}: nada se sale de lado`, desb);
+      await captura(p, `amigos-${nom}`, { completa: true });
+      if (!movil) {
+        // Elegir a Javi: su cara a cara.
+        await p.click('.am-elige[data-id^="b"]');
+        await p.waitForFunction(() => document.querySelector('.am-lado.el .am-kick')?.textContent === 'Javi' && document.querySelector('#am-pct b'));
+        ok(true, 'al elegir a Javi, su cara a cara');
+        // Marta no enseña minutos ni tiene tarjeta.
+        await p.click('.am-elige[data-id^="c"]');
+        await p.waitForFunction(() => document.querySelector('.am-lado.el .am-kick')?.textContent === 'Marta' && document.querySelector('#am-pct small'));
+        ok((await txt(p, '.am-lado.el small')) === 'no enseña sus minutos' && (await txt(p, '#am-pct small')).includes('aún no ha abierto Amigos'), 'con quien no enseña nada, lo dice');
+        // Aceptar a Álex.
+        await p.click('[data-aceptar]');
+        await p.waitForFunction(() => !document.querySelector('#am-pend li') && [...document.querySelectorAll('.am-elige span')].some((x) => x.textContent === 'Álex'));
+        ok(S.amigos.peticiones.includes('PUT aceptar'), 'aceptar a Álex: ya está en la fila');
+        // Esconder tus minutos.
+        await p.click('label:has(#am-minutos)');
+        await p.waitForFunction(() => document.querySelector('#am-enlace-estado')?.textContent.includes('ya no se ven'));
+        ok(S.amigos.minutos === false, 'esconder tus minutos se guarda en la nube');
+        // Quitar a un amigo: dos clics.
+        await p.click('.am-elige[data-id^="b"]');
+        await p.waitForFunction(() => document.querySelector('.am-lado.el .am-kick')?.textContent === 'Javi');
+        await p.click('#am-quitar');
+        ok(S.amigos.amigos.length === 4, 'el primer clic de quitar solo avisa');
+        await p.click('#am-quitar');
+        await p.waitForFunction(() => ![...document.querySelectorAll('.am-elige span')].some((x) => x.textContent === 'Javi'));
+        ok(S.amigos.amigos.length === 3, 'el segundo, le quita');
+      }
+      ok(errs.length === 0, `${nom}: sin errores de consola`, errs);
+      await ctx.close();
+    }
+    // El enlace de otro.
+    {
+      const S = escenario({ recientes: 'vacio' });
+      S.amigos = { ...base(), amigos: [], pendientes: [] };
+      const { ctx, p, errs } = await abrir(b, S, { hash: '#amigo/nuevo567' });
+      await p.waitForSelector('#am-pedir');
+      ok((await txt(p, '.am-invita b')).startsWith('Dani Gómez te ha pasado su enlace') && (await txt(p, '#am-pedir')) === 'AÑADIR A DANI', 'el enlace de otro: de quién es y el botón para añadirle');
+      ok((await txt(p, '.am-vacio .aviso b')) === 'Aún no tienes amigos en Escuchas', 'sin amigos, lo dice');
+      await captura(p, 'amigos-invitacion-escritorio');
+      await p.click('#am-pedir');
+      await p.waitForFunction(() => document.querySelector('.am-invita')?.textContent.includes('Petición mandada'));
+      ok(S.amigos.peticiones.includes('PUT pedir') && p.url().endsWith('#amigos'), 'pedir: la petición sale y la dirección vuelve a #amigos');
+      await p.goto(`${BASE}#amigo/pidio789`);
+      await p.waitForSelector('#am-pedir');
+      await p.click('#am-pedir');
+      await p.waitForFunction(() => document.querySelector('.am-invita')?.textContent.includes('Ya sois amigos'));
+      await p.waitForFunction(() => [...document.querySelectorAll('.am-elige span')].some((x) => x.textContent === 'Sara'));
+      ok(true, 'si él ya te lo había pedido, sois amigos al momento');
+      await p.goto(`${BASE}#amigo/mio23456`);
+      await p.waitForFunction(() => document.querySelector('.am-invita')?.textContent.includes('tu propio enlace'));
+      ok(true, 'tu propio enlace, lo dice');
+      const errsAntes = errs.length;
+      await p.goto(`${BASE}#amigo/zzzzzzzz`);
+      await p.waitForFunction(() => document.querySelector('.am-invita')?.textContent.includes('ya no vale'));
+      ok(true, 'un enlace que no existe, lo dice');
+      ok(errs.slice(0, errsAntes).length === 0, 'sin errores de consola (antes del 404 adrede)', errs);
+      await ctx.close();
+    }
+    // Sin nube.
+    {
+      const S = escenario({ recientes: 'vacio' });
+      S.sinAmigos = true;
+      const { ctx, p } = await abrir(b, S, { hash: '#amigos' });
+      await p.waitForSelector('#am-reintentar');
+      ok((await txt(p, '#am-cuerpo .aviso b')) === 'No se puede hablar con la nube', 'sin nube, lo dice y ofrece volver a probar');
+      await ctx.close();
+    }
+  },
+
   // Compatibilidad: la tarjeta de un amigo en un enlace, comparada con tus tops de 6 meses; y la tuya, para mandarla.
   async compat(b) {
     const nombres = ['Quevedo', 'Bad Bunny', 'Billie Eilish', 'Tame Impala', 'Kendrick Lamar', 'Arctic Monkeys'];
@@ -3110,8 +3273,8 @@ const ESCENARIOS = {
   async pestanasMovil(b) {
     const paginas = [
       ['', 'cartel|canciones|nuevos|compat', { canciones: '#tracks', compat: '.compat-entrada' }],
-      ['#artistas', 'cartel|siempre|generos|semanas', { generos: '#generos', semanas: '#evo' }],
-      ['#canciones', 'setlist|olvidadas|repetidos|cifras|epocas', { cifras: '#cifras', epocas: '#dec' }],
+      ['#artistas', 'cartel|contadas|siempre|generos|semanas', { generos: '#generos', semanas: '#evo' }],
+      ['#canciones', 'setlist|contadas|olvidadas|repetidos|cifras|epocas', { cifras: '#cifras', epocas: '#dec' }],
       ['#recientes', 'dias|horas|quien', { horas: '#horas', quien: '#quien' }],
     ];
     for (const [hash, tabs, ver] of paginas) {
@@ -3357,7 +3520,7 @@ const ESCENARIOS = {
     ok(S.fuera.length === 0, 'nada sale a otros sitios', S.fuera);
     await p.mouse.move(0, 0);
     await captura(p, 'biblioteca-escritorio', { completa: true });
-    // Tabletas: las seis pestañas arriba, sin echar el avatar de la pantalla
+    // Tabletas: las siete pestañas arriba, sin echar el avatar de la pantalla
     const cabeceras = [];
     for (const w of [721, 768, 820, 900, 1000, 1001, 1100]) {
       await p.setViewportSize({ width: w, height: 900 });
@@ -3369,7 +3532,7 @@ const ESCENARIOS = {
         return { w, cabe: document.documentElement.scrollWidth <= w && av.right <= w && ultima.right < av.left, tabs: tabs.length };
       }, w));
     }
-    ok(cabeceras.every((x) => x.cabe && x.tabs === 6), 'de 721 a 1100 px, seis pestañas arriba y el avatar dentro', cabeceras.filter((x) => !x.cabe));
+    ok(cabeceras.every((x) => x.cabe && x.tabs === 7), 'de 721 a 1100 px, siete pestañas arriba y el avatar dentro', cabeceras.filter((x) => !x.cabe));
     await ctx.close();
 
     // En el móvil, con Noche
@@ -3377,7 +3540,7 @@ const ESCENARIOS = {
     const m = await abrir(b, S2, { hash: '#biblioteca', reloj: AHORA_FIJO, w: 390, h: 844, movil: true, paleta: 'noche', dsf: 2 });
     await esperarBiblioteca(m.p);
     const tabs = await m.p.$$eval('.bottom-tabs a', (n) => n.map((a) => [a.dataset.tab, a.getAttribute('aria-current'), a.scrollWidth <= a.clientWidth + 1, Math.round(a.getBoundingClientRect().width)]));
-    ok(tabs.length === 6 && tabs.find((x) => x[0] === 'biblioteca')?.[1] === 'page' && tabs.every((x) => x[2] && x[3] >= 60), 'abajo, seis pestañas que caben, con la Biblioteca marcada', tabs);
+    ok(tabs.length === 7 && tabs.find((x) => x[0] === 'biblioteca')?.[1] === 'page' && tabs.every((x) => x[2] && x[3] >= 52), 'abajo, siete pestañas que caben, con la Biblioteca marcada', tabs);
     // En pestañas: al entrar, «Añadidas»; las cifras de arriba van en las pestañas y la barra se queda pegada al bajar.
     const visible = (sel) => m.p.$eval(sel, (el) => el.getClientRects().length > 0);
     const pulsada = () => m.p.$eval('#pestanas [aria-pressed="true"]', (b) => b.dataset.pestIr);

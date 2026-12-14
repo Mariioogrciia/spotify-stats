@@ -4,25 +4,11 @@
 //   PUT  (con tu sesión de Spotify) → cuerpo: el código largo («z…»/«j…») → { id }
 //   GET  ?id=<id> (sin sesión: basta con tener el enlace) → el código largo, en texto
 import { get, put } from '@vercel/blob';
-import { inflateRawSync } from 'node:zlib';
-import { json, quien, responder } from './_comun.js';
+import { esTarjeta, json, quien, responder } from './_comun.js';
 
 const MAX = 16 * 1024;
 const ID = /^[A-Za-z0-9_-]{10}$/;
 const ruta = (id: string) => `tarjetas/${id}.txt`;
-
-/** Que sea de verdad una tarjeta de Escuchas (y no cualquier cosa guardada a nuestra costa). */
-function esTarjeta(codigo: string): boolean {
-  if (!/^[zj][A-Za-z0-9_-]+$/.test(codigo)) return false;
-  try {
-    const bytes = Buffer.from(codigo.slice(1), 'base64url');
-    const texto = (codigo[0] === 'z' ? inflateRawSync(bytes, { maxOutputLength: 256 * 1024 }) : bytes).toString('utf8');
-    const t = JSON.parse(texto);
-    return t?.v === 1 && typeof t.n === 'string' && Array.isArray(t.a) && Array.isArray(t.t) && Array.isArray(t.g);
-  } catch {
-    return false;
-  }
-}
 
 export function OPTIONS(req: Request) {
   return responder(req, 204);
