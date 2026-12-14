@@ -1,14 +1,18 @@
-// El reloj del segundo plano: cada hora (lo llama .github/workflows/segundo-plano.yml; el cron de Vercel gratis solo
-// deja una vez al día) pide a Spotify lo último que sonó en cada cuenta con el segundo plano activo y lo apunta en su
-// diario de la nube. Spotify solo da las 50 últimas: una hora no da para tantas canciones.
-// Si el proyecto tiene CRON_SECRET, hay que llamarlo con «Authorization: Bearer <CRON_SECRET>». Sin él, cualquiera puede
-// llamarlo, pero entre una vuelta y otra tienen que pasar 10 minutos: no hace daño, solo adelanta la recogida.
+// El reloj del segundo plano: una vez por hora pide a Spotify lo último que sonó en cada cuenta con el segundo plano
+// activo y lo apunta en su diario de la nube. Spotify solo da las 50 últimas: una hora no da para tantas canciones.
+// Lo despiertan varios a la vez porque el cron de GitHub se salta muchas horas: 24 crons de Vercel (el plan gratis solo
+// deja crons diarios, así que hay uno por hora; copia en docs/nube/vercel.json) y .github/workflows/segundo-plano.yml
+// (cada 10 min, de refuerzo). Da igual cuántos llamen: entre una
+// vuelta de verdad y la siguiente tienen que pasar 50 minutos (si no, responde 429 sin tocar Spotify), así que cada
+// cuenta gasta como mucho una petición de cuota por hora.
+// Si el proyecto tiene CRON_SECRET, hay que llamarlo con «Authorization: Bearer <CRON_SECRET>» (el cron de Vercel ya lo
+// manda solo). Sin él, cualquiera puede llamarlo, pero el freno de 50 minutos vale igual: solo adelantaría la recogida.
 import { get, list, put } from '@vercel/blob';
 import { json, responder } from './_comun.js';
 import { apuntarEnNube, guardarLlave, hayClave, leerLlave, LlaveMuerta, recientes, renovar } from './_fondo.js';
 
 const RELOJ = 'fondo/_reloj.json';
-const ENTRE = 10 * 60_000;
+const ENTRE = 50 * 60_000;
 
 async function recoger(req: Request): Promise<Response> {
   const secreto = process.env.CRON_SECRET?.trim();
