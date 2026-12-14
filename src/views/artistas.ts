@@ -37,7 +37,7 @@ export function pintarArtistas(vista: HTMLElement, { alCaducar }: { alCaducar: (
       <button class="more" type="button" id="ver" aria-controls="t4" aria-expanded="false" hidden></button>
     </section>
     <section class="card" id="contadas" data-pest="contadas" aria-labelledby="contadas-h">
-      <div class="sec-head"><div><h2 id="contadas-h">Desde que vinculaste tu cuenta</h2><p id="contadas-sub"></p></div></div>
+      <div class="sec-head"><div><h2 id="contadas-h">Contadas por la app</h2><p id="contadas-sub"></p></div></div>
       <div id="contadas-cuerpo" aria-busy="true">${'<span class="sk sk-fila" aria-hidden="true"></span>'.repeat(5)}</div>
       <p class="privado">${icon('clock')}<span>Lo cuenta la app con tu diario de escuchas, también con la app cerrada (la nube lo apunta cada hora). Lo de antes de vincular está en tu <a href="#historial">Historial</a> cuando subes tu descarga de datos.</span></p>
     </section>
@@ -186,6 +186,7 @@ function pintarCartel(vista: HTMLElement, tops: Record<TimeRange, Artist[]>, r: 
   ver(arts.length, arts.length > A_LA_VISTA);
   ajustarTextos(vista);
   void rellenar(vista);
+  void pintarRanking(q('contadas-cuerpo'), q('contadas-sub'), 'artistas');
 }
 
 /** Cuántos artistas de tu top tocan cada género: los cinco con más. Los géneros van tal como los da Spotify. */

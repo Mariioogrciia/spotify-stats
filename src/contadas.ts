@@ -4,14 +4,18 @@
 import { cargarDiario, versionDiario } from './diario';
 import { UMBRAL, type Apunte } from './history';
 import { num } from './graficos';
-import { state } from './store';
+import { PERIODO, state } from './store';
 import { esc, icon } from './ui';
 
 export interface Cuenta { veces: number; ms: number }
 export interface Contadas {
-  /** Cuándo empezó la primera escucha del diario (ms), o null si aún no hay ninguna. */
+  /** Cuándo empezó la primera escucha del diario (ms): el día que vinculaste. null si aún no hay ninguna. */
+  vinculo: number | null;
+  /** Desde cuándo cuentan estas cifras: el día que vinculaste o, si es después, el principio del periodo. */
   desde: number | null;
-  /** Escuchas de 30 s o más y minutos de todo el diario. */
+  /** Si el periodo empieza después de vincular (solo se cuenta lo del periodo). */
+  recortado: boolean;
+  /** Escuchas de 30 s o más y minutos de lo contado. */
   total: Cuenta;
   /** Por nombre de artista en minúsculas (los que colaboran también suman). */
   artistas: Map<string, Cuenta & { nombre: string }>;
@@ -25,8 +29,8 @@ const bajo = (s: string) => s.trim().toLocaleLowerCase('es');
 export const claveCancion = (nombre: string, artista: string) => `${bajo(nombre)}|${bajo(artista)}`;
 
 /** Cuenta el diario: cada escucha dura lo que la canción o, si la siguiente empezó antes, hasta entonces (como el Historial). */
-export function contar(apuntes: Apunte[]): Contadas {
-  const r: Contadas = { desde: null, total: { veces: 0, ms: 0 }, artistas: new Map(), porId: new Map(), porNombre: new Map() };
+export function contar(apuntes: Apunte[], inicio = -Infinity): Contadas {
+  const r: Contadas = { vinculo: null, desde: null, recortado: false, total: { veces: 0, ms: 0 }, artistas: new Map(), porId: new Map(), porNombre: new Map() };
   const sumar = <T extends Cuenta>(m: Map<string, T>, k: string, ms: number, nuevo: () => T) => {
     let x = m.get(k);
     if (!x) m.set(k, (x = nuevo()));
@@ -35,7 +39,9 @@ export function contar(apuntes: Apunte[]): Contadas {
   };
   apuntes.forEach((x, i) => {
     const ms = x.m ?? Math.max(0, Math.min(x.d, i ? x.f - apuntes[i - 1].f : Infinity));
-    r.desde ??= x.f - ms;
+    r.vinculo ??= x.f - ms;
+    if (x.f - ms < inicio) { r.recortado = true; return; }
+    r.desde ??= r.recortado ? inicio : x.f - ms;
     r.total.ms += ms;
     if (ms >= UMBRAL) r.total.veces++;
     for (const a of new Set([x.a, ...(x.o ?? [])].map((n) => n.trim()).filter(Boolean))) {
@@ -48,16 +54,30 @@ export function contar(apuntes: Apunte[]): Contadas {
 }
 
 const cuentaActual = () => state.user?.account_id || state.user?.id || '';
-let guardadas: { cuenta: string; version: number; p: Promise<Contadas> } | null = null;
+let guardadas: { cuenta: string; version: number; p: Promise<Apunte[]> } | null = null;
 
-/** Lo contado de la cuenta con la que has entrado. Se vuelve a leer solo si el diario ha apuntado algo. */
+// Lo que llega de la nube (las escuchas que apunta cada hora) avisa con `diario` sin pasar por apuntar(): se vuelve a leer.
+addEventListener('diario', () => { guardadas = null; });
+
+/** El principio del periodo elegido (4 semanas, 6 meses o 1 año), en ms. */
+const inicioPeriodo = () => Date.now() - PERIODO[state.range].dias * 864e5;
+
+/**
+ * Lo contado de la cuenta con la que has entrado, dentro del periodo elegido (si vinculaste antes de que empiece) o
+ * desde que vinculaste. El diario se vuelve a leer solo si ha apuntado algo.
+ */
 export function contadas(): Promise<Contadas> {
-  const cuenta = cuentaActual(), version = versionDiario();
-  if (guardadas?.cuenta === cuenta && guardadas.version === version) return guardadas.p;
-  const p = (cuenta ? cargarDiario(cuenta) : Promise.resolve([])).catch(() => [] as Apunte[]).then(contar);
-  guardadas = { cuenta, version, p };
-  return p;
+  const cuenta = cuentaActual(), version = versionDiario(), inicio = inicioPeriodo();
+  if (guardadas?.cuenta !== cuenta || guardadas.version !== version) {
+    guardadas = { cuenta, version, p: (cuenta ? cargarDiario(cuenta) : Promise.resolve([])).catch(() => [] as Apunte[]) };
+  }
+  return guardadas.p.then((a) => contar(a, inicio));
 }
+
+/** «en las últimas 4 semanas (desde el 16 de noviembre de 2026)» o «desde el 8 de diciembre de 2026, cuando vinculaste tu cuenta». */
+const frasePeriodo = (c: Contadas) => (c.recortado
+  ? `${PERIODO[state.range].en} (desde el ${fechaDesde(c.desde!)})`
+  : `desde el ${fechaDesde(c.desde!)}, cuando vinculaste tu cuenta`);
 
 /** «12 de diciembre de 2026». */
 export const fechaDesde = (ms: number) => new Date(ms).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -89,12 +109,17 @@ export async function rellenar(raiz: HTMLElement) {
     const corto = !el.classList.contains('cont-largo');
     el.innerHTML = c.desde === null ? '' : `${icon('clock')}${esc(textoCuenta(x, corto))}`;
     el.classList.toggle('cont-cero', !x || !x.veces);
-    el.title = c.desde === null ? '' : `Contado por la app desde el ${fechaDesde(c.desde)}`;
+    el.title = c.desde === null ? '' : `Contado por la app ${frasePeriodo(c)}`;
   }
+  const per = PERIODO[state.range];
   for (const el of raiz.querySelectorAll<HTMLElement>('[data-cont-desde]')) {
+    const orden = `<strong>El orden</strong> es el que da Spotify para ${per.titulo.charAt(0).toLowerCase() + per.titulo.slice(1)}, sin cifras.`;
     el.innerHTML = c.desde === null
-      ? `${icon('clock')}<span>La app aún no ha apuntado ninguna escucha. En cuanto suene algo, aquí verás cuántas veces y cuántos minutos.</span>`
-      : `${icon('clock')}<span>Veces y minutos <strong>contados por la app desde el ${fechaDesde(c.desde)}</strong>, cuando vinculaste tu cuenta. Spotify solo da el orden de tu top, sin cifras.</span>`;
+      ? `${icon('clock')}<span>${orden} Las veces y minutos los cuenta la app con lo que vaya apuntando: aún no ha apuntado ninguna escucha.</span>`
+      : c.recortado
+        ? `${icon('clock')}<span>${orden} <strong>Las veces y minutos</strong> los cuenta la app ${per.en}, desde el ${fechaDesde(c.desde)}.</span>`
+        : `${icon('clock')}<span>${orden} <strong>Las veces y minutos</strong> los cuenta la app desde el ${fechaDesde(c.desde)}, cuando vinculaste tu cuenta${c.vinculo! >= Date.now() - PERIODO.short_term.dias * 864e5
+          ? ': como es menos de lo que mira Spotify, salen iguales en 4 semanas, 6 meses y 1 año' : ''}.</span>`;
     el.hidden = false;
   }
 }
@@ -114,23 +139,22 @@ export async function pintarRanking(cont: HTMLElement, sub: HTMLElement, tipo: '
   if (!cont.isConnected) return;
   cont.removeAttribute('aria-busy');
   if (c.desde === null) {
-    sub.textContent = 'Lo que la app cuenta desde que vinculaste tu cuenta.';
+    sub.textContent = c.vinculo === null ? 'Lo que la app cuenta desde que vinculaste tu cuenta.' : `Nada contado ${PERIODO[state.range].en}.`;
     cont.innerHTML = '<p class="vacio">La app aún no ha apuntado ninguna escucha. Pon algo en Spotify y vuelve en un rato.</p>';
     return;
   }
-  const desde = fechaDesde(c.desde);
   const total = `${num(c.total.veces)} ${c.total.veces === 1 ? 'escucha' : 'escuchas'} y ${num(c.total.ms / 60_000)} min en total`;
   const filas = tipo === 'artistas'
     ? [...c.artistas.values()].sort((x, y) => y.ms - x.ms || y.veces - x.veces).slice(0, cuantas)
       .map((x) => ({ nombre: x.nombre, por: '', url: '', veces: x.veces, ms: x.ms, valor: x.ms }))
     : [...c.porNombre.values()].filter((x) => x.veces > 0).sort((x, y) => y.veces - x.veces || y.ms - x.ms).slice(0, cuantas)
       .map((x) => ({ nombre: x.n, por: x.a, url: x.id ? `https://open.spotify.com/track/${encodeURIComponent(x.id)}` : '', veces: x.veces, ms: x.ms, valor: x.veces }));
-  sub.textContent = `${tipo === 'artistas' ? 'Por minutos' : 'Por veces'}, desde el ${desde}, cuando vinculaste tu cuenta: ${total}.`;
+  sub.textContent = `${tipo === 'artistas' ? 'Por minutos' : 'Por veces'}, ${frasePeriodo(c)}: ${total}.`;
   const max = Math.max(1, ...filas.map((x) => x.valor));
   cont.innerHTML = filas.length
     ? `<ol class="cont-rank">${filas.map((x, i) => {
       const nm = x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.nombre)}</a>` : esc(x.nombre);
       return `<li><span class="n">${i + 1}</span><span class="q"><b title="${esc(x.nombre)}">${nm}</b>${x.por ? `<span class="by">${esc(x.por)}</span>` : ''}<i style="width:${((x.valor / max) * 100).toFixed(1)}%" aria-hidden="true"></i></span><span class="v">${esc(textoCuenta(x))}</span></li>`;
     }).join('')}</ol>`
-    : '<p class="vacio">Aún nada ha sonado 30 segundos o más desde que vinculaste.</p>';
+    : '<p class="vacio">Aún nada ha sonado 30 segundos o más en lo que cuenta la app.</p>';
 }

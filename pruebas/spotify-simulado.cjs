@@ -3919,7 +3919,19 @@ const ESCENARIOS = {
     const mejorA = [...porA].sort((x, y) => y[1].ms - x[1].ms || y[1].v - x[1].v)[0];
     const { ctx, p, errs } = await abrir(b, S, { hash: '#artistas', dsf: 2 });
     await p.waitForSelector('#t1 .cont:not(:empty)', { timeout: 15000 });
-    ok(/^Veces y minutos contados por la app desde el \d+ de \S+ de \d{4}, cuando vinculaste tu cuenta/.test(await txt(p, '#cartel .cont-desde')), 'artistas: dice desde qué fecha cuenta', await txt(p, '#cartel .cont-desde'));
+    ok(/^El orden es el que da Spotify para tus últimas 4 semanas, sin cifras\. Las veces y minutos los cuenta la app desde el \d+ de \S+ de \d{4}, cuando vinculaste tu cuenta: .*iguales en 4 semanas, 6 meses y 1 año/.test(await txt(p, '#cartel .cont-desde')), 'artistas: separa el orden de Spotify y lo que cuenta la app, con la fecha', await txt(p, '#cartel .cont-desde'));
+    // Un periodo que empieza después de vincular: solo cuenta lo de dentro (el diario de prueba es de varios días).
+    const antes = await txt(p, '#contadas-sub');
+    await p.evaluate(() => { const r = indexedDB.open('escuchas'); r.onsuccess = () => {
+      const st = r.result.transaction('historial', 'readwrite').objectStore('historial'), g = st.get('diario:usuario-prueba');
+      g.onsuccess = () => { const e = g.result.e.map((x, i) => (i < 5 ? { ...x, f: x.f - 40 * 864e5 } : x)).sort((a, b) => a.f - b.f); st.put({ v: 1, e }, 'diario:usuario-prueba').onsuccess = () => { r.result.close(); dispatchEvent(new CustomEvent('diario', { detail: 'usuario-prueba' })); }; };
+    }; });
+    await p.waitForFunction((a) => document.querySelector('#contadas-sub')?.textContent !== a, antes, { timeout: 5000 }).catch(() => {});
+    ok(/los cuenta la app en las últimas 4 semanas, desde el /.test(await txt(p, '#cartel .cont-desde')), 'artistas: vinculado antes del periodo, cuenta solo el periodo', await txt(p, '#cartel .cont-desde'));
+    ok(/^Por minutos, en las últimas 4 semanas \(desde el /.test(await txt(p, '#contadas-sub')), 'artistas: la pestaña dice que es del periodo', await txt(p, '#contadas-sub'));
+    await p.click('.seg button[data-range="long_term"]');
+    await p.waitForFunction(() => /desde el .*cuando vinculaste/.test(document.querySelector('#contadas-sub')?.textContent ?? ''), null, { timeout: 8000 }).catch(() => {});
+    ok(/cuando vinculaste tu cuenta/.test(await txt(p, '#contadas-sub')), 'artistas: con 1 año, otra vez desde que vinculaste', await txt(p, '#contadas-sub'));
     const caps = await p.$$eval('#t1 li, #t2 li, #t3 li', (ls) => ls.map((l) => [l.querySelector('.nm')?.textContent, l.querySelector('.cont')?.textContent]));
     const bien = caps.filter(([nm, c]) => {
       const o = porA.get(nm);

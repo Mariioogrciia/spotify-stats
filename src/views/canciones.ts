@@ -41,7 +41,7 @@ export function pintarCanciones(vista: HTMLElement, { alCaducar }: { alCaducar: 
       ${botonCrear('crear-top', 'GUARDAR ESTE TOP COMO PLAYLIST')}
     </section>
     <section class="card" id="contadas" data-pest="contadas" aria-labelledby="contadas-h">
-      <div class="sec-head"><div><h2 id="contadas-h">Desde que vinculaste tu cuenta</h2><p id="contadas-sub"></p></div></div>
+      <div class="sec-head"><div><h2 id="contadas-h">Contadas por la app</h2><p id="contadas-sub"></p></div></div>
       <div id="contadas-cuerpo" aria-busy="true">${'<span class="sk sk-fila" aria-hidden="true"></span>'.repeat(5)}</div>
       <p class="privado">${icon('clock')}<span>Lo cuenta la app con tu diario de escuchas, también con la app cerrada (la nube lo apunta cada hora). Cuenta una vez cada escucha de 30 segundos o más. Lo de antes de vincular está en tu <a href="#historial">Historial</a> cuando subes tu descarga de datos.</span></p>
     </section>
@@ -216,6 +216,7 @@ function pintarSetlist(vista: HTMLElement, tops: Record<TimeRange, Track[]>, r: 
   ver(tracks.length, tracks.length > A_LA_VISTA);
   ajustarTextos(vista);
   void rellenar(vista);
+  void pintarRanking(q('contadas-cuerpo'), q('contadas-sub'), 'canciones');
 }
 
 /** Repetidos: los artistas con más canciones en tu top (cuentan también las colaboraciones). */
