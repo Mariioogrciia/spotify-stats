@@ -93,9 +93,9 @@ const EXPLICA = explicacion('De dónde sale esto', [
   'Spotify solo deja ver tus <strong>50 últimas canciones</strong>, y apunta cada una cuando acaba, a veces con unos minutos de retraso.',
   'Lo que suena ahora <strong>se suma en directo</strong>: los minutos suben solos mientras escuchas, sin recargar la página.',
   'Para ir más atrás está el <a href="#historial">Historial</a>: cada vez que abres la app, estas 50 se guardan en tu diario de escuchas.',
-]);
+], true);
 
-const PESTANAS: Pestanas = [['dias', 'Día a día'], ['horas', 'A qué hora'], ['quien', 'Quién suena'], ['info', 'De dónde sale']];
+const PESTANAS: Pestanas = [['dias', 'Día a día'], ['horas', 'A qué hora'], ['quien', 'Quién suena']];
 
 export function pintarRecientes(vista: HTMLElement, { alCaducar }: { alCaducar: () => void }) {
   ultimos = null;
@@ -103,8 +103,8 @@ export function pintarRecientes(vista: HTMLElement, { alCaducar }: { alCaducar: 
     <div class="title-row">
       <div><h1>Recientes</h1><p class="sub" id="sub">Tus últimas escuchas, agrupadas en sesiones.</p></div>
     </div>
-    ${EXPLICA.replace('<aside ', '<aside data-pest="info" ')}
-    <section class="card hero hero-foto-fuera" id="hero" aria-label="Tu último día con música"></section>
+    ${EXPLICA}
+    <section class="card hero hero-foto-fuera hero-ligero" id="hero" aria-label="Tu último día con música"></section>
     ${htmlPestanas('recientes', PESTANAS, 'Qué parte de tus recientes')}
     <div class="two" id="ritmo" hidden>
       <section class="card" data-pest="horas">
@@ -312,7 +312,7 @@ async function pintarHero(hero: HTMLElement, dia: number, lista: Sesion[], vigen
   const titulo = `Minutos por hora, ${en}`;
   hero.removeAttribute('aria-busy');
   hero.innerHTML = `${img}
-    <div class="hero-text"><span class="fig" data-fit="96">${durText(ms)}</span>
+    <div class="hero-text"><span class="hero-eti">${icon('clock')} Tu último día con música</span><span class="fig" data-fit="72">${durText(ms)}</span>
       <p><strong>De música ${esc(en)}</strong>, en ${cuantos(xs.length, 'canción', 'canciones')}.${quien}</p>
       <figure class="chart"><div class="horas"></div><figcaption>${esc(titulo)}. Cada canción cuenta lo que sonó: entera o hasta que la pasaste.</figcaption>
       ${tabla(titulo, ['Hora', 'Minutos'], porHora.flatMap((m, h) => (m > 0 ? [[`${h}:00`, `${Math.round(m)} min`]] : [])))}</figure></div>`;

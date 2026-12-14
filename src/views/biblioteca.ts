@@ -163,8 +163,8 @@ function pintarResumen(ctx: Ctx) {
   const { vista } = ctx;
   vista.innerHTML = `
     <div class="title-row"><div><h1>Tu biblioteca</h1><p class="sub">Tus playlists, tus me gusta y los artistas que sigues.</p></div></div>
-    <section class="card hero hero-mini" id="hero" aria-label="Tu primer me gusta" aria-busy="true">${esqueletoHero()}</section>
-    ${htmlPestanas('biblioteca', PESTANAS, 'Qué parte de tu biblioteca')}
+    <section class="card hero hero-mini hero-ligero" id="hero" aria-label="Tu primer me gusta" aria-busy="true">${esqueletoHero()}</section>
+    ${htmlPestanas('biblioteca', PESTANAS, 'Qué parte de tu biblioteca', true)}
     <div class="stats en-pestanas" id="stats">${stat('mg', 'Me gusta')}${stat('pls', 'Playlists')}${stat('sig', 'Artistas que sigues')}${stat('alb', 'Álbumes guardados')}</div>
     ${htmlAnadidas()}
     <section class="card" id="pls" data-pest="playlists" aria-busy="true">
@@ -360,7 +360,7 @@ function pintarHero(hero: HTMLElement, x: SavedTrack | null, total: number) {
   const t = x.track, url = enlace(t.external_urls), cuando = Date.parse(x.added_at);
   const desde = total > 1 ? `; desde entonces, ${cuantos(total - 1, 'canción', 'canciones')} más` : '';
   hero.innerHTML = `${foto(t.album?.images, 400, { cls: 'hero-art', alt: `Portada de ${t.album?.name || t.name}`, lazy: false })}
-    <div class="hero-text"><a class="nm" data-fit="128" href="${esc(url)}" ${FUERA} title="${esc(t.name)}">${esc(t.name)}</a>
+    <div class="hero-text"><span class="hero-eti">${icon('corazon')} Tu primer me gusta</span><a class="nm" data-fit="72" href="${esc(url)}" ${FUERA} title="${esc(t.name)}">${esc(t.name)}</a>
       <p><strong>Tu primer me gusta.</strong> De ${esc(conPunto(nombres(t)))}${Number.isFinite(cuando) ? ` Lo guardaste el ${esc(fecha(cuando))}${desde}.` : ''}</p>
       <div class="actions"><a class="btn btn-ink" href="${esc(url)}" ${FUERA}>ESCUCHAR EN SPOTIFY ${icon('out')}</a></div></div>`;
   ajustarTextos(hero);
@@ -483,7 +483,7 @@ function pintarPlaylist(ctx: Ctx, id: string) {
   vista.innerHTML = `
     <a class="volver" href="#biblioteca">${icon('atras')}Tu biblioteca</a>
     <div class="title-row"><div><h1 id="pl-h1">Playlist</h1><p class="sub" id="sub"></p></div></div>
-    <section class="card hero" id="hero" aria-label="La playlist" aria-busy="true">${esqueletoHero()}</section>
+    <section class="card hero hero-ligero" id="hero" aria-label="La playlist" aria-busy="true">${esqueletoHero()}</section>
     <div class="stats" id="stats" hidden></div>
     <div class="two" id="pl-dos" hidden>
       <section class="card">
@@ -534,7 +534,7 @@ function pintarDetalle(ctx: Ctx, d: PlaylistEntera, ver: Ver) {
   q('pl-h1').textContent = mia ? 'Tu playlist' : tipo === 'colabora' ? `Colaboras en la de ${deQuien(p)}` : `Playlist de ${deQuien(p)}`;
   hero.removeAttribute('aria-busy');
   const cabeza = `${foto(p.images ?? undefined, 400, { cls: 'hero-art', alt: `Portada de ${p.name}`, lazy: false })}
-    <div class="hero-text"><a class="nm" data-fit="128" href="${esc(url)}" ${FUERA} title="${esc(p.name)}">${esc(p.name)}</a>${desc ? `<p class="pl-desc">${esc(desc)}</p>` : ''}`;
+    <div class="hero-text"><span class="hero-eti">${icon('lib')} Playlist</span><a class="nm" data-fit="72" href="${esc(url)}" ${FUERA} title="${esc(p.name)}">${esc(p.name)}</a>${desc ? `<p class="pl-desc">${esc(desc)}</p>` : ''}`;
   const boton = `<div class="actions"><a class="btn btn-ink" href="${esc(url)}" ${FUERA}>ABRIR EN SPOTIFY ${icon('out')}</a></div></div>`;
   if (!d.dentro) {
     q('sub').textContent = d.total ? cuantos(d.total, 'canción', 'canciones') : '';

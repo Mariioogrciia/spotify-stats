@@ -24,7 +24,7 @@ export function pintarArtistas(vista: HTMLElement, { alCaducar }: { alCaducar: (
       <div><h1>Tus artistas</h1><p class="sub" id="sub"></p></div>
       ${segHtml()}
     </div>
-    <section class="card hero hero-mini" id="hero" aria-label="Tu nº 1"></section>
+    <section class="card hero hero-mini hero-ligero" id="hero" aria-label="Tu nº 1"></section>
     ${htmlPestanas('artistas', PESTANAS, 'Qué parte de tus artistas')}
     <section class="card" id="cartel" data-pest="cartel">
       <div class="sec-head"><div><h2>Tu cartel completo</h2><p id="cartel-sub"></p></div></div>
@@ -128,9 +128,10 @@ function pintarCartel(vista: HTMLElement, tops: Record<TimeRange, Artist[]>, r: 
     if (salto > sube) { sube = salto; k = i; }
   });
   const a = arts[k], url = esc(enlace(a.external_urls)), j = antes(a);
-  let frase = '', fuerte = `Tu nº 1 ${PERIODO[r].en}.`;
+  let frase = '', fuerte = `Tu nº 1 ${PERIODO[r].en}.`, eti = `${icon('mic')} Tu nº 1`;
   if (k > 0 && j !== undefined) {
     fuerte = `El que más sube ${PERIODO[r].en}.`;
+    eti = `${icon('up')} El que más sube`;
     frase = j < 0 ? `Ni salía en tu top de ${DE_COMPARA[r]}: entra directo al nº ${k + 1}.`
       : `Del nº ${j + 1} al nº ${k + 1} frente a ${DE_COMPARA[r]}.`;
   } else if (otro && j !== undefined) {
@@ -141,7 +142,7 @@ function pintarCartel(vista: HTMLElement, tops: Record<TimeRange, Artist[]>, r: 
   const p = Object.fromEntries(RANGES.map(([x]) => [x, puestoArtista(a, tops[x])])) as Record<TimeRange, number>;
   hero.setAttribute('aria-label', k ? 'El que más sube' : 'Tu nº 1');
   hero.innerHTML = `${foto(a.images, 400, { cls: 'hero-art', alt: `Foto de ${a.name}`, lazy: false, icono: 'mic' })}
-    <div class="hero-text"><a class="nm" data-fit="128" href="${url}" ${FUERA} title="${esc(a.name)}">${esc(a.name)}</a>
+    <div class="hero-text"><span class="hero-eti">${eti}</span><a class="nm" data-fit="72" href="${url}" ${FUERA} title="${esc(a.name)}">${esc(a.name)}</a>
       <p><strong>${fuerte}</strong>${frase ? ` ${esc(frase)}` : ''}</p>
       ${puestos3(p)}
       <div class="actions"><a class="btn btn-ink" href="${url}" ${FUERA}>ESCUCHAR EN SPOTIFY ${icon('out')}</a></div></div>`;

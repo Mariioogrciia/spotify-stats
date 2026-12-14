@@ -1,4 +1,5 @@
 import '@fontsource-variable/big-shoulders-display';
+import '@fontsource-variable/inter';
 import './css/base.css';
 import './css/sonando.css';
 import './css/panel.css';
@@ -17,6 +18,7 @@ import { activarSolo, entregarLlave } from './fondo';
 import { colorDeBarra, seguirAlSistema } from './paleta';
 import { marcarPestana, pintarShell, quitarShell } from './shell';
 import { montarSonando, pararSonando } from './sonando';
+import { plegarAlBajar } from './plegar';
 import { conFlip } from './flip';
 import { seguirTops } from './frescos';
 import { clearCache, state, TABS, type Tab } from './store';
@@ -238,6 +240,7 @@ document.fonts.addEventListener('loadingdone', () => ajustarTextos());
 seguirAlSistema();
 seguirApuntando();
 seguirTops();
+plegarAlBajar();
 // Tops nuevos de Spotify con la pestaña abierta: se vuelve a pintar sin subir arriba, con lo que se había abierto
 // («Ver los 50») otra vez abierto, y cada artista o canción se desliza a su puesto nuevo.
 addEventListener('tops', () => {

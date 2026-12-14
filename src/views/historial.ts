@@ -67,7 +67,7 @@ const EXPLICA = explicacion('De dónde sale tu historial', [
   'El diario y tu descarga se guardan <strong>en este navegador y en la nube de Escuchas</strong>, para verlos igual en todos tus dispositivos. El dueño de la app puede ver lo que hay en la nube. «Borrar mi historial» lo quita de los dos sitios. Más en <a href="privacidad.html">Privacidad</a>.',
   'Lo que suena ahora <strong>se suma en directo</strong> a tus minutos, sin recargar la página.',
   '<strong>Saltadas</strong> son las que pasas antes de 30 segundos. Spotify no las da en tus últimas escuchas, así que el diario solo cuenta las que saltas <strong>con la app abierta</strong> (si pasas varias muy seguidas, alguna se puede escapar). La descarga de datos sí las trae todas.',
-]);
+], true);
 
 // ---- Fechas en cristiano ----
 const fecha = (ms: number, conAnio = true) =>
@@ -92,7 +92,7 @@ export function pintarHistorial(vista: HTMLElement) {
   const v = versionDiario();
   if (cargado?.cuenta === cuenta && cargado.version === v) { pintar(vista, cuenta); return; }
   const yo = ++turno;
-  vista.innerHTML = `${cabeceraVacia()}<section class="card hero hero-num" aria-busy="true"><div class="hero-text" aria-hidden="true"><span class="sk sk-nm"></span><span class="sk sk-l"></span><span class="sk sk-l corta"></span></div></section>`;
+  vista.innerHTML = `${cabeceraVacia()}<section class="card hero hero-num hero-ligero" aria-busy="true"><div class="hero-text" aria-hidden="true"><span class="sk sk-nm"></span><span class="sk sk-l"></span><span class="sk sk-l corta"></span></div></section>`;
   // Si ya se había leído lo descargado, solo cambia el diario: lo subido sin poder guardarse no se pierde.
   const base = cargado?.cuenta === cuenta ? Promise.resolve(cargado.base) : cargarHistorial(cuenta);
   // Sin IndexedDB (algunos modos privados) se puede subir igual; solo que no se queda guardado.
@@ -257,7 +257,7 @@ async function procesar(vista: HTMLElement, cuenta: string, ficheros: File[]) {
 
 // ---------- Con historial ----------
 
-const PESTANAS: Pestanas = [['artistas', 'Artistas'], ['canciones', 'Canciones'], ['cuando', 'Cuándo'], ['como', 'Cómo escuchas'], ['logros', 'Logros'], ['podcast', 'Pódcast'], ['info', 'De dónde sale']];
+const PESTANAS: Pestanas = [['artistas', 'Artistas'], ['canciones', 'Canciones'], ['cuando', 'Cuándo'], ['como', 'Cómo escuchas'], ['logros', 'Logros'], ['podcast', 'Pódcast']];
 
 function pintarDatos(vista: HTMLElement, cuenta: string, h: Historial, mensaje: string) {
   if (anioElegido !== null && !h.anios.includes(anioElegido)) anioElegido = null;
@@ -269,17 +269,17 @@ function pintarDatos(vista: HTMLElement, cuenta: string, h: Historial, mensaje: 
     <div class="title-row">
       <div class="title-txt"><h1>Tu historial</h1><p class="sub">${esc(sub)}</p>
         <div class="estado" id="estado" role="status">${mensaje}</div></div>
-      <button class="btn btn-line" type="button" id="upd">${icon('subir')} ${h.soloDiario ? 'SUBIR TU DESCARGA' : 'ACTUALIZAR DATOS'}</button>
+      <button class="btn btn-ink" type="button" id="upd">${icon('subir')} ${h.soloDiario ? 'SUBIR TU DESCARGA' : 'ACTUALIZAR DATOS'}</button>
       <input type="file" id="fichero" accept="${ACEPTA}" multiple hidden>
     </div>
-    ${EXPLICA.replace('<aside ', '<aside data-pest="info" ')}
+    ${EXPLICA}
     ${h.anios.length > 1 ? `<div class="chips anios" role="group" aria-label="Año" id="anios">${[null, ...h.anios].map((y) =>
       `<button type="button" data-anio="${y ?? 'todo'}" aria-pressed="${y === anioElegido}">${y ?? 'Todo'}</button>`).join('')}</div>` : ''}
-    <section class="card hero hero-num" id="hero" aria-label="Tus minutos"></section>
+    <section class="card hero hero-num hero-ligero" id="hero" aria-label="Tus minutos"></section>
     <section class="card wr-entrada" id="wr-card" aria-labelledby="wr-h"><div><h2 id="wr-h"></h2><p>En historias, una cifra por pantalla, y al final un cartel para guardar y compartir.</p></div>
       <button class="btn btn-ink" type="button" id="wr-abrir">VER TU WRAPPED</button></section>
     <div class="stats" id="stats"></div>
-    ${htmlPestanas('historial', PESTANAS, 'Qué parte de tu historial')}
+    ${htmlPestanas('historial', PESTANAS, 'Qué parte de tu historial', true)}
     <section class="card" id="cartel" data-pest="artistas">
       <div class="sec-head"><div><h2 id="cartel-h">Tu cartel histórico</h2><p>Los artistas a los que más minutos has dado.</p></div><button class="more" type="button" id="ver-art" aria-controls="art-100" aria-expanded="false" hidden></button></div>
       <ol class="tiles big" id="t1"></ol>
@@ -415,32 +415,54 @@ function pintarAnio(vista: HTMLElement, h: Historial, ver: Ver) {
 /** Lo que suma la cifra grande sin lo de en directo (para el año o para todo). */
 let heroMs = 0, heroUltimoMs = 0;
 
+/**
+ * Las columnas del bloque de los minutos: por año o por mes y, con menos de tres meses, por día (una sola barra de
+ * diciembre no decía nada). Por día, hasta hoy si el periodo llega a hoy, para que lo de en directo caiga en su sitio.
+ */
+function columnasHero(r: Resumen) {
+  const enMeses = r.unidad === 'mes' ? r.periodos.length : Infinity;
+  if (enMeses >= 3 || !r.porDia.size) {
+    return { titulo: r.unidad === 'anio' ? 'Minutos por año' : r.anio === null ? 'Minutos por mes' : `Minutos por mes de ${r.anio}`,
+      cab: r.unidad === 'anio' ? 'Año' : 'Mes', unidad: r.unidad, cols: r.periodos.map((p) => ({ clave: p.clave, ms: p.ms, nombre: nombrePeriodo(r, p.clave) })) };
+  }
+  const claves = [...r.porDia.keys()], d0 = Math.min(...claves);
+  const hoy = Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 864e5);
+  const llegaHoy = r.anio === null || r.anio === new Date().getFullYear();
+  const d1 = Math.max(...claves, llegaHoy ? hoy : -Infinity);
+  const cols = [];
+  for (let d = d0; d <= d1; d++) cols.push({ clave: d, ms: r.porDia.get(d) ?? 0, nombre: fechaDia(d) });
+  return { titulo: 'Minutos por día', cab: 'Día', unidad: 'dia' as const, cols };
+}
+
 function pintarHero(el: HTMLElement, r: Resumen, h: Historial) {
+  const ch = columnasHero(r), cols = ch.cols;
   heroMs = r.ms;
-  heroUltimoMs = r.periodos[r.periodos.length - 1]?.ms ?? 0;
+  heroUltimoMs = cols[cols.length - 1]?.ms ?? 0;
   const min = r.ms / 60000, dias = min / 1440, ini = new Date(r.desde);
   const cuando = r.anio === null ? `desde ${MESES[ini.getMonth()]} de ${ini.getFullYear()}` : `en ${r.anio}`;
   // Seguidos: en días desde dos y en horas desde hora y media; con menos, ya lo dicen los minutos.
   const seguidos = dias >= 2 ? ` Si los pusieras seguidos, serían ${num(dias)} días.`
     : min >= 90 ? ` Si los pusieras seguidos, serían ${num(min / 60)} horas.` : '';
   const podcast = r.podcastMs >= 60000 ? ` Aparte, ${cuantos(Math.round(r.podcastMs / 60000), 'minuto', 'minutos')} de pódcast.` : '';
-  const titulo = r.unidad === 'anio' ? 'Minutos por año' : r.anio === null ? 'Minutos por mes' : `Minutos por mes de ${r.anio}`;
-  const n = r.periodos.length;
+  const titulo = ch.titulo;
+  const n = cols.length;
   // Con muchas columnas no caben todos los rótulos: un año sí y otro no (o uno de cada cinco), o un mes de cada tres.
+  // Por día: el primero, el último y uno por semana en medio (como mucho).
   const etiqueta = (i: number) => {
-    const k = r.periodos[i].clave;
-    if (r.unidad === 'anio') return n <= 10 || k % (n <= 20 ? 2 : 5) === 0 ? String(k) : '';
+    const k = cols[i].clave;
+    if (ch.unidad === 'anio') return n <= 10 || k % (n <= 20 ? 2 : 5) === 0 ? String(k) : '';
+    if (ch.unidad === 'dia') return i === 0 || i === n - 1 || (n > 14 && i % 7 === 0 && n - 1 - i >= 4) || n <= 7 ? fechaDia(k, false).replace(/ de /, ' ').replace(/^(\d+ \S{3})\S*/, '$1') : '';
     return n <= 13 || (k % 12) % 3 === 0 ? MESES[k % 12].slice(0, 3) : '';
   };
-  el.innerHTML = `<div class="hero-text"><span class="fig" data-fit="120" id="hero-min">${num(min)}</span>
+  el.innerHTML = `<div class="hero-text"><span class="hero-eti">${icon('chart')} Tus minutos</span><span class="fig" data-fit="88" id="hero-min">${num(min)}</span>
       <p><strong>Minutos de música</strong> ${cuando}.${seguidos}${podcast}</p>${
       h.ampliado ? '' : h.soloDiario
         ? `<p class="hero-nota">Es tu diario: lo que la app ha apuntado desde el ${esc(fecha(h.g.t[0] * 1000 - h.g.ms[0]))}, cada vez que la abres. Sube tu descarga de datos para verlo desde el primer día.</p>`
         : '<p class="hero-nota">Es tu último año, el de los datos de la cuenta. Con el historial ampliado lo verías desde el primer día.</p>'}</div>
     <figure class="chart"><div class="columnas"></div><figcaption>${esc(`${titulo}, del ${fecha(r.desde)} al ${fecha(r.hasta)}.`)}</figcaption>
-      ${tabla(titulo, [r.unidad === 'anio' ? 'Año' : 'Mes', 'Minutos'], r.periodos.map((p) => [nombrePeriodo(r, p.clave), num(p.ms / 60000)]))}</figure>`;
-  const max = r.periodos.reduce((m, p, i, a) => (p.ms > a[m].ms ? i : m), 0);
-  columnas(el.querySelector<HTMLElement>('.columnas')!, r.periodos.map((p) => ({ valor: p.ms / 60000, tip: `${minutos(p.ms / 60000)}|${nombrePeriodo(r, p.clave)}` })), {
+      ${tabla(titulo, [ch.cab, 'Minutos'], cols.map((p) => [p.nombre, num(p.ms / 60000)]))}</figure>`;
+  const max = cols.reduce((m, p, i, a) => (p.ms > a[m].ms ? i : m), 0);
+  columnas(el.querySelector<HTMLElement>('.columnas')!, cols.map((p) => ({ valor: p.ms / 60000, tip: `${minutos(p.ms / 60000)}|${p.nombre}` })), {
     alto: 190, titulo, etiqueta, cifras: new Set([max, n - 1]), formato: num,
     marca: 'var(--on-paper)', eje: 'var(--on-paper-2)', valor: 'var(--on-paper)', linea: 'color-mix(in srgb, var(--on-paper) 35%, transparent)',
   });

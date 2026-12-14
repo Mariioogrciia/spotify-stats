@@ -387,9 +387,10 @@ async function imagenCartel(r: Resumen, h: Historial): Promise<Blob> {
   cv.width = W; cv.height = H;
   const x = cv.getContext('2d')!;
   await document.fonts.load("900 100px 'Big Shoulders Display Variable'");
+  await Promise.all([400, 700, 800].map((w) => document.fonts.load(`${w} 40px 'Inter Variable'`)));
   await document.fonts.ready;
   const display = (px: number, peso = 900) => `${peso} ${px}px 'Big Shoulders Display Variable', 'Arial Narrow', sans-serif`;
-  const sans = (px: number, peso = 700) => `${peso} ${px}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
+  const sans = (px: number, peso = 700) => `${peso} ${px}px 'Inter Variable', "Helvetica Neue", Helvetica, Arial, sans-serif`;
   /** Recorta con «…» si no cabe en `ancho`. */
   const corta = (s: string, ancho: number) => {
     let t = s;

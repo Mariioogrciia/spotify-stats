@@ -25,7 +25,7 @@ export function pintarCanciones(vista: HTMLElement, { alCaducar }: { alCaducar: 
       <div><h1>Tus canciones</h1><p class="sub" id="sub"></p></div>
       ${segHtml()}
     </div>
-    <section class="card hero hero-mini" id="hero" aria-label="Tu canción nº 1"></section>
+    <section class="card hero hero-mini hero-ligero" id="hero" aria-label="Tu canción nº 1"></section>
     ${htmlPestanas('canciones', PESTANAS, 'Qué parte de tus canciones')}
     <section class="card" id="setlist" data-pest="setlist">
       <div class="sec-head"><div><h2>Tu setlist</h2><p id="setlist-sub"></p></div></div>
@@ -132,7 +132,7 @@ function pintarSetlist(vista: HTMLElement, tops: Record<TimeRange, Track[]>, r: 
   const t = tracks[0], url = esc(enlace(t.external_urls));
   const p = Object.fromEntries(RANGES.map(([x]) => [x, puestoCancion(t, tops[x])])) as Record<TimeRange, number>;
   hero.innerHTML = `${foto(t.album?.images, 400, { cls: 'hero-art', alt: `Portada de ${t.name}`, lazy: false })}
-    <div class="hero-text"><a class="nm" data-fit="128" href="${url}" ${FUERA} title="${esc(t.name)}">${esc(t.name)}</a>
+    <div class="hero-text"><span class="hero-eti">${icon('note')} Tu canción nº 1</span><a class="nm" data-fit="72" href="${url}" ${FUERA} title="${esc(t.name)}">${esc(t.name)}</a>
       <p><strong>La que más has puesto ${PERIODO[r].en}.</strong> De ${esc(nombres(t))} · ${fmtClock(t.duration_ms)}${t.explicit ? ' · Explícita' : ''}.</p>
       ${puestos3(p)}
       <div class="actions"><a class="btn btn-ink" href="${url}" ${FUERA}>ESCUCHAR EN SPOTIFY ${icon('out')}</a></div></div>`;

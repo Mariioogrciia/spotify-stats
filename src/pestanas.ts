@@ -1,7 +1,8 @@
-// Pestañas dentro de cada página, solo en el móvil (≤ 720 px): las páginas largas eran mucho scroll para llegar a
-// las estadísticas. La barra se queda pegada bajo la cabecera al bajar y se ve un apartado cada vez; al final de
-// cada uno, «Siguiente». En el escritorio no hay barra y se ve todo, como siempre (lo hace el CSS: .pest-fuera
-// solo esconde dentro del @media del móvil).
+// Pestañas dentro de cada página: las páginas largas eran mucho scroll para llegar a las estadísticas. La barra se
+// queda pegada bajo la cabecera al bajar y se ve un apartado cada vez; al final de cada uno, «Siguiente».
+// En el móvil (≤ 720 px) van en todas las páginas. En el escritorio solo en las larguísimas (Biblioteca e Historial,
+// con `siempre`); en las demás no hay barra y se ve todo (lo hace el CSS: .pest-fuera solo esconde dentro del
+// @media del móvil o con una barra .siempre a la vista).
 // Cada pieza de la página lleva data-pest="<clave>"; lo que no lo lleva (la portada, avisos…) se ve siempre.
 // Una pestaña cuyas piezas están todas escondidas (dentro de un [hidden], p. ej. sin datos) no sale en la barra.
 
@@ -12,9 +13,9 @@ export type Pestanas = readonly (readonly [string, string, string?])[];
 const elegida = new Map<string, string>();
 const vigilantes = new WeakMap<HTMLElement, MutationObserver>();
 
-export const htmlPestanas = (pagina: string, ps: Pestanas, etiqueta: string) => {
+export const htmlPestanas = (pagina: string, ps: Pestanas, etiqueta: string, siempre = false) => {
   const k = elegida.get(pagina) ?? ps[0][0];
-  return `<div class="chips pestanas" id="pestanas" role="group" aria-label="${etiqueta}">${
+  return `<div class="chips pestanas${siempre ? ' siempre' : ''}" id="pestanas" role="group" aria-label="${etiqueta}">${
     ps.map(([c, nombre, cn]) => `<button type="button" data-pest-ir="${c}" aria-pressed="${c === k}">${nombre}${cn ? ` <span class="cn" data-cn="${cn}"></span>` : ''}</button>`).join('')}</div>`;
 };
 export const htmlSiguiente = () => '<div class="pest-sig" id="pest-sig"></div>';
@@ -54,6 +55,7 @@ export function activarPestanas(vista: HTMLElement, pagina: string, ps: Pestanas
     const otra = vs[vs.findIndex(([x]) => x === k) + 1];
     const html = otra && vs.length > 1 ? `<button class="btn btn-ink" type="button" data-pest-ir="${otra[0]}">SIGUIENTE: ${otra[1].toUpperCase()} ›</button>` : '';
     if (sig.dataset.html !== html) { sig.dataset.html = html; sig.innerHTML = html; }
+    requestAnimationFrame(bordes);
     if (!cambia) return;
     // La pestaña elegida, a la vista en la barra (solo al cambiar: si no, no se podría deslizar); y si se había
     // bajado, al principio del apartado.
@@ -65,6 +67,15 @@ export function activarPestanas(vista: HTMLElement, pagina: string, ps: Pestanas
       if (scrollY > y) scrollTo({ top: y });
     }
   };
+  // Si la barra no cabe, un degradado en el borde por donde sigue avisa de que se puede deslizar.
+  const bordes = () => {
+    const m = barra.scrollWidth - barra.clientWidth;
+    const izq = m > 2 && barra.scrollLeft > 2, der = m > 2 && barra.scrollLeft < m - 2;
+    if (barra.classList.contains('sigue-izq') !== izq) barra.classList.toggle('sigue-izq', izq);
+    if (barra.classList.contains('sigue-der') !== der) barra.classList.toggle('sigue-der', der);
+  };
+  barra.addEventListener('scroll', bordes, { passive: true });
+  new ResizeObserver(bordes).observe(barra);
   // En la barra y en «Siguiente», que se crean con cada pintada (la vista se reutiliza: no debe acumular escuchas).
   for (const el of [barra, sig]) el.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-pest-ir]');

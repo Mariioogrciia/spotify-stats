@@ -5,7 +5,7 @@
 [hidden] { display: none !important; }
 .content:focus { outline: none; }
 /* «Saltar al contenido»: solo aparece al llegar con el teclado. */
-.saltar { position: fixed; z-index: 60; left: 12px; top: 12px; transform: translateY(-160%); background: var(--ink); color: var(--on-ink); border: 0; border-radius: 999px; padding: 10px 16px; font: 700 14px var(--sans); cursor: pointer; }
+.saltar { position: fixed; z-index: 60; left: 12px; top: 12px; transform: translateY(-160%); background: var(--ink); color: var(--on-ink); border: 0; border-radius: 999px; padding: 10px 16px; font: 700 var(--fs-2) var(--sans); cursor: pointer; }
 .saltar:focus-visible { transform: none; }
 
 /* ---- Fotos y portadas de Spotify: nunca se recortan ni se deforman. Si una no es cuadrada, va entera dentro del
@@ -68,16 +68,16 @@ img.art { object-fit: cover; aspect-ratio: 1; }
 /* ---- Avisos y vacíos ---- */
 .aviso { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 4px 14px; align-items: start; }
 .aviso > .ico { grid-row: span 3; width: 40px; height: 40px; padding: 8px; border-radius: 50%; background: var(--paper); color: var(--on-paper); }
-.aviso b { font: 800 26px/1.08 var(--display); color: var(--ink); padding-top: .04em; }
-.aviso p { color: var(--text-2); font-size: 15px; max-width: 62ch; }
+.aviso b { font: 800 var(--fs-5)/1.08 var(--display); color: var(--ink); padding-top: .04em; }
+.aviso p { color: var(--text-2); font-size: var(--fs-3); max-width: 62ch; }
 .aviso .btn { justify-self: start; margin-top: 10px; }
 .hero .aviso b, .entrar .hero .aviso b { color: var(--on-paper); }
 .hero .aviso p { color: var(--on-paper-2); }
 .hero .aviso > .ico { background: var(--on-paper); color: var(--paper); }
 .card.aviso { padding: 24px; }
-.vacio { align-self: center; color: var(--text-2); font-size: 15px; max-width: 46ch; }
+.vacio { align-self: center; color: var(--text-2); font-size: var(--fs-3); max-width: 46ch; }
 .hero.hero-vacio { grid-template-columns: minmax(0, 1fr); padding: 36px; }
-.hero-vacio .nm { font-size: 72px; white-space: normal; }
+.hero-vacio .nm { font-size: var(--fs-7); white-space: normal; }
 
 /* ---- Artistas y Canciones: el resto del top, lo que se mueve y las cifras ---- */
 .card > .more { margin-top: 16px; }
@@ -102,7 +102,7 @@ img.art { object-fit: cover; aspect-ratio: 1; }
 .hb .sin-foto { width: 32px; height: 32px; flex: none; }
 /* La canción más antigua, en pequeño bajo su rótulo: el año es la cifra. */
 .mini-stats li > span { min-width: 0; }
-.mini-stats .cual { display: block; margin-top: 2px; font-size: 13px; color: var(--text); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-stats .cual { display: block; margin-top: 2px; font-size: var(--fs-2); color: var(--text); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mini-stats .cual:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---- Recientes ---- */
@@ -115,18 +115,18 @@ img.art { object-fit: cover; aspect-ratio: 1; }
 /* ---- Historial ---- */
 .title-txt { min-width: 0; }
 /* Lo que pasa al subir: el avance, lo que se ha hecho o lo que ha fallado. Vacío no ocupa sitio. */
-.estado { display: grid; gap: 8px; font-size: 15px; color: var(--text); max-width: 62ch; }
+.estado { display: grid; gap: 8px; font-size: var(--fs-3); color: var(--text); max-width: 62ch; }
 .estado:not(:empty) { margin-top: 12px; }
 .estado progress { width: min(100%, 360px); height: 8px; accent-color: var(--mark); }
 .estado .ok { display: flex; gap: 8px; align-items: flex-start; }
 .estado .ok .ico { width: 20px; height: 20px; flex: none; color: var(--ink); margin-top: 1px; }
 /* Sin historial: los pasos a la izquierda y el sitio donde soltar el zip a la derecha. */
 .subir { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 32px; padding: 32px; }
-.subir h2 { font: 800 40px/1 var(--display); color: var(--ink); padding-top: .04em; }
-.pasos { padding-left: 22px; margin-top: 16px; display: grid; gap: 10px; font-size: 16px; max-width: 58ch; }
+.subir h2 { font: 800 var(--fs-6)/1 var(--display); color: var(--ink); padding-top: .04em; }
+.pasos { padding-left: 22px; margin-top: 16px; display: grid; gap: 10px; font-size: var(--fs-3); max-width: 58ch; }
 .pasos a { color: var(--ink); font-weight: 700; }
 .pasos a .ico { width: 15px; height: 15px; vertical-align: -2px; }
-.privado { display: flex; gap: 10px; align-items: flex-start; margin-top: 20px; font-size: 14px; color: var(--text-2); max-width: 58ch; }
+.privado { display: flex; gap: 10px; align-items: flex-start; margin-top: 20px; font-size: var(--fs-2); color: var(--text-2); max-width: 58ch; }
 .privado .ico { width: 20px; height: 20px; flex: none; color: var(--ink); }
 .subir .explica { background: var(--surface); margin-top: 20px; }
 .subir-zona { display: flex; flex-direction: column; min-width: 0; }
@@ -137,11 +137,11 @@ img.art { object-fit: cover; aspect-ratio: 1; }
 .soltar:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 3px; }
 .soltar[aria-disabled="true"] { opacity: .6; pointer-events: none; }
 .soltar-ico { width: 40px; height: 40px; color: var(--ink); }
-.soltar b { font: 800 30px/1.05 var(--display); color: var(--ink); padding-top: .04em; }
-.soltar span:not(.btn) { font-size: 14px; color: var(--text-2); overflow-wrap: anywhere; }
+.soltar b { font: 800 var(--fs-5)/1.05 var(--display); color: var(--ink); padding-top: .04em; }
+.soltar span:not(.btn) { font-size: var(--fs-2); color: var(--text-2); overflow-wrap: anywhere; }
 .soltar .btn { margin-top: 10px; }
 /* Con historial */
-.hero .hero-nota { font-size: 14px; margin-top: 10px; }
+.hero .hero-nota { font-size: var(--fs-2); margin-top: 10px; }
 .calor { margin-top: 14px; }
 .sec-head .more { margin-top: 0; flex: none; }
 .setlist .sk-cover { width: 48px; height: 48px; border-radius: 4px; }
@@ -156,19 +156,19 @@ img.art { object-fit: cover; aspect-ratio: 1; }
 /* Las listas de las 100, sin fotos: en dos columnas que se leen de arriba abajo (una en pantallas estrechas). */
 .lista100 { list-style: none; padding: 0; margin-top: 20px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(var(--filas, 50), auto); grid-auto-flow: column; column-gap: 32px; }
 .lista100 li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); }
-.lista100 .n { font: 800 20px/1 var(--display); color: var(--ink); text-align: right; padding-top: .04em; }
+.lista100 .n { font: 800 var(--fs-4)/1 var(--display); color: var(--ink); text-align: right; padding-top: .04em; }
 .lista100 .cual { min-width: 0; }
-.lista100 a { display: block; color: var(--ink); font-weight: 600; font-size: 15px; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lista100 a { display: block; color: var(--ink); font-weight: 600; font-size: var(--fs-3); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lista100 a:hover { text-decoration: underline; text-underline-offset: 3px; }
-.lista100 .por { display: block; font-size: 13px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lista100 .d { font-size: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lista100 .por { display: block; font-size: var(--fs-2); color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lista100 .d { font-size: var(--fs-2); color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 #can-100 { scroll-margin: calc(var(--head-h) + 16px) 0 16px; }
 /* Borrar el historial de este navegador, en dos pasos. */
-.borrar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 14px; color: var(--text-2); }
+.borrar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: var(--fs-2); color: var(--text-2); }
 .borrar > p { display: flex; gap: 8px; align-items: center; }
 .borrar .ico { width: 18px; height: 18px; flex: none; }
-.enlace { background: none; border: 0; padding: 4px 0; font: 600 14px var(--sans); color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.confirmar { flex-basis: 100%; display: grid; gap: 12px; justify-items: start; padding: 16px 18px; border-radius: 12px; background: var(--bg); color: var(--text); font-size: 15px; }
+.enlace { background: none; border: 0; padding: 4px 0; font: 600 var(--fs-2) var(--sans); color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.confirmar { flex-basis: 100%; display: grid; gap: 12px; justify-items: start; padding: 16px 18px; border-radius: 12px; background: var(--bg); color: var(--text); font-size: var(--fs-3); }
 .confirmar .actions { display: flex; gap: 10px; flex-wrap: wrap; }
 
 /* ---- Entrar ---- */
@@ -179,23 +179,23 @@ img.art { object-fit: cover; aspect-ratio: 1; }
 .entrar .hero p { max-width: 44ch; }
 .entrar .actions { margin-top: 26px; }
 .entrar .btn-ink .ico { width: 18px; height: 18px; }
-.entrar-nota { font-size: 14px !important; margin-top: 14px !important; }
+.entrar-nota { font-size: var(--fs-2) !important; margin-top: 14px !important; }
 .entrar .aviso { margin-top: 22px; }
 .entrar-cartel { display: grid; align-content: center; gap: 18px; padding: 36px 24px; border-radius: 12px; background: var(--bg); text-align: center; list-style: none; }
 .entrar-cartel .tier { font-family: var(--display); font-weight: 900; line-height: 1; text-transform: uppercase; }
 .entrar-cartel .t1 { font-size: 92px; }
-.entrar-cartel .t2 { font-size: 40px; }
-.entrar-cartel .t3 { font-size: 27px; }
-.entrar-cartel .t4 { font: 700 14px var(--sans); color: var(--text-2); letter-spacing: .04em; margin-top: 4px; }
+.entrar-cartel .t2 { font-size: var(--fs-6); }
+.entrar-cartel .t3 { font-size: var(--fs-5); }
+.entrar-cartel .t4 { font: 700 var(--fs-2) var(--sans); color: var(--text-2); letter-spacing: .04em; margin-top: 4px; }
 .entrar-cartel .t4 .dot { background: var(--text-2); }
-.config { margin-top: 18px; display: grid; gap: 10px; color: var(--on-paper-2); font-size: 15px; }
-.config b { color: var(--on-paper); font-size: 17px; }
+.config { margin-top: 18px; display: grid; gap: 10px; color: var(--on-paper-2); font-size: var(--fs-3); }
+.config b { color: var(--on-paper); font-size: var(--fs-3); }
 .config ol { padding-left: 20px; display: grid; gap: 6px; }
-.config code { font: 600 14px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--on-paper); background: color-mix(in oklab, var(--on-paper) 10%, transparent); padding: 1px 6px; border-radius: 4px; overflow-wrap: anywhere; }
+.config code { font: 600 var(--fs-2) ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--on-paper); background: color-mix(in oklab, var(--on-paper) 10%, transparent); padding: 1px 6px; border-radius: 4px; overflow-wrap: anywhere; }
 
 /* ---- «Sonando ahora»: en pausa, lo último que sonó o nada ---- */
 .np-eq.quieto i { animation: none; transform: scaleY(.35); }
-.np-nota { font-size: 14px; color: var(--np-tint); margin: 8px 0 0; }
+.np-nota { font-size: var(--fs-2); color: var(--np-tint); margin: 8px 0 0; }
 .np-nota:empty { display: none; }
 .np-hueco { display: none; width: 100%; max-width: 44dvh; aspect-ratio: 1; align-self: center; border-radius: 8px; background: rgb(255 255 255 / .1); place-items: center; flex: none; }
 .np-hueco .ico { width: 56px; height: 56px; opacity: .7; }
@@ -204,7 +204,7 @@ img.art { object-fit: cover; aspect-ratio: 1; }
 /* Nada (o todavía cargando): un hueco en lugar de la portada, sin progreso ni lista. */
 [data-np]:is([data-modo="nada"], [data-modo="cargando"]) :is(.np-big, .np-cover, .np-eq, .np-track, .np-times, .np-prog, .np-h3, .np-list, .np-next) { display: none; }
 [data-np]:is([data-modo="nada"], [data-modo="cargando"]) .np-hueco { display: grid; }
-[data-np][data-modo="nada"] .np-p-title { font-size: 34px; }
+[data-np][data-modo="nada"] .np-p-title { font-size: var(--fs-6); }
 /* En pantallas bajas (un portátil de 720 px) la portada cede sitio para que quepan al menos dos canciones de la cola.
    380 px: lo que va debajo de la portada (título, barra, botón, «Después» y dos filas) más el relleno. */
 [data-np="card"] :is(.np-big, .np-hueco) { max-width: min(44dvh, calc(100dvh - var(--head-h) - 36px - 380px)); }
@@ -225,16 +225,16 @@ img.art { object-fit: cover; aspect-ratio: 1; }
   .entrar .hero { padding: 20px; gap: 22px; }
   /* En el móvil, solo lo justo para entrar: el cartel de muestra sobra y el título encoge. */
   .entrar .hero { padding: 26px 22px; gap: 0; }
-  .entrar h1 { font-size: 54px; }
-  .entrar .hero p { font-size: 16px; }
+  .entrar h1 { font-size: var(--fs-7); }
+  .entrar .hero p { font-size: var(--fs-3); }
   .entrar .actions { margin-top: 22px; }
   .entrar .actions .btn { width: 100%; justify-content: center; }
   .entrar-cartel { display: none; }
-  .entrar-otras { font-size: 14px; }
-  .hero-vacio .nm { font-size: 52px; }
+  .entrar-otras { font-size: var(--fs-2); }
+  .hero-vacio .nm { font-size: var(--fs-7); }
   .sk-nm { height: 64px; }
   .subir { padding: 20px; gap: 22px; }
-  .subir h2 { font-size: 32px; }
+  .subir h2 { font-size: var(--fs-5); }
   .soltar { min-height: 190px; }
 }
 
@@ -257,7 +257,7 @@ img.art { object-fit: cover; aspect-ratio: 1; }
 .sec-head p a:hover { color: var(--text); }
 .sec-head p a:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; border-radius: 2px; }
 /* La nota bajo una cifra («12 tuyas»); mientras carga, la cifra es un bloque. */
-.stat .n { display: block; font-size: 13px; color: var(--text-2); margin-top: 4px; }
+.stat .n { display: block; font-size: var(--fs-2); color: var(--text-2); margin-top: 4px; }
 .stat .n:empty { display: none; }
 .stat .v .sk { height: 28px; margin-top: 4px; }
 .chips .cn { font-weight: 500; }
@@ -265,7 +265,7 @@ img.art { object-fit: cover; aspect-ratio: 1; }
 .card:not(.hero) > figure.chart { margin-top: 14px; }
 .sk-graf { height: 170px; }
 /* Volver de una playlist a la biblioteca. */
-.volver { justify-self: start; display: inline-flex; align-items: center; gap: 6px; margin-bottom: -10px; padding: 6px 0; font: 700 14px var(--sans); color: var(--text-2); text-decoration: none; }
+.volver { justify-self: start; display: inline-flex; align-items: center; gap: 6px; margin-bottom: -10px; padding: 6px 0; font: 700 var(--fs-2) var(--sans); color: var(--text-2); text-decoration: none; }
 .volver .ico { width: 18px; height: 18px; }
 .volver:hover { color: var(--text); }
 .volver:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
@@ -275,7 +275,7 @@ img.art { object-fit: cover; aspect-ratio: 1; }
 .hero .pl-desc { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
 
 /* ---- Pie con quién ha hecho la app y sus redes ---- */
-footer.autor { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; margin-top: 28px; padding: 18px 0 6px; border-top: 1px solid var(--line); color: var(--text-2); font-size: 14px; }
+footer.autor { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; margin-top: 28px; padding: 18px 0 6px; border-top: 1px solid var(--line); color: var(--text-2); font-size: var(--fs-2); }
 footer.autor b { color: var(--ink); font-weight: 700; }
 footer.autor .redes { display: flex; gap: 8px; list-style: none; margin: 0; padding: 0; }
 footer.autor .redes a { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: var(--ink); background: var(--bg); border: 1px solid var(--line); transition: background-color .15s, color .15s; }
@@ -290,30 +290,30 @@ footer.autor .redes a:focus-visible { outline: 2px solid var(--ink); outline-off
 
 /* Cómo escuchas: dos gráficas de barras dentro de la misma tarjeta. */
 .como-dos { margin-top: 14px; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 24px 40px; }
-.como-t { font: 800 22px/1 var(--display); color: var(--ink); margin-bottom: 10px; }
-.como-t span { font: 500 13px var(--sans); color: var(--text-2); margin-left: 6px; }
+.como-t { font: 800 var(--fs-4)/1 var(--display); color: var(--ink); margin-bottom: 10px; }
+.como-t span { font: 500 var(--fs-2) var(--sans); color: var(--text-2); margin-left: 6px; }
 
 /* Compatibilidad */
 .compat-res { display: grid; gap: inherit; }
 .compat-res:empty { display: none; }
 .compat-tarjeta .actions, .compat-pegar { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
-.compat-pegar input { flex: 1 1 220px; min-width: 0; font: 15px var(--sans); padding: 12px 16px; border-radius: 999px; border: 2px solid var(--ink); background: var(--bg); color: var(--text); }
-.compat-res ~ .two .estado { margin-top: 10px; font-size: 14px; color: var(--text-2); overflow-wrap: anywhere; }
+.compat-pegar input { flex: 1 1 220px; min-width: 0; font: var(--fs-3) var(--sans); padding: 12px 16px; border-radius: 999px; border: 2px solid var(--ink); background: var(--bg); color: var(--text); }
+.compat-res ~ .two .estado { margin-top: 10px; font-size: var(--fs-2); color: var(--text-2); overflow-wrap: anywhere; }
 .compat-puente { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; }
 .compat-puente a { color: inherit; }
 .compat-comun li { grid-template-columns: 34px minmax(0, 1fr); }
 .compat-comun b a { color: inherit; text-decoration: none; }
 .compat-comun b a:hover { text-decoration: underline; }
-.compat-h3 { font: 800 20px/1 var(--display); color: var(--ink); margin: 18px 0 10px; }
+.compat-h3 { font: 800 var(--fs-4)/1 var(--display); color: var(--ink); margin: 18px 0 10px; }
 .compat-gen { display: flex; flex-wrap: wrap; gap: 8px; }
-.compat-gen span { padding: 6px 12px; border-radius: 999px; background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 600; }
+.compat-gen span { padding: 6px 12px; border-radius: 999px; background: var(--surface); color: var(--ink); font-size: var(--fs-2); font-weight: 600; }
 .compat-dos { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px 24px; }
 .compat-lista { padding-left: 22px; display: grid; gap: 8px; font-weight: 600; }
 .compat-lista a { color: inherit; }
 /* Historial: calendario, carrera de artistas, descubrimientos y pódcast. */
 .cal { margin-top: 14px; }
 .cal rect.c:hover { stroke: var(--text); stroke-width: 1.5; }
-.leyenda { list-style: none; padding: 0; margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; }
+.leyenda { list-style: none; padding: 0; margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: var(--fs-2); }
 .leyenda li { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .leyenda i { width: 14px; height: 4px; border-radius: 2px; flex: none; }
 #carrera .serie, #evo-graf .serie { transition: opacity .15s; }
@@ -323,33 +323,33 @@ footer.autor .redes a:focus-visible { outline: 2px solid var(--ink); outline-off
 /* Biblioteca: sin historial, la invitación a subirlo para cruzarlo con lo que añades. */
 .cr-sin { display: flex; align-items: center; justify-content: space-between; gap: 16px 24px; flex-wrap: wrap; }
 .cr-sin > div { flex: 1 1 320px; }
-.cr-sin p { color: var(--text-2); font-size: 14px; margin-top: 4px; }
+.cr-sin p { color: var(--text-2); font-size: var(--fs-2); margin-top: 4px; }
 /* Historial: tus logros. Los conseguidos, con el color del cartel; los demás, apagados y con lo que llevas. */
 .logros { list-style: none; padding: 0; margin-top: 14px; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
 .logro { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 12px; align-items: start; padding: 14px; border-radius: 12px; border: 1px solid var(--line); }
 .logro .badge { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: var(--line); color: var(--text-2); }
 .logro .badge .ico { width: 22px; height: 22px; }
 .logro.si .badge { background: var(--paper); color: var(--on-paper); }
-.logro b { display: block; font: 800 20px/1.1 var(--display); color: var(--ink); }
-.logro span { display: block; font-size: 13px; color: var(--text-2); margin-top: 2px; }
+.logro b { display: block; font: 800 var(--fs-4)/1.1 var(--display); color: var(--ink); }
+.logro span { display: block; font-size: var(--fs-2); color: var(--text-2); margin-top: 2px; }
 .logro .llevas { display: flex; align-items: center; gap: 4px; margin-top: 8px; font-weight: 600; color: var(--text); }
 .logro .llevas .ico { width: 14px; height: 14px; }
 .logro .barra { height: 6px; border-radius: 3px; background: var(--line); margin-top: 6px; overflow: hidden; }
 .logro .barra i { display: block; height: 100%; border-radius: 3px; background: var(--mark); }
 
 /* Otras formas de entrar (tu propia clave, solo con el zip) y la pantalla «Tu propia clave». */
-.entrar-otras { list-style: none; padding: 0; margin-top: 18px; display: grid; gap: 6px; font-size: 15px; color: var(--on-paper-2); }
+.entrar-otras { list-style: none; padding: 0; margin-top: 18px; display: grid; gap: 6px; font-size: var(--fs-3); color: var(--on-paper-2); }
 .entrar-otras a, .clave a:not(.btn) { color: var(--on-paper); font-weight: 700; }
 .clave h1 { font-size: 88px; }
 .clave .hero { grid-template-columns: minmax(0, 1fr); }
-.clave-pasos { margin-top: 22px; padding-left: 22px; display: grid; gap: 16px; color: var(--on-paper-2); font-size: 16px; max-width: 70ch; }
+.clave-pasos { margin-top: 22px; padding-left: 22px; display: grid; gap: 16px; color: var(--on-paper-2); font-size: var(--fs-3); max-width: 70ch; }
 .clave-pasos b { color: var(--on-paper); }
-.clave-pasos li::marker { font: 900 20px var(--display); color: var(--on-paper); }
+.clave-pasos li::marker { font: 900 var(--fs-4) var(--display); color: var(--on-paper); }
 .clave-copia { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 8px; }
-.clave-copia code { font: 600 14px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--on-paper); background: color-mix(in oklab, var(--on-paper) 10%, transparent); padding: 8px 10px; border-radius: 6px; overflow-wrap: anywhere; }
+.clave-copia code { font: 600 var(--fs-2) ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--on-paper); background: color-mix(in oklab, var(--on-paper) 10%, transparent); padding: 8px 10px; border-radius: 6px; overflow-wrap: anywhere; }
 .clave-copia .btn, .clave-tuya .btn { padding: 8px 14px; }
 .clave-form { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
-.clave-form input { flex: 1 1 280px; min-width: 0; font: 600 15px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 11px 14px; border-radius: 999px; border: 2px solid var(--on-paper); background: transparent; color: var(--on-paper); }
+.clave-form input { flex: 1 1 280px; min-width: 0; font: 600 var(--fs-3) ui-monospace, SFMono-Regular, Menlo, monospace; padding: 11px 14px; border-radius: 999px; border: 2px solid var(--on-paper); background: transparent; color: var(--on-paper); }
 .clave-form input[aria-invalid="true"] { border-color: var(--mark); }
 .clave-amigo { margin-top: 14px; font-weight: 700; color: var(--on-paper) !important; }
 .clave-amigo .ico { width: 16px; height: 16px; vertical-align: -2px; }
@@ -358,19 +358,19 @@ footer.autor .redes a:focus-visible { outline: 2px solid var(--ink); outline-off
 .clave .actions { margin-top: 20px; }
 .solo-zip-entrar { padding: 10px 16px; }
 @media (max-width: 760px) {
-  .clave h1 { font-size: 56px; }
-  .clave-pasos { font-size: 15px; padding-left: 18px; }
+  .clave h1 { font-size: var(--fs-7); }
+  .clave-pasos { font-size: var(--fs-3); padding-left: 18px; }
 }
 .layout.solo-zip { grid-template-columns: minmax(0, 1fr); }
 /* Compatibilidad: el QR de tu tarjeta. */
 .qr-dlg { margin: auto; border: 0; border-radius: 16px; padding: 24px; background: var(--bg); color: var(--text); width: min(420px, calc(100vw - 32px)); text-align: center; }
 .qr-dlg::backdrop { background: rgb(0 0 0 / .55); }
-.qr-dlg h2 { font: 800 28px/1 var(--display); color: var(--ink); }
+.qr-dlg h2 { font: 800 var(--fs-5)/1 var(--display); color: var(--ink); }
 .qr-dlg .qr { display: block; width: 100%; height: auto; margin: 16px 0 12px; border-radius: 8px; }
-.qr-dlg p { color: var(--text-2); font-size: 14px; margin-bottom: 16px; }
+.qr-dlg p { color: var(--text-2); font-size: var(--fs-2); margin-bottom: 16px; }
 /* Móvil en horizontal (poca altura): la portada, igual de escueta que en vertical. */
 @media (max-height: 500px) and (max-width: 1100px) {
-  .entrar h1 { font-size: 54px; }
+  .entrar h1 { font-size: var(--fs-7); }
   .entrar-cartel { display: none; }
   .entrar .hero { padding: 26px 32px; }
 }
@@ -386,8 +386,8 @@ footer.autor .redes a:focus-visible { outline: 2px solid var(--ink); outline-off
   .pest-sig:empty { display: none; }
   /* La portada, en pequeño: la foto al lado del nombre, para que las pestañas se vean sin bajar. */
   .hero.hero-mini:not(.hero-vacio) { grid-template-columns: 96px minmax(0, 1fr); gap: 14px; padding: 14px; align-items: center; }
-  .hero-mini .nm { font-size: 34px !important; white-space: normal; overflow-wrap: anywhere; line-height: .95; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-  .hero-mini p { font-size: 13px; margin-top: 6px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  .hero-mini .nm { font-size: var(--fs-6) !important; white-space: normal; overflow-wrap: anywhere; line-height: .95; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  .hero-mini p { font-size: var(--fs-2); margin-top: 6px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .hero-mini .actions { display: none; }
   /* En Recientes la portada lleva su gráfico: en el móvil, sin la foto grande. */
   .hero-foto-fuera:not(.hero-vacio) > :is(.hero-art, .sk-art) { display: none; }
@@ -402,7 +402,7 @@ footer.autor .redes a:focus-visible { outline: 2px solid var(--ink); outline-off
 
 /* «Las que repites»: en qué playlists está cada una, en pastillas que se parten en varias líneas. */
 .setlist .en-pls { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 6px; }
-.setlist .en-pls a { font: 600 12px/1.2 var(--sans); color: var(--ink); text-decoration: none; padding: 3px 8px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.setlist .en-pls a { font: 600 var(--fs-1)/1.2 var(--sans); color: var(--ink); text-decoration: none; padding: 3px 8px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .setlist .en-pls a:hover { box-shadow: inset 0 0 0 1px var(--ink); }
 .setlist .en-pls a:focus-visible { outline-offset: 1px; }
 
@@ -414,11 +414,11 @@ footer.autor .redes a:focus-visible { outline: 2px solid var(--ink); outline-off
 }
 @media (prefers-reduced-motion: reduce) { .flip-sube { animation: none; } }
 /* La flecha de lo que acaba de subir o bajar en directo (src/flip.ts), al lado del puesto. */
-.flip-mov { margin-left: 6px; padding: 2px 6px; border-radius: 999px; background: var(--paper); color: var(--on-paper) !important; font-size: 12px; animation: up .4s ease-out; }
+.flip-mov { margin-left: 6px; padding: 2px 6px; border-radius: 999px; background: var(--paper); color: var(--on-paper) !important; font-size: var(--fs-1); animation: up .4s ease-out; }
 .flip-mov.down { background: var(--red); color: #fff !important; }
 .tiles li { position: relative; }
 .tiles .flip-mov { position: absolute; top: 8px; left: 8px; margin: 0; z-index: 1; box-shadow: 0 2px 8px rgb(0 0 0 / .25); }
-.setlist .flip-mov, .lista100 .flip-mov { position: absolute; left: 0; bottom: 1px; margin: 0; font-size: 11px; }
+.setlist .flip-mov, .lista100 .flip-mov { position: absolute; left: 0; bottom: 1px; margin: 0; font-size: var(--fs-1); }
 .setlist .flip-mov .ico, .lista100 .flip-mov .ico { width: 12px; height: 12px; }
 .content.quieto > *, .dias.quieto > * { animation: none; }
 
@@ -435,30 +435,30 @@ footer.autor .redes a:focus-visible { outline: 2px solid var(--ink); outline-off
 .cara-av { width: 13cqw; height: 13cqw; border-radius: 50%; display: grid; place-items: center; overflow: hidden; border: 3px solid currentColor; font: 900 7cqw/1 var(--display); margin-bottom: 4px; }
 .cara-av img { width: 100%; height: 100%; object-fit: cover; }
 .cara .fig { position: absolute; inset: 0; display: grid; place-items: center; font: 900 19cqw/1 var(--display); color: #fff; text-shadow: 0 4px 24px rgb(0 0 0 / .35); white-space: nowrap; pointer-events: none; }
-.cara-kicker { display: block; font: 800 13px var(--sans); letter-spacing: .3em; text-transform: uppercase; opacity: .75; }
+.cara-kicker { display: block; font: 800 var(--fs-2) var(--sans); letter-spacing: .3em; text-transform: uppercase; opacity: .75; }
 .cara-h { font: 900 clamp(48px, 6vw, 80px)/.9 var(--display); text-transform: uppercase; margin-top: 8px; overflow-wrap: anywhere; }
 .cara-h span[aria-hidden] { color: var(--paper); }
 [data-paleta="cobalto"] .cara-h span[aria-hidden] { color: #FFC72C; }
-.cara-sello { display: inline-block; margin-top: 14px; padding: 6px 14px; border-radius: 999px; background: var(--red); color: #fff; font: 800 13px var(--sans); letter-spacing: .12em; text-transform: uppercase; transform: rotate(-3deg); }
-.cara-txt p { font-size: 17px; margin-top: 14px; max-width: 40ch; opacity: .92; }
+.cara-sello { display: inline-block; margin-top: 14px; padding: 6px 14px; border-radius: 999px; background: var(--red); color: #fff; font: 800 var(--fs-2) var(--sans); letter-spacing: .12em; text-transform: uppercase; transform: rotate(-3deg); }
+.cara-txt p { font-size: var(--fs-3); margin-top: 14px; max-width: 40ch; opacity: .92; }
 .cara-lineup { display: grid; gap: 2px; text-transform: uppercase; font-family: var(--display); font-weight: 900; line-height: 1; opacity: 1 !important; }
-.cara-lineup .t1 { font-size: 44px; color: var(--paper); }
+.cara-lineup .t1 { font-size: var(--fs-6); color: var(--paper); }
 [data-paleta="cobalto"] .cara-lineup .t1 { color: #FFC72C; }
-.cara-lineup .t2 { font-size: 26px; display: flex; flex-wrap: wrap; align-items: center; }
+.cara-lineup .t2 { font-size: var(--fs-5); display: flex; flex-wrap: wrap; align-items: center; }
 .cara-lineup .t2 i { width: .24em; height: .24em; border-radius: 50%; background: var(--red); margin: 0 .4em; }
-.cara .compat-puente { align-items: center; gap: 14px; background: rgb(255 255 255 / .1); border: 2px dashed rgb(255 255 255 / .35); border-radius: 12px; padding: 10px 14px 10px 10px; margin-top: 20px; font-size: 15px; }
+.cara .compat-puente { align-items: center; gap: 14px; background: rgb(255 255 255 / .1); border: 2px dashed rgb(255 255 255 / .35); border-radius: 12px; padding: 10px 14px 10px 10px; margin-top: 20px; font-size: var(--fs-3); }
 [data-paleta="noche"] .cara .compat-puente { background: var(--bg); }
-.cara .compat-puente small { display: block; font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; opacity: .7; }
+.cara .compat-puente small { display: block; font-size: var(--fs-1); font-weight: 800; letter-spacing: .14em; text-transform: uppercase; opacity: .7; }
 .cara-portada { width: 56px; height: 56px; flex: none; border-radius: 6px; overflow: hidden; display: grid; place-items: center; background: rgb(255 255 255 / .12); }
 .cara-portada img { width: 100%; height: 100%; object-fit: cover; }
 .cara-arts { list-style: none; padding: 0; margin-top: 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
 .cara-arts li { background: var(--surface); border-radius: 12px; overflow: hidden; min-width: 0; }
 .cara-arts img, .cara-arts .sin-foto { width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; display: grid; place-items: center; color: var(--text-2); }
 .cara-arts li > div { padding: 10px 12px 12px; display: grid; gap: 4px; }
-.cara-arts b { font: 800 22px/1.05 var(--display); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cara-arts b { font: 800 var(--fs-4)/1.05 var(--display); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cara-arts b a { color: inherit; text-decoration: none; }
 .cara-arts b a:hover { text-decoration: underline; }
-.cara-arts .meta { font-size: 13px; font-weight: 600; color: var(--text-2); }
+.cara-arts .meta { font-size: var(--fs-2); font-weight: 600; color: var(--text-2); }
 .cara-arts .tira { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--paper) var(--p), var(--red) var(--p)); }
 @media (prefers-reduced-motion: no-preference) {
   .cara-c.yo { animation: cara-izq .7s cubic-bezier(.2, .8, .2, 1) both; }
@@ -470,8 +470,67 @@ footer.autor .redes a:focus-visible { outline: 2px solid var(--ink); outline-off
 @keyframes cara-sello { from { transform: rotate(-3deg) scale(0); } }
 @media (max-width: 760px) {
   .cara { grid-template-columns: minmax(0, 1fr); padding: 24px 20px; gap: 18px; }
-  .cara-lineup .t1 { font-size: 36px; }
-  .cara-lineup .t2 { font-size: 22px; }
+  .cara-lineup .t1 { font-size: var(--fs-6); }
+  .cara-lineup .t2 { font-size: var(--fs-4); }
   .cara-arts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .cara-arts b { font-size: 19px; }
+  .cara-arts b { font-size: var(--fs-4); }
 }
+
+/* ---- Cabecera ligera: el bloque amarillo grande es solo de Inicio. En las demás pestañas, la cabecera va en
+   blanco, con la foto más pequeña y un rótulo que dice qué es (no siempre es tu nº 1). Cambia los colores «sobre
+   papel» por los de la tarjeta, así lo de dentro (cifra, gráfico, botones) sigue funcionando igual. ---- */
+.hero.hero-ligero {
+  --on-paper: var(--ink); --on-paper-2: var(--text-2); --paper-shadow: rgb(0 0 0 / .22);
+  background: var(--bg); grid-template-columns: 184px minmax(0, 1fr); gap: 28px; padding: 22px 24px;
+}
+.hero-ligero .btn-ink { background: var(--ink); color: var(--on-ink); }
+.hero-ligero .hero-art { box-shadow: 0 10px 24px -14px var(--paper-shadow); }
+.hero-ligero p { font-size: var(--fs-3); margin-top: 8px; max-width: 60ch; }
+.hero-ligero .actions { margin-top: 16px; }
+.hero-ligero .ranks3 { margin-top: 12px; }
+.hero-ligero .ranks3 li { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ink) 28%, transparent); padding: 4px 11px; }
+.hero-eti { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; font: 800 var(--fs-1)/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--red); }
+.hero-eti .ico { width: 15px; height: 15px; }
+.hero-ligero .sk-nm { height: 64px; }
+.hero-ligero.hero-num { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); align-items: center; }
+.hero-ligero.hero-vacio .nm { font-size: var(--fs-6); }
+/* Recientes: la cifra del día y su gráfico de horas al lado de la foto. */
+.hero-ligero .hero-text > figure.chart { margin-top: 14px; }
+
+/* ---- «De dónde sale esto», plegado: una línea que se abre al tocarla ---- */
+details.explica.plegada { display: block; padding: 0; background: none; margin-top: -8px; }
+.plegada > summary { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 8px; margin-left: -8px; border-radius: 999px; cursor: pointer; list-style: none; color: var(--text-2); }
+.plegada > summary::-webkit-details-marker { display: none; }
+.plegada > summary:hover { background: color-mix(in oklab, var(--ink) 7%, transparent); }
+.plegada > summary b { font-size: var(--fs-2); font-weight: 600; color: var(--text-2); }
+.plegada > summary .ico { width: 18px; height: 18px; color: var(--ink); margin: 0; }
+.plegada > summary .flecha { width: 16px; height: 16px; color: var(--text-2); transform: rotate(-90deg); transition: transform .2s; }
+.plegada[open] > summary .flecha { transform: none; }
+.plegada > ul { margin-top: 6px; padding: 16px 20px 16px 38px; border-radius: 16px; background: var(--bg); font-size: var(--fs-3); line-height: 1.5; color: var(--text-2); gap: 8px; }
+@media (prefers-reduced-motion: reduce) { .plegada > summary .flecha { transition: none; } }
+
+/* ---- Pestañas también en el escritorio, en las páginas larguísimas (Biblioteca e Historial) ---- */
+@media (min-width: 721px) {
+  .pestanas.siempre:not([hidden]) { display: flex; position: sticky; top: var(--head-h); z-index: 5; margin: -8px -4px -6px; padding: 10px 4px; background: var(--surface); }
+  .content:has(> .pestanas.siempre:not([hidden])) .pest-fuera { display: none !important; }
+  .content:has(> .pestanas.siempre:not([hidden])) .stats.en-pestanas { display: none; }
+  .content:has(> .pestanas.siempre:not([hidden])) .pest-sig:not(:empty) { display: flex; justify-content: flex-end; }
+  /* Una pareja con una de las dos en otra pestaña: la que queda ocupa todo el ancho. */
+  .content:has(> .pestanas.siempre:not([hidden])) .two:has(> .pest-fuera) { grid-template-columns: minmax(0, 1fr); }
+  .content:has(> .pestanas.siempre:not([hidden])) .two:not(:has(> :not(.pest-fuera, [hidden]))) { display: none; }
+}
+/* Si la barra no cabe, el borde por donde sigue se desvanece: así se ve que se puede deslizar. */
+.pestanas.sigue-der { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); }
+.pestanas.sigue-izq { -webkit-mask-image: linear-gradient(90deg, transparent, #000 44px); mask-image: linear-gradient(90deg, transparent, #000 44px); }
+.pestanas.sigue-izq.sigue-der { -webkit-mask-image: linear-gradient(90deg, transparent, #000 44px, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(90deg, transparent, #000 44px, #000 calc(100% - 44px), transparent); }
+
+@media (max-width: 720px) {
+  .hero.hero-ligero { padding: 14px; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .hero-ligero .hero-eti { margin-bottom: 4px; }
+  .hero-ligero.hero-num { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .hero-ligero p { font-size: var(--fs-2); }
+  /* La barra de la canción se pliega detrás de las pestañas al bajar (src/plegar.ts) y vuelve al subir. */
+  [data-np="bar"] { transition: transform .28s cubic-bezier(.2, .8, .2, 1), opacity .2s; }
+  .np-plegada [data-np="bar"]:not(.open):not(:focus-within) { transform: translateY(calc(100% + 70px)); opacity: 0; pointer-events: none; }
+}
+@media (max-width: 720px) and (prefers-reduced-motion: reduce) { [data-np="bar"] { transition: none; } }

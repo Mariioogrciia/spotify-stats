@@ -9,7 +9,9 @@ import {
   masEnLista, segHtml, siFalla, tile, topArtistas, topCanciones,
 } from './piezas';
 
-const ver = (tab: Tab, texto: string) => `<a href="#${tab}">${texto}</a>`;
+const ver = (tab: Tab, texto: string, id: string) => `<a href="#${tab}" id="${id}">${texto}</a>`;
+/** «Ver los N» con los que hay de verdad (Spotify a veces da 49): el mismo número que dice el top de esa pestaña. */
+const verCuantos = (a: HTMLElement | null, n: number, palabra: 'los' | 'las') => { if (a) a.textContent = n ? `Ver ${palabra} ${n}` : `Ver ${palabra === 'los' ? 'todos' : 'todas'}`; };
 
 let turno = 0;
 
@@ -24,13 +26,13 @@ export function pintarInicio(vista: HTMLElement, { alCaducar }: { alCaducar: () 
     <section class="card hero hero-mini" id="hero" aria-label="Tu nº 1"></section>
     ${htmlPestanas('inicio', PESTANAS, 'Qué parte del inicio')}
     <section class="card" id="resto" data-pest="cartel">
-      <div class="sec-head"><h2>El resto de tu cartel</h2>${ver('artistas', 'Ver los 50')}</div>
+      <div class="sec-head"><h2>El resto de tu cartel</h2>${ver('artistas', 'Ver todos', 'ver-art')}</div>
       <ol class="tiles big" id="big"></ol>
       <ol class="tiles small" id="small"></ol>
     </section>
     <div class="two">
       <section class="card" data-pest="canciones">
-        <div class="sec-head"><div><h2>Tus canciones</h2><p id="tracks-sub"></p></div>${ver('canciones', 'Ver las 50')}</div>
+        <div class="sec-head"><div><h2>Tus canciones</h2><p id="tracks-sub"></p></div>${ver('canciones', 'Ver todas', 'ver-can')}</div>
         <ol class="setlist fill" id="tracks"></ol>
       </section>
       <section class="card" data-pest="nuevos">
@@ -94,6 +96,7 @@ function cartel(vista: HTMLElement, arts: Artist[], r: TimeRange) {
   const hero = q('hero'), resto = q('resto');
   hero.removeAttribute('aria-busy');
   resto.removeAttribute('aria-busy');
+  verCuantos(vista.querySelector('#ver-art'), arts.length, 'los');
   if (!arts.length) {
     hero.classList.add('hero-vacio');
     hero.innerHTML = `<div class="hero-text"><span class="nm">Aún no hay cartel</span>
@@ -117,6 +120,7 @@ function cartel(vista: HTMLElement, arts: Artist[], r: TimeRange) {
 
 function canciones(ol: HTMLElement, tracks: Track[]) {
   ol.removeAttribute('aria-busy');
+  verCuantos(ol.closest('section')?.querySelector<HTMLElement>('#ver-can') ?? null, tracks.length, 'las');
   ol.innerHTML = tracks.length
     ? tracks.slice(0, 5).map((t, i) => filaCancion(t, i)).join('')
     : '<li class="vacio">Aún no hay canciones en tu top de este periodo.</li>';

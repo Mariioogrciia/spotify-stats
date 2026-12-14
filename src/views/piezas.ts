@@ -58,9 +58,14 @@ export function siFalla(e: unknown, alCaducar: () => void, pintarAviso: () => vo
 export const credito = () =>
   `<footer class="credit">Datos de <img class="logo-credito" src="${logoCredito()}" alt="Spotify" width="96" height="26"></footer>`;
 
-/** «De dónde salen estos datos»: una nota corta, a la vista, con lo que cuenta y lo que no (`puntos` lleva HTML). */
-export const explicacion = (titulo: string, puntos: string[]) =>
-  `<aside class="explica" aria-label="${esc(titulo)}">${icon('clock')}<div><b>${esc(titulo)}</b><ul>${puntos.map((x) => `<li>${x}</li>`).join('')}</ul></div></aside>`;
+/** «De dónde salen estos datos»: una nota corta con lo que cuenta y lo que no (`puntos` lleva HTML). Plegada, es
+ *  una sola línea («ⓘ De dónde sale esto ▸») que se abre para quien quiera leerla, sin empujar lo de abajo. */
+export const explicacion = (titulo: string, puntos: string[], plegada = false) => {
+  const lista = `<ul>${puntos.map((x) => `<li>${x}</li>`).join('')}</ul>`;
+  return plegada
+    ? `<details class="explica plegada"><summary>${icon('info')}<b>${esc(titulo)}</b>${icon('down', 'ico flecha')}</summary>${lista}</details>`
+    : `<aside class="explica" aria-label="${esc(titulo)}">${icon('clock')}<div><b>${esc(titulo)}</b>${lista}</div></aside>`;
+};
 
 // ---- Periodo ----
 export const segHtml = () => `<div class="seg" role="group" aria-label="Periodo">${RANGES.map(([r, l]) =>

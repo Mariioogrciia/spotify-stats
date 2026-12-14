@@ -591,6 +591,16 @@ async function abrir(b, S, { w = 1440, h = 900, sesion = true, paleta, hash = ''
 }
 
 const txt = (p, sel) => p.$eval(sel, (n) => n.textContent.trim());
+/** Abre una pestaña de dentro de la página si su barra está a la vista (en el móvil, o en Biblioteca e Historial
+ *  también en el escritorio) y espera a que pinte lo que solo se dibuja al verse. */
+async function pest(p, k) {
+  if (!(await p.isVisible('#pestanas'))) return;
+  const b = await p.$(`#pestanas [data-pest-ir="${k}"]`);
+  if (!b || !(await b.isVisible())) return;
+  await b.click();
+  await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await p.waitForTimeout(150);
+}
 const excepciones = (errs) => errs.filter((e) => e.startsWith('pageerror'));
 
 async function cargarImagenes(p) {
@@ -853,6 +863,7 @@ function extrasEsperados(e, anio) {
 }
 async function comprobarExtras(p, e, anio, nom) {
   const x = extrasEsperados(e, anio);
+  await pest(p, 'cuando');
   // Con menos de un mes de historial no salen el calendario ni el Wrapped.
   if (await p.$eval('#cal-card', (n) => n.hidden)) {
     ok(x.cal.celdas <= 31 && await p.$eval('#wr-card', (n) => n.hidden), `${nom}: con pocos días, sin calendario ni Wrapped`, x.cal);
@@ -860,6 +871,7 @@ async function comprobarExtras(p, e, anio, nom) {
   const cal = [await txt(p, '#cal-h'), await txt(p, '#cal-p'), (await p.$$('#cal rect.c')).length];
   ok(JSON.stringify(cal) === JSON.stringify([x.cal.h, x.cal.p, x.cal.celdas]), `${nom}: el calendario, un cuadro por día y cuántos con música`, [cal, x.cal]);
   }
+  await pest(p, 'artistas');
   const carHidden = await p.$eval('#carrera-card', (n) => n.hidden);
   if (!x.carrera) ok(carHidden, `${nom}: sin periodos para la carrera, no sale`);
   else {
@@ -948,16 +960,24 @@ async function comprobarHistorial(p, e, anio, nom) {
   const frase = `Minutos de música ${anio === null ? `desde ${MESES_ES[ini.m]} de ${ini.y}` : `en ${anio}`}.${seguidos}${pod}`;
   const hero = await txt(p, '#hero .hero-text p');
   ok(hero === frase, `${nom}: la frase de los minutos`, [hero, frase]);
-  ok((await p.$$('#hero svg g.col')).length === e.periodos.length, `${nom}: una columna por ${e.porAnios ? 'año' : 'mes'}`, [(await p.$$('#hero svg g.col')).length, e.periodos.length]);
   const filas = await p.$$eval('#hero details.tabla tbody tr', (n) => n.map((tr) => [tr.querySelector('th').textContent, tr.querySelector('td').textContent]));
+  if (!e.porAnios && e.periodos.length < 3) {
+    // Con menos de tres meses, por día: del primero hasta el último (o hasta hoy), y suman lo mismo que los meses.
+    const cols = (await p.$$('#hero svg g.col')).length;
+    const suma = filas.reduce((k, f) => k + Number(f[1].replace(/\./g, '')), 0);
+    ok(cols === filas.length && cols >= 1 && (await txt(p, '#hero details.tabla thead th')) === 'Día' && Math.abs(suma - e.min) <= filas.length, `${nom}: con pocos meses, una columna por día`, [cols, filas.length, suma, e.min]);
+  } else {
+  ok((await p.$$('#hero svg g.col')).length === e.periodos.length, `${nom}: una columna por ${e.porAnios ? 'año' : 'mes'}`, [(await p.$$('#hero svg g.col')).length, e.periodos.length]);
   const filasE = e.periodos.map((x) => [e.porAnios ? String(x.clave) : `${MESES_ES[x.clave % 12]} de ${Math.floor(x.clave / 12)}`, n$(x.ms / 60000)]);
   ok(JSON.stringify(filas) === JSON.stringify(filasE), `${nom}: la tabla de minutos por ${e.porAnios ? 'año' : 'mes'}`, [filas.slice(0, 3), filasE.slice(0, 3)]);
+  }
   const stats = await p.$$eval('#stats .stat .v', (n) => n.map((x) => x.textContent));
   const statsE = [n$(e.reproducciones), n$(e.canciones), n$(e.artistas), `${e.saltadas} %`];
   ok(JSON.stringify(stats) === JSON.stringify(statsE), `${nom}: reproducciones, canciones, artistas y saltadas`, [stats, statsE]);
   const arts = await p.$$eval('#t1 li, #t2 li', (n) => n.map((li) => `${li.querySelector('.nm')?.textContent} · ${li.querySelector('.by')?.textContent}`));
   const artsE = e.topArt.slice(0, 9).map((x) => `${x.nombre} · ${n$(x.ms / 60000)} min`);
   ok(JSON.stringify(arts) === JSON.stringify(artsE), `${nom}: el cartel, por minutos`, [arts, artsE]);
+  await pest(p, 'cuando');
   const [pd, ph] = e.pico, dia = DIAS_ES[pd];
   const pico = await txt(p, '#pico'), picoE = `${anio === null ? `Desde ${ini.y}` : `En ${anio}`}. Tu momento fuerte: los ${dia.endsWith('s') ? dia : `${dia}s`}, de ${ph}:00 a ${ph + 1}:00.`;
   ok(pico === picoE, `${nom}: tu momento fuerte`, [pico, picoE]);
@@ -1533,6 +1553,7 @@ const ESCENARIOS = {
       await p.waitForTimeout(1500);
       ok((await p.$$eval('#cartel .flip-mov', (n) => n.length)) >= 2, 'las flechas siguen al llegar las fotos');
     }
+    await pest(p, 'cuando');
     ok((await p.$$eval('#horas .columnas *', (n) => n.length)) > 0 && /Tu hora fuerte/.test(await txt(p, '#horas-p')), 'A qué hora escuchas, con todo el historial', await txt(p, '#horas-p'));
     ok(excepciones(errs).length === 0, 'sin excepciones', errs);
     await ctx.close();
@@ -2481,6 +2502,7 @@ const ESCENARIOS = {
       && filasArt.every((x) => x[2].startsWith('https://open.spotify.com/search/')), 'los artistas, del 10 en adelante, enlazados a Spotify', filasArt.slice(0, 2));
     ok((await p.getAttribute('#ver-art', 'aria-expanded')) === 'true' && (await txt(p, '#ver-art')) === 'Ver menos', 'y el botón pasa a «Ver menos»');
     await p.click('#ver-art');
+    await pest(p, 'canciones');
     await p.click('#ver-can');
     await p.waitForTimeout(700);
     const filasCan = await p.$$eval('#can-100-l li', (n) => n.map((li) => [li.querySelector('.n').textContent, li.querySelector('a').textContent, li.querySelector('.por')?.textContent, li.querySelector('.d').textContent, li.querySelector('a').href]));
@@ -2492,6 +2514,7 @@ const ESCENARIOS = {
     ok(d.scroll <= 0 && !d.fuera.length, 'sin desborde con las listas abiertas', d);
     await captura(p, 'historial-himnos-100-escritorio');
     await p.click('#ver-can');
+    await pest(p, 'artistas');
 
     // Vuelve a abrirla: el historial sigue ahí y las fotos salen de lo recordado.
     await p.waitForFunction(() => Object.keys(JSON.parse(localStorage.getItem('escuchas-fichas') || '{}')).length >= 14);
@@ -2930,13 +2953,64 @@ const ESCENARIOS = {
     await ctx.close();
   },
 
+  // Pulido de diciembre: el bloque amarillo solo en Inicio, la cabecera ligera con su rótulo en las demás, la letra
+  // de texto (Inter, la misma en todos los sistemas), «Ver los N» igual que el top de Artistas y la barra de la
+  // canción que se pliega al bajar en el móvil.
+  async pulido(b) {
+    const S = escenario({ cincuenta: true });
+    const { ctx, p, errs } = await abrir(b, S, { dsf: 1 });
+    await esperarInicio(p);
+    ok(!(await p.$eval('#hero', (h) => h.classList.contains('hero-ligero'))) && !(await p.$('#hero .hero-eti')), 'inicio: el bloque grande, sin rótulo');
+    const fuente = await p.evaluate(() => getComputedStyle(document.body).fontFamily);
+    ok(fuente.startsWith("\"Inter Variable\"") || fuente.startsWith('Inter Variable'), 'el texto, en Inter', fuente);
+    ok(await p.evaluate(() => document.fonts.check("16px 'Inter Variable'")), 'Inter, cargada');
+    const verArt = await txt(p, '#ver-art');
+    await p.click('header nav a[data-tab="artistas"]');
+    await p.waitForSelector('#hero .hero-eti');
+    await p.waitForFunction(() => /^Top \d+/.test(document.querySelector('#sub')?.textContent ?? ''));
+    const n = (await txt(p, '#sub')).match(/^Top (\d+)/)[1];
+    await p.waitForSelector('#hero:not([aria-busy]) .hero-eti');
+    ok(verArt === `Ver los ${n}`, '«Ver los N» de Inicio, el mismo número que el top de Artistas', [verArt, n]);
+    const cab = await p.$eval('#hero', (h) => [h.classList.contains('hero-ligero'), getComputedStyle(h).backgroundColor, h.querySelector('.hero-eti').textContent.trim()]);
+    const papel = await p.evaluate(() => { const d = document.createElement('div'); d.style.color = 'var(--paper)'; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; });
+    ok(cab[0] && cab[1] !== papel && /El que más sube|Tu nº 1/.test(cab[2]), 'artistas: cabecera ligera, sin el amarillo, y dice qué es', [cab, papel]);
+    for (const [t, eti] of [['canciones', 'Tu canción nº 1'], ['biblioteca', 'Tu primer me gusta']]) {
+      await p.click(`header nav a[data-tab="${t}"]`);
+      await p.waitForFunction((e) => document.querySelector('#hero .hero-eti')?.textContent.trim() === e, eti, { timeout: 8000 }).catch(() => {});
+      ok((await txt(p, '#hero .hero-eti')) === eti && await p.$eval('#hero', (h) => h.classList.contains('hero-ligero')), `${t}: su rótulo, «${eti}»`, await txt(p, '#hero .hero-eti'));
+    }
+    // Tamaños de letra: los de la escala (y los nombres gigantes, que se ajustan a su hueco).
+    await p.click('header nav a[data-tab="inicio"]');
+    await esperarInicio(p);
+    const tam = await p.evaluate(() => [...new Set([...document.querySelectorAll('#vista *, header *')].filter((e) => e.getClientRects().length && [...e.childNodes].some((x) => x.nodeType === 3 && x.textContent.trim()) && !e.closest('[data-fit], .tiles .nm, svg')).map((e) => getComputedStyle(e).fontSize))].sort((a, b) => parseFloat(a) - parseFloat(b)));
+    ok(tam.length <= 7, 'inicio: siete tamaños de letra como mucho', tam);
+    ok(errs.length === 0, 'sin errores de consola', errs);
+    await ctx.close();
+    // En el móvil, la barra de la canción se pliega al bajar y vuelve al subir.
+    const m = await abrir(b, escenario(), { hash: '#artistas', w: 390, h: 844, movil: true });
+    await m.p.waitForSelector('#hero .hero-eti');
+    await m.p.waitForSelector('[data-np="bar"] .np-bar');
+    const barra = () => m.p.$eval('[data-np="bar"]', (el) => [document.documentElement.classList.contains('np-plegada'), getComputedStyle(el).opacity]);
+    ok(!(await barra())[0], 'móvil: la barra de la canción, a la vista al entrar');
+    await m.p.mouse.wheel(0, 900);
+    await m.p.waitForTimeout(500);
+    const abajo = await barra();
+    ok(abajo[0] && abajo[1] === '0', 'móvil: al bajar, la barra de la canción se pliega', abajo);
+    await m.p.mouse.wheel(0, -200);
+    await m.p.waitForTimeout(500);
+    const arriba = await barra();
+    ok(!arriba[0] && arriba[1] === '1', 'móvil: al subir, vuelve', arriba);
+    ok(excepciones(m.errs).length === 0, 'móvil: sin excepciones', m.errs);
+    await m.ctx.close();
+  },
+
   // Las pestañas de dentro de cada página, en el móvil (la Biblioteca y el Historial se prueban en los suyos).
   async pestanasMovil(b) {
     const paginas = [
       ['', 'cartel|canciones|nuevos|compat', { canciones: '#tracks', compat: '.compat-entrada' }],
       ['#artistas', 'cartel|siempre|generos|semanas', { generos: '#generos', semanas: '#evo' }],
       ['#canciones', 'setlist|repetidos|cifras|epocas', { cifras: '#cifras', epocas: '#dec' }],
-      ['#recientes', 'dias|horas|quien|info', { horas: '#horas', quien: '#quien', info: '.explica' }],
+      ['#recientes', 'dias|horas|quien', { horas: '#horas', quien: '#quien' }],
     ];
     for (const [hash, tabs, ver] of paginas) {
       const nom = (hash || '#inicio').slice(1);
@@ -2947,6 +3021,23 @@ const ESCENARIOS = {
       ok(ts.join('|') === tabs, `${nom}: sus pestañas`, ts);
       const arriba = await p.$eval('#pestanas', (el) => el.getBoundingClientRect().bottom);
       ok(arriba < 844 - 140, `${nom}: las pestañas se ven sin bajar`, arriba);
+      // Si no caben, el borde derecho se desvanece (se puede deslizar); al llegar al final, el izquierdo.
+      const cabe = await p.$eval('#pestanas', (el) => el.scrollWidth <= el.clientWidth + 2);
+      const borde = await p.$eval('#pestanas', (el) => [el.classList.contains('sigue-izq'), el.classList.contains('sigue-der')]);
+      ok(cabe ? !borde[0] && !borde[1] : !borde[0] && borde[1], `${nom}: degradado solo si la barra sigue`, [cabe, borde]);
+      if (!hash) {
+        await p.$eval('#pestanas', (el) => { el.scrollLeft = el.scrollWidth; });
+        await p.waitForTimeout(100);
+        const fin = await p.$eval('#pestanas', (el) => [el.classList.contains('sigue-izq'), el.classList.contains('sigue-der')]);
+        ok(fin[0] && !fin[1], `${nom}: al final de la barra, el degradado pasa a la izquierda`, fin);
+        await p.$eval('#pestanas', (el) => { el.scrollLeft = 0; });
+      }
+      if (hash === '#recientes') {
+        ok(await p.$eval('details.explica.plegada', (d) => !d.open && d.getBoundingClientRect().height < 50), 'recientes: «De dónde sale esto», plegado en una línea');
+        await p.click('details.explica.plegada summary');
+        ok(await p.isVisible('details.explica.plegada li'), 'recientes: al tocarlo, se abre');
+        await p.click('details.explica.plegada summary');
+      }
       await captura(p, `pestanas-${nom}-movil`);
       for (const [k, sel] of Object.entries(ver)) {
         ok(await p.isHidden(sel), `${nom}: «${k}» no se ve antes de tocarla`);
@@ -2973,7 +3064,8 @@ const ESCENARIOS = {
     await esperarHistorial(p);
     // En el móvil, en pestañas: al entrar, «Artistas»; el mapa de calor, en «Cuándo».
     const tabsH = await p.$$eval('#pestanas button:not([hidden])', (n) => n.map((x) => x.dataset.pestIr));
-    ok(tabsH.join('|') === 'artistas|canciones|cuando|como|logros|podcast|info', 'móvil: el historial, en pestañas', tabsH);
+    ok(tabsH.join('|') === 'artistas|canciones|cuando|como|logros|podcast', 'móvil: el historial, en pestañas', tabsH);
+    ok(await p.$eval('details.explica.plegada', (d) => !d.open && d.getBoundingClientRect().height < 50), 'móvil: «De dónde sale», plegado en una línea');
     ok(await p.isVisible('#cartel') && await p.isHidden('#logros-card') && await p.isVisible('#stats'), 'móvil: al entrar, los artistas (y las cifras siempre a la vista)');
     // Sin pódcast (lo normal), su pestaña se esconde; y con una pestaña escondida, antes se repintaba en bucle.
     await p.evaluate(() => { document.querySelector('#pod-card').hidden = true; });
@@ -3079,7 +3171,7 @@ const ESCENARIOS = {
     const mg = meGustaSim(230), primero = mg[229], ts = mg.map((x) => x.track);
     ok((await txt(p, 'h1')) === 'Tu biblioteca' && (await p.title()) === 'Biblioteca · Escuchas', 'titular y título de la pestaña', await p.title());
     ok((await p.getAttribute('header nav a[data-tab="biblioteca"]', 'aria-current')) === 'page', 'pestaña Biblioteca marcada');
-    ok(await p.isHidden('#pestanas') && await p.isHidden('#pest-sig') && await p.isVisible('#stats') && await p.isVisible('#pls') && await p.isVisible('#alb') && await p.isVisible('#an-stats'), 'en el escritorio no hay pestañas: se ve todo');
+    ok(await p.isVisible('#pestanas') && await p.isHidden('#stats') && await p.isHidden('#pls') && await p.isVisible('#pest-sig'), 'en el escritorio también hay pestañas: un apartado cada vez');
     const st = await p.$$eval('#stats .stat', (n) => n.map((x) => [x.querySelector('.l').textContent, x.querySelector('.v').textContent, x.querySelector('.n').textContent]));
     ok(JSON.stringify(st) === JSON.stringify([['Me gusta', '230', `desde ${anioMadrid(Date.parse(primero.added_at))}`], ['Playlists', '16', '10 tuyas'], ['Artistas que sigues', '22', ''], ['Álbumes guardados', '20', '']]), 'las cuatro cifras', st);
     // Tu primer me gusta
@@ -3103,6 +3195,7 @@ const ESCENARIOS = {
     const chips = await p.$$eval('#pls-filtro button', (n) => n.map((x) => [x.textContent.replace(/\s+/g, ' ').trim(), x.getAttribute('aria-pressed')]));
     ok(JSON.stringify(chips) === JSON.stringify([['Todas 16', 'true'], ['Tuyas 10', 'false'], ['Colaboras 1', 'false'], ['Guardadas 5', 'false']]), 'filtro: todas, tuyas, colaboras y guardadas, con cuántas', chips);
     ok((await txt(p, '#ver-pls')) === 'Ver las 16', '«Ver las 16»');
+    await pest(p, 'playlists');
     await p.click('#ver-pls');
     ok(await p.isVisible('#pls-2') && (await p.$$('#pls-2 li')).length === 4 && (await txt(p, '#ver-pls')) === 'Ver menos', 'al pulsar, las 4 que faltan');
     await p.click('#ver-pls');
@@ -3118,6 +3211,7 @@ const ESCENARIOS = {
     ok(colab.length === 1 && colab[0][1].includes('Las de Lucía') && colab[0][1].includes('Colaboras · de Lucía'), 'Colaboras: la de Lucía, y lo dice', colab);
     await p.click('#pls-filtro [data-filtro="todas"]');
     // Me gusta año a año y de qué época
+    await pest(p, 'megusta');
     const anios = porAnios(mg);
     ok(JSON.stringify(await tablaDe(p, '#mg-anios')) === JSON.stringify(anios$(anios)), 'me gusta por año: las cifras de la tabla', await tablaDe(p, '#mg-anios'));
     ok((await p.$$('#mg-anios svg .col')).length === anios.length, 'una columna por año');
@@ -3147,8 +3241,13 @@ const ESCENARIOS = {
     // Peticiones y conjunto
     ok(cuenta(S, '/me/playlists?limit=50') === 1 && cuenta(S, '/me/albums?limit=50') === 1 && cuenta(S, '/me/following?type=artist&limit=50') === 1, 'playlists, álbumes y seguidos, una petición cada uno');
     ok(['short_term', 'medium_term', 'long_term'].every((r) => cuenta(S, `/me/top/artists?time_range=${r}`) === 1), 'tus tres tops de artistas, una vez cada uno');
-    const alt = await p.$$eval('.two', (n) => n.map((d) => [...d.children].map((c) => Math.round(c.getBoundingClientRect().height))));
-    ok(alt.length === 8 && alt.every((x) => x.length === 2 && x[0] === x[1]), 'tarjetas parejas a la misma altura', alt);
+    // Las parejas que caen en la misma pestaña, a la misma altura (se miran pestaña a pestaña).
+    const alt = [];
+    for (const k of await p.$$eval('#pestanas [data-pest-ir]', (n) => n.map((b) => b.dataset.pestIr))) {
+      await pest(p, k);
+      alt.push(...await p.$$eval('.two', (n) => n.map((d) => [...d.children].filter((c) => c.getClientRects().length).map((c) => Math.round(c.getBoundingClientRect().height))).filter((x) => x.length === 2)));
+    }
+    ok(alt.length >= 4 && alt.every((x) => x[0] === x[1]), 'tarjetas parejas a la misma altura', alt);
     ok((await rotasDe(p)).length === 0, 'ninguna imagen rota', await rotasDe(p));
     const d = await desborde(p);
     ok(d.scroll <= 0 && !d.fuera.length, 'sin desborde', d);
@@ -3230,6 +3329,7 @@ const ESCENARIOS = {
     const S = escenario();
     const { ctx, p, errs } = await abrir(b, S, { hash: '#biblioteca', reloj: AHORA_FIJO, dsf: 2 });
     await esperarBiblioteca(p);
+    await pest(p, 'playlists');
     await p.click('#pls-filtro [data-filtro="mias"]');
     await p.click('#pls-1 a[href="#biblioteca/pl-verano"]');
     await p.waitForURL(/#biblioteca\/pl-verano$/);
@@ -3366,10 +3466,14 @@ const ESCENARIOS = {
     ok((await txt(p, '#hero .nm')) === 'Aún no hay me gusta' && await p.$eval('#hero', (h) => h.classList.contains('hero-vacio')), 'sin me gusta: lo dice');
     ok((await p.$$eval('#stats .v', (n) => n.map((x) => x.textContent))).join() === '0,0,0,0', 'cifras a cero');
     ok((await txt(p, '#pls-1 .vacio')) === 'Aún no tienes playlists: ni tuyas ni de otros que sigas.' && await p.isHidden('#pls-filtro') && await p.isHidden('#ver-pls'), 'sin playlists: lo dice, sin filtro ni «Ver»');
-    const anchos = await p.$$eval('.tiles > .vacio', (n) => n.map((li) => {
-      const col = parseFloat(getComputedStyle(li.parentElement).gridTemplateColumns);
-      return [Math.round(li.getBoundingClientRect().width), Math.round(col)];
-    }));
+    const anchos = [];
+    for (const k of ['playlists', 'artistas', 'albumes']) {
+      await pest(p, k);
+      anchos.push(...await p.$$eval('.tiles > .vacio', (n) => n.filter((li) => li.getClientRects().length).map((li) => {
+        const col = parseFloat(getComputedStyle(li.parentElement).gridTemplateColumns);
+        return [Math.round(li.getBoundingClientRect().width), Math.round(col)];
+      })));
+    }
     ok(anchos.length === 3 && anchos.every(([w, col]) => w > 3 * col), 'cada vacío ocupa la fila, no una columna de fichas', anchos);
     ok((await txt(p, '#mg-ult .vacio')) === 'Aún no has guardado ninguna canción.', 'sin lo último guardado');
     ok((await p.$$('#mg-anios .vacio, #mg-dec .vacio, #mg-art .vacio')).length === 3, 'los gráficos de me gusta, vacíos y explicados');
@@ -3387,6 +3491,7 @@ const ESCENARIOS = {
     const S2 = escenario({ bibFalla: { playlists: 3 } });
     const r = await abrir(b, S2, { hash: '#biblioteca', reloj: AHORA_FIJO });
     await esperarBiblioteca(r.p);
+    await pest(r.p, 'playlists');
     ok(await r.p.isVisible('#pls-1 .aviso') && (await txt(r.p, '#st-pls .v')) === '—' && await r.p.isHidden('#pls-filtro'), 'si fallan las playlists: aviso, y la cifra sin dato');
     const anchoAviso = await r.p.$eval('#pls-1 .li-aviso', (li) => Math.round(li.getBoundingClientRect().width / li.parentElement.getBoundingClientRect().width * 100));
     ok(anchoAviso === 100, 'el aviso ocupa toda la tarjeta, no una columna de fichas', anchoAviso);
@@ -3474,12 +3579,14 @@ const ESCENARIOS = {
     await esperarBiblioteca(p);
     await p.waitForFunction(() => !document.querySelector('#an-stats[aria-busy]') && !document.querySelector('#cr-sin[hidden]'), null, { timeout: 15000 });
     ok(await p.$eval('#cr-par', (n) => n.hidden) && (await p.getAttribute('#cr-sin a', 'href')) === '#historial', 'sin historial: en vez del cruce, cómo tenerlo');
+    await pest(p, 'cruces');
     await p.click('#cr-sin a');
     await p.waitForSelector('.subir');
     await subir(p, h.zipAmpliado);
     await esperarHistorial(p);
     await p.click('header nav a[data-tab="biblioteca"]');
     await esperarBiblioteca(p);
+    await pest(p, 'cruces');
     await p.waitForFunction(() => !document.querySelector('#cr-pon[aria-busy], #cr-faltan[aria-busy], #cr-par[hidden]') && !document.querySelector('#cr-faltan .sk'), null, { timeout: 15000 });
 
     // Lo esperado, con las mismas reglas: cada canción por su id (o artista y título), las escuchas de 30 s o más.
@@ -3564,11 +3671,13 @@ const ESCENARIOS = {
     const st = await p.$$eval('#stats .v', (n) => n.map((x) => x.textContent));
     ok(st.join('|') === [n$(5130), '75', '120', '75'].join('|'), 'las cifras, las de Spotify', st);
     ok((await txt(p, '#hero p')).endsWith(`desde entonces, ${n$(5129)} canciones más.`), 'el primer me gusta, aunque no entre en los 5000');
+    await pest(p, 'megusta');
     ok((await txt(p, '#mg-anios figcaption')).endsWith(`Cuentan tus ${n$(5000)} me gusta más recientes.`) && (await txt(p, '#mg-dec-sub')).endsWith(`Cuentan tus ${n$(5000)} me gusta más recientes.`), 'se dice que cuentan los 5000 más recientes');
     ok(JSON.stringify(await tablaDe(p, '#mg-anios')) === JSON.stringify(anios$(porAnios(mg.slice(0, 5000)))), 'me gusta por año, de los 5000', await tablaDe(p, '#mg-anios'));
     ok((await txt(p, '#ver-pls')) === 'Ver las 75' && (await txt(p, '#ver-sig')) === 'Ver los 120' && (await txt(p, '#sig-sub')) === 'Sigues a 120 artistas.', '«Ver las 75» y «Ver los 120»');
     ok((await txt(p, '#alb-sub')) === 'Tienes 75: aquí, los 50 últimos que guardaste.' && (await txt(p, '#ver-alb')) === 'Ver los 50', 'de 75 álbumes, los 50 últimos, y se dice');
     ok((await txt(p, '#nosuen-sub')) === 'De los 120 que sigues, 110 no salen en ninguno de tus tops.', 'los sigues y no suenan, de los 120', await txt(p, '#nosuen-sub'));
+    await pest(p, 'playlists');
     await p.click('#ver-pls');
     ok((await p.$$('#pls-2 li')).length === 63, 'al pulsar, las 63 playlists que faltan');
     const d = await desborde(p);
