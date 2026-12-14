@@ -8,6 +8,8 @@ import { cargarDiario, cargarHistorial, guardarDiario, guardarHistorial, type Ap
 const URL_NUBE = (import.meta.env.VITE_SYNC_URL as string | undefined) || 'https://escuchas-nube.vercel.app/api/sync';
 /** El panel de administración, junto a la nube (api/admin.ts). */
 export const URL_ADMIN = URL_NUBE.replace(/\/sync\/?$/, '/admin');
+/** Los enlaces cortos de compatibilidad (api/tarjeta.ts). */
+export const URL_TARJETA = URL_NUBE.replace(/\/sync\/?$/, '/tarjeta');
 export const hayNube = () => !!URL_NUBE && typeof CompressionStream !== 'undefined';
 
 export interface Paquete { v: 1; diario: Apunte[]; historial: Guardado | null }

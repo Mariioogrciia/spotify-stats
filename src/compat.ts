@@ -1,8 +1,10 @@
 // Compatibilidad musical: tu «tarjeta de gustos» (tus 50 artistas, sus géneros y tus 30 canciones de los últimos
-// 6 meses) va dentro de un enlace, comprimida. Quien lo abre con su cuenta ve cuánto os parecéis, calculado en su
-// navegador: no hay servidor, y el amigo no necesita más que el enlace. Se compara por nombre (sin mirar
+// 6 meses) va comprimida en un código; la nube lo guarda (api/tarjeta.ts) y el enlace lleva solo un id corto. Quien
+// lo abre con su cuenta ve cuánto os parecéis, calculado en su navegador. Los enlaces largos de antes siguen valiendo. Se compara por nombre (sin mirar
 // mayúsculas), para que algún día valga también una tarjeta sacada del historial descargado.
 import type { Artist, Track } from './api';
+import { getAccessToken } from './auth';
+import { URL_TARJETA } from './nube';
 
 export interface Tarjeta {
   v: 1;
@@ -55,9 +57,37 @@ export async function codificar(t: Tarjeta): Promise<string> {
   return `z${aB64(await pasar(json, new CompressionStream('deflate-raw')))}`;
 }
 
-/** La tarjeta de un código (o de un enlace entero pegado). null si no se entiende. */
+/**
+ * El enlace corto: la nube guarda el código largo y devuelve un id de 10 letras, y el código pasa a ser «c» + id.
+ * null si no hay nube o falla: entonces se comparte el largo, que sigue valiendo.
+ */
+export async function acortar(codigo: string): Promise<string | null> {
+  try {
+    const token = await getAccessToken();
+    if (!token) return null;
+    const r = await fetch(URL_TARJETA, { method: 'PUT', body: codigo, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'text/plain' } });
+    const id = r.ok ? ((await r.json()) as { id?: unknown }).id : null;
+    return typeof id === 'string' && /^[A-Za-z0-9_-]{10}$/.test(id) ? `c${id}` : null;
+  } catch {
+    return null;
+  }
+}
+
+/** El código largo de uno corto, pidiéndoselo a la nube. */
+async function alargar(id: string): Promise<string | null> {
+  if (!/^[A-Za-z0-9_-]{10}$/.test(id)) return null;
+  try {
+    const r = await fetch(`${URL_TARJETA}?id=${id}`);
+    return r.ok ? (await r.text()).trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** La tarjeta de un código (o de un enlace entero pegado): largo («z…»/«j…») o corto («c…»). null si no se entiende. */
 export async function decodificar(texto: string): Promise<Tarjeta | null> {
-  const codigo = texto.trim().replace(/^.*#compatibilidad\//, '');
+  let codigo = texto.trim().replace(/^.*#compatibilidad\//, '');
+  if (codigo[0] === 'c') codigo = (await alargar(codigo.slice(1))) ?? '';
   try {
     const bytes = deB64(codigo.slice(1));
     const json = codigo[0] === 'z' ? await pasar(bytes, new DecompressionStream('deflate-raw')) : codigo[0] === 'j' ? bytes : null;
