@@ -2,6 +2,7 @@
 import { activarPestanas, htmlPestanas, htmlSiguiente, type Pestanas } from '../pestanas';
 import type { Artist, TimeRange } from '../api';
 import { ajustarTextos } from '../fit';
+import { huecoArtista, pintarRanking, rellenar, seguirRellenando } from '../contadas';
 import { alLlegarGeneros, buscandoGeneros } from '../generos';
 import { evolucion, leerFotos } from '../evolucion';
 import { barras, carrera, COLORES_SERIE, tabla } from '../graficos';
@@ -16,7 +17,7 @@ import {
 const A_LA_VISTA = 18;
 let turno = 0;
 
-const PESTANAS: Pestanas = [['cartel', 'Tu cartel'], ['siempre', 'Siempre'], ['generos', 'Géneros'], ['semanas', 'Semana a semana']];
+const PESTANAS: Pestanas = [['cartel', 'Tu cartel'], ['contadas', 'Veces y minutos'], ['siempre', 'Siempre'], ['generos', 'Géneros'], ['semanas', 'Semana a semana']];
 
 export function pintarArtistas(vista: HTMLElement, { alCaducar }: { alCaducar: () => void }) {
   vista.innerHTML = `
@@ -28,11 +29,17 @@ export function pintarArtistas(vista: HTMLElement, { alCaducar }: { alCaducar: (
     ${htmlPestanas('artistas', PESTANAS, 'Qué parte de tus artistas')}
     <section class="card" id="cartel" data-pest="cartel">
       <div class="sec-head"><div><h2>Tu cartel completo</h2><p id="cartel-sub"></p></div></div>
+      <p class="privado cont-desde" data-cont-desde hidden></p>
       <ol class="tiles big" id="t1"></ol>
       <ol class="tiles small" id="t2"></ol>
       <ol class="tiles tiny" id="t3"></ol>
       <ol class="tiles tiny" id="t4" hidden></ol>
       <button class="more" type="button" id="ver" aria-controls="t4" aria-expanded="false" hidden></button>
+    </section>
+    <section class="card" id="contadas" data-pest="contadas" aria-labelledby="contadas-h">
+      <div class="sec-head"><div><h2 id="contadas-h">Desde que vinculaste tu cuenta</h2><p id="contadas-sub"></p></div></div>
+      <div id="contadas-cuerpo" aria-busy="true">${'<span class="sk sk-fila" aria-hidden="true"></span>'.repeat(5)}</div>
+      <p class="privado">${icon('clock')}<span>Lo cuenta la app con tu diario de escuchas, también con la app cerrada (la nube lo apunta cada hora). Lo de antes de vincular está en tu <a href="#historial">Historial</a> cuando subes tu descarga de datos.</span></p>
     </section>
     <div class="two">
       <section class="card" data-pest="siempre">
@@ -57,6 +64,9 @@ export function pintarArtistas(vista: HTMLElement, { alCaducar }: { alCaducar: (
   escucharPeriodo(vista, () => periodo(vista, alCaducar, ver));
   periodo(vista, alCaducar, ver);
   void fieles(vista, alCaducar);
+  const ranking = () => void pintarRanking(q('contadas-cuerpo'), q('contadas-sub'), 'artistas');
+  ranking();
+  seguirRellenando(vista, ranking);
 }
 
 /** Lo que depende del periodo: el nº 1, el cartel con lo que sube y baja y los géneros. */
@@ -158,12 +168,13 @@ function pintarCartel(vista: HTMLElement, tops: Record<TimeRange, Artist[]>, r: 
     <div class="hero-text"><span class="hero-eti">${eti}</span><a class="nm" data-fit="72" href="${url}" ${FUERA} title="${esc(a.name)}">${esc(a.name)}</a>
       <p><strong>${fuerte}</strong>${frase ? ` ${k && !sube ? esc(frase).replace(esc(arts[0].name), `<a href="#inicio">${esc(arts[0].name)}</a>`) : esc(frase)}` : ''}</p>
       ${puestos3(p)}
+      <p class="hero-cont">${huecoArtista(a.name, true)}</p>
       <div class="actions"><a class="btn btn-ink" href="${url}" ${FUERA}>ESCUCHAR EN SPOTIFY ${icon('out')}</a></div></div>`;
 
   // El cartel empieza en el nº 2 si el de arriba es el nº 1; si es otro, el nº 1 va en el cartel.
   const d = k ? 0 : 1;
   cartel.hidden = arts.length < 1 + d;
-  const ficha = (x: Artist, i: number) => ({ url: enlace(x.external_urls), imgs: x.images, nombre: x.name, mov: movimiento(i, antes(x)), icono: 'mic' as const });
+  const ficha = (x: Artist, i: number) => ({ url: enlace(x.external_urls), imgs: x.images, nombre: x.name, mov: movimiento(i, antes(x)), icono: 'mic' as const, extra: huecoArtista(x.name) });
   const trozo = (desde: number, hasta: number, tam: 'big' | 'small' | 'tiny') =>
     arts.slice(desde, hasta).map((x, k) => tile(ficha(x, desde + k), desde + k, tam)).join('');
   q('t1').innerHTML = trozo(d, d + 3, 'big');
@@ -174,6 +185,7 @@ function pintarCartel(vista: HTMLElement, tops: Record<TimeRange, Artist[]>, r: 
   q('t3').hidden = arts.length <= d + 9;
   ver(arts.length, arts.length > A_LA_VISTA);
   ajustarTextos(vista);
+  void rellenar(vista);
 }
 
 /** Cuántos artistas de tu top tocan cada género: los cinco con más. Los géneros van tal como los da Spotify. */

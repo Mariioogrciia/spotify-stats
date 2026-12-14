@@ -5,6 +5,7 @@ import { activarCrear, botonCrear } from '../crear';
 import type { TimeRange, Track } from '../api';
 import { epocas } from '../biblioteca';
 import { ajustarTextos } from '../fit';
+import { huecoCancion, pintarRanking, rellenar, seguirRellenando } from '../contadas';
 import { barras, columnas, num, tabla } from '../graficos';
 import { PERIODO, RANGES, state } from '../store';
 import { cuantos, decadaLarga, durText, esc, fechasPeriodo, fmtClock, icon } from '../ui';
@@ -18,7 +19,7 @@ import {
 const A_LA_VISTA = 10;
 let turno = 0;
 
-const PESTANAS: Pestanas = [['setlist', 'Tu setlist'], ['olvidadas', 'Olvidadas'], ['repetidos', 'Repetidos'], ['cifras', 'En cifras'], ['epocas', 'Épocas']];
+const PESTANAS: Pestanas = [['setlist', 'Tu setlist'], ['contadas', 'Veces y minutos'], ['olvidadas', 'Olvidadas'], ['repetidos', 'Repetidos'], ['cifras', 'En cifras'], ['epocas', 'Épocas']];
 /** Las olvidadas que se ven a la vista (en la playlist van todas). */
 const OLVIDADAS = 10;
 
@@ -32,11 +33,17 @@ export function pintarCanciones(vista: HTMLElement, { alCaducar }: { alCaducar: 
     ${htmlPestanas('canciones', PESTANAS, 'Qué parte de tus canciones')}
     <section class="card" id="setlist" data-pest="setlist">
       <div class="sec-head"><div><h2>Tu setlist</h2><p id="setlist-sub"></p></div></div>
+      <p class="privado cont-desde" data-cont-desde hidden></p>
       <ol class="tiles big" id="t1"></ol>
       <ol class="tiles small" id="t2"></ol>
       <ol class="setlist mas" id="t3" hidden></ol>
       <button class="more" type="button" id="ver" aria-controls="t3" aria-expanded="false" hidden></button>
       ${botonCrear('crear-top', 'GUARDAR ESTE TOP COMO PLAYLIST')}
+    </section>
+    <section class="card" id="contadas" data-pest="contadas" aria-labelledby="contadas-h">
+      <div class="sec-head"><div><h2 id="contadas-h">Desde que vinculaste tu cuenta</h2><p id="contadas-sub"></p></div></div>
+      <div id="contadas-cuerpo" aria-busy="true">${'<span class="sk sk-fila" aria-hidden="true"></span>'.repeat(5)}</div>
+      <p class="privado">${icon('clock')}<span>Lo cuenta la app con tu diario de escuchas, también con la app cerrada (la nube lo apunta cada hora). Cuenta una vez cada escucha de 30 segundos o más. Lo de antes de vincular está en tu <a href="#historial">Historial</a> cuando subes tu descarga de datos.</span></p>
     </section>
     <section class="card" id="olv-card" data-pest="olvidadas" aria-labelledby="olv-h">
       <div class="sec-head"><div><h2 id="olv-h">Canciones olvidadas</h2><p id="olv-p">Estaban en tu top del último año y ya no salen en el de las últimas 4 semanas. Vuelve a escucharlas.</p></div></div>
@@ -79,6 +86,9 @@ export function pintarCanciones(vista: HTMLElement, { alCaducar }: { alCaducar: 
     return { nombre: `Tu top · ${PERIODO[state.range].titulo.replace(/^Tus? /, '')}`, descripcion: `${PERIODO[state.range].titulo}, a ${hoy}. Hecha con Escuchas.`, ids: ts.map((t) => t.id ?? '') };
   });
   void olvidadas(vista, alCaducar);
+  const ranking = () => void pintarRanking(q('contadas-cuerpo'), q('contadas-sub'), 'canciones');
+  ranking();
+  seguirRellenando(vista, ranking);
 }
 
 /** Lo que hay ahora en el setlist (para «Guardar este top como playlist»). */
@@ -191,19 +201,21 @@ function pintarSetlist(vista: HTMLElement, tops: Record<TimeRange, Track[]>, r: 
     <div class="hero-text"><span class="hero-eti">${icon('note')} Tu canción nº 1</span><a class="nm" data-fit="72" href="${url}" ${FUERA} title="${esc(t.name)}">${esc(t.name)}</a>
       <p><strong>La que más has puesto ${PERIODO[r].en}.</strong> De ${esc(nombres(t))} · ${fmtClock(t.duration_ms)}${t.explicit ? ' · Explícita' : ''}.</p>
       ${puestos3(p)}
+      <p class="hero-cont">${huecoCancion(t.id, t.name, t.artists[0]?.name ?? '', true)}</p>
       <div class="actions"><a class="btn btn-ink" href="${url}" ${FUERA}>ESCUCHAR EN SPOTIFY ${icon('out')}</a></div></div>`;
 
   setlist.hidden = tracks.length < 2;
-  const ficha = (x: Track, i: number) => ({ url: enlace(x.external_urls), imgs: x.album?.images, nombre: x.name, por: nombres(x), mov: movimiento(i, antes(x)) });
+  const ficha = (x: Track, i: number) => ({ url: enlace(x.external_urls), imgs: x.album?.images, nombre: x.name, por: nombres(x), mov: movimiento(i, antes(x)), extra: huecoCancion(x.id, x.name, x.artists[0]?.name ?? '') });
   q('t1').innerHTML = tracks.slice(1, 4).map((x, k) => tile(ficha(x, k + 1), k + 1, 'big')).join('');
   q('t2').innerHTML = tracks.slice(4, A_LA_VISTA).map((x, k) => tile(ficha(x, k + 4), k + 4, 'small')).join('');
   q('t2').hidden = tracks.length <= 4;
   // De la 11 a la 50, en filas: los títulos de canción son largos para fotos pequeñas. En dos columnas, de arriba abajo.
   const resto = tracks.slice(A_LA_VISTA, 50);
   q('t3').style.setProperty('--filas', String(Math.ceil(resto.length / 2)));
-  q('t3').innerHTML = resto.map((x, k) => filaCancion(x, A_LA_VISTA + k, movimiento(A_LA_VISTA + k, antes(x)))).join('');
+  q('t3').innerHTML = resto.map((x, k) => filaCancion(x, A_LA_VISTA + k, movimiento(A_LA_VISTA + k, antes(x)), huecoCancion(x.id, x.name, x.artists[0]?.name ?? ''))).join('');
   ver(tracks.length, tracks.length > A_LA_VISTA);
   ajustarTextos(vista);
+  void rellenar(vista);
 }
 
 /** Repetidos: los artistas con más canciones en tu top (cuentan también las colaboraciones). */

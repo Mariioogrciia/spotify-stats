@@ -3905,6 +3905,50 @@ const ESCENARIOS = {
     }
   },
 
+  // Veces y minutos contados por la app desde que vinculaste: junto a cada puesto del top y en su pestaña propia.
+  async contadas(b) {
+    const S = escenario({ ahora: 'nada', recientes: 'sesiones' });
+    const rec = sesiones50().map((x) => ({ fin: Date.parse(x.played_at), d: x.track.duration_ms, a: x.track.artists.map((y) => y.name), id: x.track.id, n: x.track.name }))
+      .sort((x, y) => x.fin - y.fin);
+    const porA = new Map(), porC = new Map();
+    rec.forEach((x, i) => {
+      const ms = Math.max(0, Math.min(x.d, i ? x.fin - rec[i - 1].fin : Infinity));
+      for (const a of new Set(x.a)) { const o = porA.get(a) ?? { v: 0, ms: 0 }; o.ms += ms; if (ms >= 30000) o.v++; porA.set(a, o); }
+      const o = porC.get(x.id) ?? { v: 0, ms: 0, n: x.n }; o.ms += ms; if (ms >= 30000) o.v++; porC.set(x.id, o);
+    });
+    const mejorA = [...porA].sort((x, y) => y[1].ms - x[1].ms || y[1].v - x[1].v)[0];
+    const { ctx, p, errs } = await abrir(b, S, { hash: '#artistas', dsf: 2 });
+    await p.waitForSelector('#t1 .cont:not(:empty)', { timeout: 15000 });
+    ok(/^Veces y minutos contados por la app desde el \d+ de \S+ de \d{4}, cuando vinculaste tu cuenta/.test(await txt(p, '#cartel .cont-desde')), 'artistas: dice desde qué fecha cuenta', await txt(p, '#cartel .cont-desde'));
+    const caps = await p.$$eval('#t1 li, #t2 li, #t3 li', (ls) => ls.map((l) => [l.querySelector('.nm')?.textContent, l.querySelector('.cont')?.textContent]));
+    const bien = caps.filter(([nm, c]) => {
+      const o = porA.get(nm);
+      return o ? c === `${o.v} ${o.v === 1 ? 'vez' : 'veces'} · ${o.ms < 60000 ? '<1' : Math.round(o.ms / 60000)} min` : c === 'Sin contar aún';
+    });
+    ok(caps.length > 0 && bien.length === caps.length, 'artistas: cada puesto con sus veces y minutos', caps.filter((x) => !bien.includes(x)).slice(0, 4));
+    ok(caps.some(([nm]) => porA.has(nm)), 'artistas: alguno del top está en el diario', caps.slice(0, 5));
+    ok((await txt(p, '#hero .hero-cont')).length > 0, 'artistas: el de arriba también lleva su cifra', await txt(p, '#hero .hero-cont'));
+    await pest(p, 'contadas');
+    await p.waitForSelector('#contadas-cuerpo .cont-rank li');
+    ok((await txt(p, "#contadas-cuerpo .cont-rank li:first-child b")) === mejorA[0] && (await txt(p, "#contadas-cuerpo .cont-rank li:first-child .v")).startsWith(`${mejorA[1].v} veces`), 'artistas: la pestaña ordena por minutos', [await txt(p, '#contadas-cuerpo .cont-rank li:first-child'), mejorA]);
+    ok(/desde el \d+ de \S+ de \d{4}, cuando vinculaste tu cuenta/.test(await txt(p, '#contadas-sub')), 'artistas: la pestaña dice desde cuándo', await txt(p, '#contadas-sub'));
+    await captura(p, 'contadas-artistas', { completa: true });
+    await p.goto(p.url().replace(/#.*$/, '#canciones'));
+    await p.waitForSelector('#t1 .cont:not(:empty)', { timeout: 15000 });
+    const cs = await p.$$eval('#t1 li, #t2 li', (ls) => ls.map((l) => [l.querySelector('a')?.getAttribute('href'), l.querySelector('.cont')?.textContent]));
+    const bienC = cs.filter(([u, c]) => {
+      const o = porC.get(String(u).split('/').pop());
+      return o ? c === `${o.v} ${o.v === 1 ? 'vez' : 'veces'} · ${o.ms < 60000 ? '<1' : Math.round(o.ms / 60000)} min` : c === 'Sin contar aún';
+    });
+    ok(cs.length > 0 && bienC.length === cs.length, 'canciones: cada puesto con sus veces y minutos', cs.filter((x) => !bienC.includes(x)).slice(0, 4));
+    await captura(p, 'contadas-canciones', { completa: true });
+    await pest(p, 'contadas');
+    await p.waitForSelector('#contadas-cuerpo .cont-rank li');
+    await captura(p, 'contadas-canciones-pestana', { completa: true });
+    ok(excepciones(errs).length === 0, 'sin excepciones', errs);
+    await ctx.close();
+  },
+
   async sinid(b) {
     const S = escenario();
     const { ctx, p, errs } = await abrir(b, S, { sesion: false, dsf: 2 });

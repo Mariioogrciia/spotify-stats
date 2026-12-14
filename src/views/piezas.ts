@@ -126,15 +126,15 @@ export type Tam = 'big' | 'small' | 'tiny';
 const CSS: Record<Tam, number> = { big: 260, small: 130, tiny: 100 };
 
 /** Una foto del cartel con su puesto, su nombre, quién la canta (canciones) y lo que se ha movido. */
-export function tile(o: { url: string; imgs?: Image[]; nombre: string; por?: string; mov?: Mov; icono?: 'note' | 'mic' }, i: number, tam: Tam): string {
+export function tile(o: { url: string; imgs?: Image[]; nombre: string; por?: string; mov?: Mov; icono?: 'note' | 'mic'; extra?: string }, i: number, tam: Tam): string {
   return `<li><a href="${esc(o.url)}" ${FUERA} title="${esc(o.nombre)}">${foto(o.imgs, CSS[tam], { icono: o.icono })}<span class="cap"><span class="rk">${rk(i)}</span><span><span class="nm">${esc(o.nombre)}</span>${
-    o.por ? `<span class="by">${esc(o.por)}</span>` : ''}${mv(o.mov)}</span></span></a></li>`;
+    o.por ? `<span class="by">${esc(o.por)}</span>` : ''}${mv(o.mov)}${o.extra ?? ''}</span></span></a></li>`;
 }
 
 /** Una canción en fila: puesto, portada, título (el enlace), explícita, artistas, lo que se ha movido y duración. */
-export const filaCancion = (t: Track, i: number, m?: Mov) =>
+export const filaCancion = (t: Track, i: number, m?: Mov, extra = '') =>
   `<li><span class="n">${i + 1}</span>${foto(t.album?.images, 48)}<div><b><a href="${esc(enlace(t.external_urls))}" ${FUERA} title="${esc(t.name)}">${esc(t.name)}</a></b><span class="meta">${
-    t.explicit ? EXPLICITA : ''}<span title="${esc(nombres(t))}">${esc(nombres(t))}</span></span></div><span class="d">${mv(m)}<span>${fmtClock(t.duration_ms)}</span></span></li>`;
+    t.explicit ? EXPLICITA : ''}<span title="${esc(nombres(t))}">${esc(nombres(t))}</span></span>${extra}</div><span class="d">${mv(m)}<span>${fmtClock(t.duration_ms)}</span></span></li>`;
 
 /**
  * Botón «Ver los 50» que enseña u oculta el resto de un top. Devuelve con qué ponerlo al día después de pintar:
