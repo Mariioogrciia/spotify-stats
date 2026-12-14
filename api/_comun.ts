@@ -1,4 +1,5 @@
 // Lo que comparten las funciones de la nube (los ficheros con _ delante no son rutas en Vercel).
+import { inflateRawSync } from 'node:zlib';
 import { get, put } from '@vercel/blob';
 
 // Solo la web de Escuchas y las apps (Capacitor sirve la app desde capacitor://localhost en iOS y https://localhost
@@ -70,3 +71,16 @@ export async function apuntarPerfil(me: Yo, hash: string): Promise<void> {
 
 /** Quién puede ver el panel: los ids de Spotify de ADMIN_IDS (separados por comas). Sin la variable, nadie. */
 export const esAdmin = (id: string) => (process.env.ADMIN_IDS ?? '').split(',').map((s) => s.trim()).filter(Boolean).includes(id);
+
+/** Que sea de verdad una tarjeta de Escuchas (y no cualquier cosa guardada a nuestra costa). */
+export function esTarjeta(codigo: string): boolean {
+  if (!/^[zj][A-Za-z0-9_-]+$/.test(codigo)) return false;
+  try {
+    const bytes = Buffer.from(codigo.slice(1), 'base64url');
+    const texto = (codigo[0] === 'z' ? inflateRawSync(bytes, { maxOutputLength: 256 * 1024 }) : bytes).toString('utf8');
+    const t = JSON.parse(texto);
+    return t?.v === 1 && typeof t.n === 'string' && Array.isArray(t.a) && Array.isArray(t.t) && Array.isArray(t.g);
+  } catch {
+    return false;
+  }
+}

@@ -6,6 +6,7 @@
 import { del, get, put } from '@vercel/blob';
 import { apuntarPerfil, hashDe, quien, responder, rutaHistorial, rutaPerfil } from './_comun.js';
 import { borrarLlave } from './_fondo.js';
+import { borrarAmigos } from './_amigos.js';
 
 const MAX = 4 * 1024 * 1024; // lo que deja pasar una función de Vercel, con margen
 
@@ -37,7 +38,7 @@ export async function DELETE(req: Request) {
   const me = await quien(req);
   if (!me) return responder(req, 401);
   const hash = await hashDe(me.id);
-  // También se deja de contar en segundo plano: si no, el diario volvería a llenarse.
-  await Promise.all([del(rutaHistorial(hash)).catch(() => {}), del(rutaPerfil(hash)).catch(() => {}), borrarLlave(hash)]);
+  // También se deja de contar en segundo plano (si no, el diario volvería a llenarse) y se borra lo de amigos.
+  await Promise.all([del(rutaHistorial(hash)).catch(() => {}), del(rutaPerfil(hash)).catch(() => {}), borrarLlave(hash), borrarAmigos(hash).catch(() => {})]);
   return responder(req, 204);
 }

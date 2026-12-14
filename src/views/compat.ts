@@ -15,7 +15,7 @@ const SPOTIFY = 'https://open.spotify.com/';
 let turno = 0;
 
 /** Mi tarjeta, con los tops de 6 meses (los mismos que ya se piden en Inicio y Artistas). */
-async function miTarjeta(): Promise<Tarjeta> {
+export async function miTarjeta(): Promise<Tarjeta> {
   const [a, t] = await Promise.all([topArtistas('medium_term'), topCanciones('medium_term')]);
   // Los géneros llegan de MusicBrainz por detrás: la tarjeta los espera, que sin ellos la cifra sale otra.
   const artistas = a?.items ?? [];
@@ -101,17 +101,21 @@ export function pintarCompat(vista: HTMLElement, { alCaducar }: { alCaducar: () 
 }
 
 /** El QR de tu tarjeta en un diálogo: negro sobre blanco en cualquier paleta, con su margen, para la cámara. */
-async function abrirQr(url: string, volver: HTMLElement) {
+/** El QR de una dirección, en SVG: negro sobre blanco en cualquier paleta, con su margen, para la cámara. */
+export async function qrSvg(url: string, etiqueta: string): Promise<string> {
   const { encode } = await import('uqr');
-  let svg: string;
   try {
     const { data, size, version } = encode(url, { ecc: 'L', border: 4 });
     let d = '';
     data.forEach((fila, y) => fila.forEach((negro, x) => { if (negro) d += `M${x} ${y}h1v1h-1z`; }));
-    svg = `<svg class="qr" viewBox="0 0 ${size} ${size}" role="img" aria-label="Código QR de tu tarjeta" data-version="${version}" shape-rendering="crispEdges"><rect width="${size}" height="${size}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+    return `<svg class="qr" viewBox="0 0 ${size} ${size}" role="img" aria-label="${esc(etiqueta)}" data-version="${version}" shape-rendering="crispEdges"><rect width="${size}" height="${size}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
   } catch {
-    svg = '<p class="vacio">Tu tarjeta no cabe en un QR. Compártela con el enlace.</p>';
+    return '<p class="vacio">No cabe en un QR. Compártelo con el enlace.</p>';
   }
+}
+
+async function abrirQr(url: string, volver: HTMLElement) {
+  const svg = await qrSvg(url, 'Código QR de tu tarjeta');
   const dlg = document.createElement('dialog');
   dlg.className = 'qr-dlg';
   dlg.setAttribute('aria-labelledby', 'qr-h');

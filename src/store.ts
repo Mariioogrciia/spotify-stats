@@ -1,12 +1,13 @@
 // Estado compartido de la app y caché de peticiones.
 import type { TimeRange, User } from './api';
 
-export type Tab = 'inicio' | 'artistas' | 'canciones' | 'recientes' | 'biblioteca' | 'historial' | 'compatibilidad' | 'admin';
+export type Tab = 'inicio' | 'artistas' | 'canciones' | 'recientes' | 'biblioteca' | 'historial' | 'amigos' | 'compatibilidad' | 'admin';
 
-/** [id, nombre, icono, nombre corto para la barra de abajo del móvil (seis en 360 px se tocaban)] */
+/** [id, nombre, icono, nombre corto para la barra de abajo del móvil (siete en 360 px se tocaban)] */
 export const TABS: [Tab, string, string, string?][] = [
   ['inicio', 'Inicio', 'home'], ['artistas', 'Artistas', 'mic'], ['canciones', 'Canciones', 'note', 'Temas'],
-  ['recientes', 'Recientes', 'clock', 'Últimas'], ['biblioteca', 'Biblioteca', 'lib'], ['historial', 'Historial', 'chart'],
+  ['recientes', 'Recientes', 'clock', 'Últimas'], ['biblioteca', 'Biblioteca', 'lib', 'Tuyo'], ['historial', 'Historial', 'chart'],
+  ['amigos', 'Amigos', 'amigos'],
 ];
 
 /** El periodo va en la dirección (?periodo=6-meses) para que al recargar o compartir siga el mismo. */

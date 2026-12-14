@@ -130,6 +130,7 @@ function accesos(caja: HTMLElement, signal: AbortSignal) {
   const btn = (href: string, ic: string, txt: string, _sub: string, fuera = false) =>
     `<a class="rail-acc" href="${href}"${fuera ? ' target="_blank" rel="noopener"' : ''}>${icon(ic)}<b>${txt}</b></a>`;
   caja.innerHTML = `<section class="rail-card" aria-labelledby="acc-h"><h2 id="acc-h">Atajos</h2>
+    ${btn('#amigos', 'amigos', 'Amigos', 'Tu pandilla')}
     ${btn('#compatibilidad', 'corazon', 'Compatibilidad', 'Compárate con un amigo')}
     ${btn('#historial', 'clock', 'Tu historial y tu Wrapped', '')}
     ${btn('https://open.spotify.com', 'out', 'Abrir Spotify', 'En otra pestaña', true)}
