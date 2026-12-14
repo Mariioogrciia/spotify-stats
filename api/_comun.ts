@@ -46,7 +46,13 @@ export const rutaHistorial = (hash: string) => `historial/${hash}.bin`;
 export const rutaPerfil = (hash: string) => `perfiles/${hash}.json`;
 
 /** La ficha de cada cuenta, para el panel de administración: quién es y cuándo sincronizó. */
-export interface Perfil { id: string; nombre: string; foto: string; pais: string; plan: string; alta: number; visto: number }
+export interface Perfil {
+  id: string; nombre: string; foto: string; pais: string; plan: string; alta: number;
+  /** La última vez que subió algo a la nube. */
+  visto: number;
+  /** La última vez que abrió la app (al bajarse lo de la nube), con una hora de margen. */
+  abierto?: number;
+}
 
 export async function leerPerfil(hash: string): Promise<Perfil | null> {
   try {
@@ -58,15 +64,23 @@ export async function leerPerfil(hash: string): Promise<Perfil | null> {
   }
 }
 
-export async function apuntarPerfil(me: Yo, hash: string): Promise<void> {
-  const antes = await leerPerfil(hash);
+export async function apuntarPerfil(me: Yo, hash: string, o: { antes?: Perfil | null; abierto?: boolean } = {}): Promise<void> {
+  const antes = o.antes !== undefined ? o.antes : await leerPerfil(hash);
   const fotos = [...(me.images ?? [])].sort((a, b) => (a.width ?? 0) - (b.width ?? 0));
   const ahora = Date.now();
   const p: Perfil = {
     id: me.id, nombre: me.display_name?.trim() || me.id, foto: (fotos.find((f) => (f.width ?? 0) >= 64) ?? fotos[0])?.url ?? '',
-    pais: me.country ?? '', plan: me.product ?? '', alta: antes?.alta ?? ahora, visto: ahora,
+    pais: me.country ?? '', plan: me.product ?? '', alta: antes?.alta ?? ahora,
+    visto: o.abierto ? antes?.visto ?? 0 : ahora, abierto: o.abierto ? ahora : antes?.abierto ?? ahora,
   };
   await put(rutaPerfil(hash), JSON.stringify(p), { access: 'private', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/json' });
+}
+
+/** Al abrir la app (GET de la nube): apunta que la ha abierto, como mucho una vez por hora para no gastar escrituras. */
+export async function tocarPerfil(me: Yo, hash: string): Promise<void> {
+  const p = await leerPerfil(hash);
+  if (p && Date.now() - (p.abierto ?? 0) < 3_600_000) return;
+  await apuntarPerfil(me, hash, { antes: p, abierto: true });
 }
 
 /** Quién puede ver el panel: los ids de Spotify de ADMIN_IDS (separados por comas). Sin la variable, nadie. */

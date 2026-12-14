@@ -25,7 +25,7 @@ import { conFlip } from './flip';
 import { seguirTops } from './frescos';
 import { clearCache, state, TABS, type Tab } from './store';
 import { ocultarTip } from './graficos';
-import { pintarAdmin } from './views/admin';
+import { pintarAdmin, soyAdmin } from './views/admin';
 import { pintarArtistas } from './views/artistas';
 import { pintarBiblioteca } from './views/biblioteca';
 import { pintarCanciones } from './views/canciones';
@@ -190,6 +190,8 @@ async function arrancar(vuelta?: string) {
   // Después de pintar: si la pestaña es Recientes, comparten la misma petición.
   apuntarRecientes();
   conNube();
+  // El botón del panel de administración, en el menú de tu cuenta: solo si la nube dice que eres admin.
+  soyAdmin(cuentaNube(), (si) => { const a = app.querySelector<HTMLElement>('.cuenta-admin'); if (a) a.hidden = !si; });
   // Con amigos, tu tarjeta de gustos se pone al día en la nube de vez en cuando (si no, se sube al abrir Amigos).
   if (state.tab !== 'amigos' && tocaSubir()) setTimeout(() => { void miTarjeta().then(subirTarjeta).catch(() => {}); }, 20_000);
   // Si se vuelve de dar el permiso del segundo plano, se le entrega a la nube y luego se trae lo que apuntó.

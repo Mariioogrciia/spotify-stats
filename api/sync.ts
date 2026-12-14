@@ -4,7 +4,7 @@
 // Al subir se apunta también su ficha (nombre, foto, cuándo), que solo ve el panel de administración (api/admin.ts).
 // Necesita un almacén de Vercel Blob privado conectado al proyecto (BLOB_READ_WRITE_TOKEN).
 import { del, get, put } from '@vercel/blob';
-import { apuntarPerfil, hashDe, quien, responder, rutaHistorial, rutaPerfil } from './_comun.js';
+import { apuntarPerfil, hashDe, quien, tocarPerfil, responder, rutaHistorial, rutaPerfil } from './_comun.js';
 import { borrarLlave } from './_fondo.js';
 import { borrarAmigos } from './_amigos.js';
 
@@ -17,7 +17,8 @@ export function OPTIONS(req: Request) {
 export async function GET(req: Request) {
   const me = await quien(req);
   if (!me) return responder(req, 401);
-  const b = await get(rutaHistorial(await hashDe(me.id)), { access: 'private', useCache: false });
+  const hash = await hashDe(me.id);
+  const [b] = await Promise.all([get(rutaHistorial(hash), { access: 'private', useCache: false }), tocarPerfil(me, hash).catch(() => {})]);
   if (!b || b.statusCode !== 200) return responder(req, 204);
   return responder(req, 200, b.stream, { 'Content-Type': 'application/octet-stream' });
 }

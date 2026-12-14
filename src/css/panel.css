@@ -264,6 +264,9 @@ button.avatar:hover { filter: brightness(.95); }
 .pal-nota { font-size: var(--fs-2); color: var(--text-2); margin-top: 10px; }
 .cuenta-salir { margin-top: 14px; width: 100%; padding: 11px 0 0; border: 0; border-top: 1px solid var(--line); background: none; text-align: left; font: 600 var(--fs-2) var(--sans); color: var(--text-2); cursor: pointer; }
 .cuenta-salir:hover { color: var(--ink); }
+.cuenta-admin:not([hidden]) { display: flex; align-items: center; gap: 8px; margin-top: 14px; padding-top: 11px; border-top: 1px solid var(--line); font: 600 var(--fs-2) var(--sans); color: var(--ink); text-decoration: none; }
+.cuenta-admin:hover { text-decoration: underline; text-underline-offset: 3px; }
+.cuenta-admin .ico { width: 18px; height: 18px; }
 /* Al cambiar de paleta, los colores pasan con suavidad (sin movimiento). */
 html.paleta-cambia * { transition: background-color .35s ease, color .35s ease, border-color .35s ease, fill .35s ease, stroke .35s ease !important; }
 

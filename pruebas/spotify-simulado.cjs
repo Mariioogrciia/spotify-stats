@@ -431,15 +431,16 @@ async function admin(route, req, u, S) {
   if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
   const tok = (req.headers().authorization || '').replace(/^Bearer /, '');
   if (!S.validos.has(tok)) return route.fulfill({ status: 401, headers: CORS, body: '' });
+  if (u.searchParams.has('yo')) return json(route, 200, { admin: !!S.admin });
   if (!S.admin) return json(route, 403, { tuId: 'usuario-simulado' });
   const datos = S.nube?.datos ?? null;
   const A = 'a'.repeat(64), B = 'b'.repeat(64);
   const q = u.searchParams.get('u');
-  if (q) return q === A && datos ? route.fulfill({ status: 200, headers: { ...CORS, 'content-type': 'application/octet-stream' }, body: datos }) : route.fulfill({ status: 404, headers: CORS, body: '' });
+  if (q) return (q === A || q === B) && datos ? route.fulfill({ status: 200, headers: { ...CORS, 'content-type': 'application/octet-stream' }, body: datos }) : route.fulfill({ status: 404, headers: CORS, body: '' });
   const ahora = Date.now();
   return json(route, 200, { usuarios: [
-    { hash: A, tam: datos?.length ?? 0, subido: ahora - 36e5, perfil: { id: 'usuario-simulado', nombre: 'Lucía Prueba', foto: FOTOS_PERFIL.ok[1].url, pais: 'ES', plan: 'premium', alta: ahora - 5 * 864e5, visto: ahora - 36e5 } },
-    { hash: B, tam: 1234, subido: ahora - 9 * 864e5, perfil: null },
+    { hash: A, tam: datos?.length ?? 0, subido: ahora - 36e5, perfil: { id: 'usuario-simulado', nombre: 'Lucía Prueba', foto: FOTOS_PERFIL.ok[1].url, pais: 'ES', plan: 'premium', alta: ahora - 5 * 864e5, visto: ahora - 36e5, abierto: ahora - 6e5 }, fondo: { alta: ahora - 2 * 864e5, visto: ahora - 9e5, total: 321, caducada: false } },
+    { hash: B, tam: 1234, subido: ahora - 9 * 864e5, perfil: null, fondo: null },
   ] });
 }
 
@@ -2909,21 +2910,29 @@ const ESCENARIOS = {
     await otro.p.waitForSelector('code');
     ok((await txt(otro.p, 'h1')) === 'Solo para el administrador' && (await txt(otro.p, '.card code')) === 'usuario-simulado', 'sin ser admin: solo su id');
     ok(!(await otro.p.$('.adm-lista')), 'sin ser admin: no ve la lista');
+    ok(await otro.p.$eval('.cuenta-admin', (a) => a.hidden), 'sin ser admin: no sale el botón del panel');
     await otro.ctx.close();
 
     for (const [w, alto, movil, nom] of [[1440, 900, false, 'escritorio'], [390, 844, true, 'movil']]) {
       const S3 = escenario({ ahora: 'nada', recientes: 'vacio', nube: almacen, admin: true });
-      const { ctx, p, errs } = await abrir(b, S3, { hash: '#admin', w, h: alto, movil });
+      const { ctx, p, errs } = await abrir(b, S3, { hash: '#inicio', w, h: alto, movil });
+      await p.waitForSelector('.cuenta-admin:not([hidden])', { state: 'attached' });
+      await p.click('button.avatar');
+      await p.click('.cuenta-admin');
       await p.waitForSelector('.adm-lista');
+      ok(await p.$eval('#cuenta', (m) => m.hidden), `${nom}: el botón del menú lleva al panel y cierra el menú`);
+      await p.waitForSelector('#adm-todos:not([aria-busy]) .hb li');
+      ok((await txt(p, '.adm-lista li:first-child .meta')).includes('Segundo plano: sí'), `${nom}: dice quién tiene el segundo plano`);
+      await captura(p, `admin-lista-${nom}`, { completa: true });
       ok((await p.$$eval('.adm-lista li', (x) => x.length)) === 2, `${nom}: dos usuarios en la lista`);
       ok((await txt(p, '.adm-lista li:nth-child(2) b')).startsWith('Sin nombre aún'), `${nom}: el que no tiene ficha sale sin nombre`);
-      await captura(p, `admin-lista-${nom}`, { completa: true });
       await p.click('.adm-lista li:first-child b a');
       await p.waitForSelector('.adm-ficha');
       await p.waitForSelector('.hb li');
       const repro = await txt(p, '.stats .stat:nth-child(2) .v');
       ok(repro !== '0', `${nom}: cifras del usuario`, repro);
       ok((await p.$$eval('.hb', (x) => x.length)) === 2, `${nom}: sus artistas y canciones`);
+      ok(!!(await p.$('#adm-dias svg')) && !!(await p.$('#adm-calor *')), `${nom}: sus gráficas de días y de horas`);
       await captura(p, `admin-usuario-${nom}`, { completa: true });
       ok(errs.length === 0, `${nom}: sin errores de consola`, errs);
       await ctx.close();

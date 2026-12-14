@@ -41,6 +41,7 @@ export function pintarShell(app: HTMLElement, user: User, { salir }: { salir: ()
             <div class="pal-grid">${PALETAS.map(([k, l]) => `<label class="pal"><input type="radio" name="paleta" value="${k}"${k === paletaActual() ? ' checked' : ''}><span class="pal-mini" data-paleta="${k}" aria-hidden="true"><i></i><i></i><i></i></span><span class="pal-nm">${l}${icon('check')}</span></label>`).join('')}</div>
             <p class="pal-nota">Cada uno elige la suya. Se guarda en este dispositivo.</p>
           </fieldset>
+          <a class="cuenta-admin" href="#admin" hidden>${icon('chart')}Panel de administración</a>
           <button class="cuenta-salir" type="button">Cerrar sesión</button>
         </div>
       </div>
@@ -80,6 +81,7 @@ export function pintarShell(app: HTMLElement, user: User, { salir }: { salir: ()
     if (t.name === 'paleta') aplicarPaleta(t.value as Paleta, true);
   }, { signal });
   menu.querySelector('.cuenta-salir')!.addEventListener('click', salir, { signal });
+  menu.querySelector('.cuenta-admin')!.addEventListener('click', () => abrir(false), { signal });
 
   // La tarjeta fija va justo bajo la cabecera: se mide su alto real.
   const top = app.querySelector<HTMLElement>('header.top')!;
