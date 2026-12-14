@@ -33,14 +33,16 @@ async function pedir(q = ''): Promise<Response> {
 
 // ---------- El botón del menú: solo para el admin ----------
 
-const CLAVE_ADMIN = 'ss.admin';
+// v2: la primera versión guardó «no» a quien abrió la web antes de desplegar la nube con ?yo=1.
+const CLAVE_ADMIN = 'ss.admin2';
 /** Si esta cuenta es admin. Se pregunta a la nube una vez por sesión del navegador; mientras, vale lo de la última vez. */
 export function soyAdmin(cuenta: string, alSaber: (si: boolean) => void) {
   let guardado: { c: string; si: boolean } | null = null;
   try { guardado = JSON.parse(localStorage.getItem(CLAVE_ADMIN) ?? 'null'); } catch { /* nada guardado */ }
   if (guardado?.c === cuenta) alSaber(guardado.si);
   if (sessionStorage.getItem(CLAVE_ADMIN) === cuenta) return;
-  pedir('?yo=1').then((r) => r.json() as Promise<{ admin?: boolean }>).then((d) => d.admin === true, () => null).then((si) => {
+  // Si la nube aún no sabe de ?yo=1 y devuelve la lista entera, también es que eres admin.
+  pedir('?yo=1').then((r) => r.json() as Promise<{ admin?: boolean; usuarios?: unknown }>).then((d) => d.admin === true || Array.isArray(d.usuarios), () => null).then((si) => {
     if (si === null) return; // sin red o la nube caída: se queda como estaba
     sessionStorage.setItem(CLAVE_ADMIN, cuenta);
     localStorage.setItem(CLAVE_ADMIN, JSON.stringify({ c: cuenta, si }));
