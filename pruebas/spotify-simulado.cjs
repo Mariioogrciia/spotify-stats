@@ -3975,6 +3975,15 @@ const ESCENARIOS = {
     const c = await txt(p, sel);
     ok(c.startsWith(`${v + 1} ${v + 1 === 1 ? 'vez' : 'veces'} · `) && c.endsWith('· sonando'), 'la que suena (40 s) ya cuenta una vez más y dice «sonando»', [c, v]);
     await captura(p, 'contadas-sonando');
+    // Sin recargar: cambia la canción y la nueva empieza a contar sola al pasar de los 30 s.
+    const t2 = CANC[2], sel2 = `#t1 li:has(a[href$="${t2.id}"]) .cont`;
+    const antes2 = await txt(p, sel2);
+    S.item = t2; S.progreso = 5000;
+    await p.waitForFunction((s) => /sonando/.test(document.querySelector(s)?.textContent ?? ''), sel2, { timeout: 40000 }).catch(() => {});
+    ok(/sonando/.test(await txt(p, sel2)) && !/sonando/.test(await txt(p, sel)), 'sin recargar: la nueva dice «sonando» y la de antes ya no', [antes2, await txt(p, sel2), await txt(p, sel)]);
+    S.progreso = 45000;
+    await p.waitForFunction(([s, a]) => { const x = document.querySelector(s)?.textContent ?? ''; return /sonando/.test(x) && x.split(' ')[0] !== a.split(' ')[0]; }, [sel2, antes2], { timeout: 40000 }).catch(() => {});
+    ok((await txt(p, sel2)).split(' ')[0] !== antes2.split(' ')[0], 'sin recargar: pasados los 30 s cuenta una vez más', [antes2, await txt(p, sel2)]);
     ok(excepciones(errs).length === 0, 'sin excepciones', errs);
     await ctx.close();
   },
