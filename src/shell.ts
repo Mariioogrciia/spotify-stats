@@ -54,7 +54,7 @@ export function pintarShell(app: HTMLElement, user: User, { salir }: { salir: ()
       </div>
     </main>
     <aside data-np="bar" class="only-mobile"></aside>
-    <nav class="bottom-tabs" aria-label="Secciones">${TABS.map(([id, l, ic]) => `<a href="#${id}" data-tab="${id}">${icon(ic)}<span>${l}</span></a>`).join('')}</nav>`;
+    <nav class="bottom-tabs" aria-label="Secciones">${TABS.map(([id, l, ic, corto]) => `<a href="#${id}" data-tab="${id}"${corto ? ` title="${l}"` : ''}>${icon(ic)}<span>${corto ?? l}</span></a>`).join('')}</nav>`;
 
   const vista = app.querySelector<HTMLElement>('#vista')!;
   app.querySelectorAll<HTMLImageElement>('.avatar-foto').forEach((im) => im.addEventListener('error', () => im.remove(), { once: true, signal }));

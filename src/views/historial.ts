@@ -11,6 +11,7 @@ import { msAhora, sinApuntar, sonandoAhora } from '../envivo';
 import { ajustarTextos } from '../fit';
 import { conFlip, reponerFlechas } from '../flip';
 import { logros } from '../logros';
+import { rachaDe } from '../racha';
 import { abrirWrapped } from '../wrapped';
 import { barras, calendario, carrera, COLORES_SERIE, columnas, DIAS, leyendaCalor, mapaDeCalor, minutos, num, tabla } from '../graficos';
 import {
@@ -482,9 +483,11 @@ function pintarEspera(vista: HTMLElement, dias: number) {
   q('espera-card').hidden = !poquitos;
   if (!poquitos) return;
   for (const id of POCOS_IDS) q(id).hidden = true;
-  const faltan = Math.max(1, Math.ceil(DIAS_POCOS - dias)), llevas = Math.max(1, Math.floor(dias));
+  // Días completos (de 24 h desde la primera escucha): la gráfica de minutos enseña también el de hoy y el primero a
+  // medias, así que se dice «completos» para que cuadre (5 columnas del 10 al 14 son 3 días completos y pico).
+  const faltan = Math.max(1, Math.ceil(DIAS_POCOS - dias)), llevas = Math.floor(dias);
   q('espera-h').textContent = `Vuelve en ${cuantos(faltan, 'día', 'días')}`;
-  q('espera-p').textContent = `Llevas ${cuantos(llevas, 'día', 'días')} de datos. Con una semana entera saldrán cuándo y a qué hora escuchas, tus curiosidades, tus récords y tus descubrimientos. Si subes tu descarga de datos de Spotify, salen ya.`;
+  q('espera-p').textContent = `${llevas ? `Llevas ${cuantos(llevas, 'día completo', 'días completos')} de datos` : 'Aún no llevas ni un día completo de datos'}. Con una semana entera saldrán cuándo y a qué hora escuchas, tus curiosidades, tus récords y tus descubrimientos. Si subes tu descarga de datos de Spotify, salen ya.`;
 }
 
 /** Lo que suma la cifra grande sin lo de en directo (para el año o para todo). */
@@ -533,9 +536,9 @@ function pintarHero(el: HTMLElement, r: Resumen, h: Historial) {
   el.innerHTML = `<div class="hero-text"><span class="hero-eti">${icon('chart')} Tus minutos</span><span class="fig" data-fit="88" id="hero-min">${num(min)}</span>
       <p><strong>Minutos de música</strong> ${cuando}.${seguidos}${podcast}</p>${
       h.ampliado ? '' : h.soloDiario
-        ? `<p class="hero-nota">Es tu diario: lo que la app ha apuntado desde el ${esc(fecha(h.g.t[0] * 1000 - h.g.ms[0]))}, cada vez que la abres. Sube tu descarga de datos para verlo desde el primer día.</p>`
+        ? '<p class="hero-nota">Es tu diario: lo que la app ha ido apuntando desde que vinculaste tu cuenta. Sube tu descarga de datos para verlo desde el primer día.</p>'
         : '<p class="hero-nota">Es tu último año, el de los datos de la cuenta. Con el historial ampliado lo verías desde el primer día.</p>'}</div>
-    <figure class="chart"><div class="columnas"></div><figcaption>${esc(`${titulo}, del ${fecha(r.desde)} al ${fecha(r.hasta)}.`)}</figcaption>
+    <figure class="chart"><div class="columnas"></div><figcaption>${esc(r.anio === null ? `${titulo}.` : `${titulo}, del ${fecha(r.desde)} al ${fecha(r.hasta)}.`)}</figcaption>
       ${tabla(titulo, [ch.cab, 'Minutos'], cols.map((p) => [p.nombre, num(p.ms / 60000)]))}</figure>`;
   const max = cols.reduce((m, p, i, a) => (p.ms > a[m].ms ? i : m), 0);
   columnas(el.querySelector<HTMLElement>('.columnas')!, cols.map((p) => ({ valor: p.ms / 60000, tip: `${minutos(p.ms / 60000)}|${p.nombre}` })), {
@@ -981,9 +984,11 @@ function pintarRecords(ul: HTMLElement, r: Resumen, h: Historial, vigente: () =>
 
 /** Tus logros, de todo el historial (no cambian con el año): primero los que tienes, luego los que tienes más cerca. */
 function pintarLogros(vista: HTMLElement, h: Historial) {
-  const xs = logros(resumir(h, null)).map((x, i) => ({ ...x, i })).sort((a, b) => (b.hecho >= 1 ? 1 : 0) - (a.hecho >= 1 ? 1 : 0) || b.hecho - a.hecho || a.i - b.i);
+  const todo = resumir(h, null), ra = rachaDe(todo);
+  const xs = logros(todo).map((x, i) => ({ ...x, i })).sort((a, b) => (b.hecho >= 1 ? 1 : 0) - (a.hecho >= 1 ? 1 : 0) || b.hecho - a.hecho || a.i - b.i);
   const tienes = xs.filter((x) => x.hecho >= 1).length;
-  vista.querySelector('#logros-p')!.textContent = `${tienes ? `Tienes ${tienes} de ${xs.length}` : `Aún ninguno de ${xs.length}`}, con todo tu historial.`;
+  const rachaTxt = ra.actual ? ` Llevas ${ra.actual === 1 ? 'un día' : `${ra.actual} días seguidos`} con música${ra.hoy ? '' : ' (pon algo hoy para no perder la racha)'}.` : '';
+  vista.querySelector('#logros-p')!.textContent = `${tienes ? `Tienes ${tienes} de ${xs.length}` : `Aún ninguno de ${xs.length}`}, con todo tu historial.${rachaTxt}`;
   vista.querySelector('#logros')!.innerHTML = xs.map((x) => {
     const si = x.hecho >= 1;
     return `<li class="logro${si ? ' si' : ''}"><span class="badge" aria-hidden="true">${icon(x.icono)}</span><div><b>${esc(x.titulo)}</b><span>${esc(x.meta)}</span>

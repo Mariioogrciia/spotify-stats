@@ -3,10 +3,10 @@ import type { TimeRange, User } from './api';
 
 export type Tab = 'inicio' | 'artistas' | 'canciones' | 'recientes' | 'biblioteca' | 'historial' | 'compatibilidad' | 'admin';
 
-/** [id, nombre, icono] */
-export const TABS: [Tab, string, string][] = [
-  ['inicio', 'Inicio', 'home'], ['artistas', 'Artistas', 'mic'], ['canciones', 'Canciones', 'note'],
-  ['recientes', 'Recientes', 'clock'], ['biblioteca', 'Biblioteca', 'lib'], ['historial', 'Historial', 'chart'],
+/** [id, nombre, icono, nombre corto para la barra de abajo del móvil (seis en 360 px se tocaban)] */
+export const TABS: [Tab, string, string, string?][] = [
+  ['inicio', 'Inicio', 'home'], ['artistas', 'Artistas', 'mic'], ['canciones', 'Canciones', 'note', 'Temas'],
+  ['recientes', 'Recientes', 'clock', 'Últimas'], ['biblioteca', 'Biblioteca', 'lib'], ['historial', 'Historial', 'chart'],
 ];
 
 /** El periodo va en la dirección (?periodo=6-meses) para que al recargar o compartir siga el mismo. */

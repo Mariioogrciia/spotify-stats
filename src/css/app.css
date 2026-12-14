@@ -522,9 +522,9 @@ details.explica.plegada { display: block; padding: 0; background: none; margin-t
   .content:has(> .pestanas.siempre:not([hidden])) .two:not(:has(> :not(.pest-fuera, [hidden]))) { display: none; }
 }
 /* Si la barra no cabe, el borde por donde sigue se desvanece: así se ve que se puede deslizar. */
-.pestanas.sigue-der { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); }
-.pestanas.sigue-izq { -webkit-mask-image: linear-gradient(90deg, transparent, #000 44px); mask-image: linear-gradient(90deg, transparent, #000 44px); }
-.pestanas.sigue-izq.sigue-der { -webkit-mask-image: linear-gradient(90deg, transparent, #000 44px, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(90deg, transparent, #000 44px, #000 calc(100% - 44px), transparent); }
+.pestanas.sigue-der { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 64px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 64px), transparent); }
+.pestanas.sigue-izq { -webkit-mask-image: linear-gradient(90deg, transparent, #000 64px); mask-image: linear-gradient(90deg, transparent, #000 64px); }
+.pestanas.sigue-izq.sigue-der { -webkit-mask-image: linear-gradient(90deg, transparent, #000 64px, #000 calc(100% - 64px), transparent); mask-image: linear-gradient(90deg, transparent, #000 64px, #000 calc(100% - 64px), transparent); }
 
 @media (max-width: 720px) {
   .hero.hero-ligero { padding: 14px; grid-template-columns: minmax(0, 1fr); gap: 10px; }
@@ -585,8 +585,10 @@ details.explica.plegada { display: block; padding: 0; background: none; margin-t
 .hero-cont { margin: 6px 0 0; }
 .hero-cont .cont { font-size: var(--fs-3); white-space: normal; }
 .hero-cont .cont .ico { width: 16px; height: 16px; }
-.cont-desde { margin: 6px 0 0; max-width: none; }
+.cont-desde { margin: 4px 0 0; max-width: none; }
 .cont-desde[hidden] { display: none; }
+.plegada > .cont-desde-txt { margin: 6px 0 0; padding: 14px 18px; border-radius: 16px; background: var(--bg); font-size: var(--fs-2); line-height: 1.5; color: var(--text-2); max-width: 92ch; }
+.plegada > .cont-desde-txt strong { color: var(--text); }
 .cont-rank { list-style: none; padding: 0; margin: 12px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); column-gap: 32px; }
 .cont-rank li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); }
 .cont-rank .n { font: 800 var(--fs-4)/1 var(--display); color: var(--red); }
@@ -598,3 +600,29 @@ details.explica.plegada { display: block; padding: 0; background: none; margin-t
 .cont-rank i { display: block; height: 4px; border-radius: 2px; background: var(--ink); margin-top: 4px; min-width: 4px; }
 .cont-rank .v { font: 600 var(--fs-2)/1.2 var(--sans); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cont-vivo { color: var(--red); font-weight: 700; }
+
+/* Olvidadas: la canción cuyo artista sigue en tu top del mes (se compara canción a canción). */
+.olv-sigue { display: flex; align-items: center; gap: 4px; margin-top: 2px; font-size: var(--fs-1); font-weight: 600; color: var(--text-2); }
+.olv-sigue .ico { width: 12px; height: 12px; color: var(--red); }
+
+/* Inicio: tu racha de días seguidos con música y el próximo logro (src/racha.ts). Una tira, no otra tarjeta grande. */
+.racha:not([hidden]) { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(220px, 340px); gap: 8px 18px; align-items: center; padding: 16px 20px; }
+.racha-n { display: inline-flex; align-items: center; gap: 4px; color: var(--red); }
+.racha-n .ico { width: 28px; height: 28px; }
+.racha-n b { font: 800 var(--fs-5)/1 var(--display); color: var(--ink); font-variant-numeric: tabular-nums; }
+.racha-txt { display: grid; gap: 2px; min-width: 0; }
+.racha-txt b { font-size: var(--fs-3); color: var(--ink); }
+.racha-txt span { font-size: var(--fs-2); color: var(--text-2); }
+.racha-logro { display: grid; gap: 6px; padding: 10px 14px; border-radius: 12px; background: var(--bg); color: var(--text-2); font-size: var(--fs-2); text-decoration: none; }
+.racha-logro:hover { background: color-mix(in oklab, var(--ink) 7%, var(--bg)); }
+.racha-logro b { color: var(--ink); }
+.racha-logro .barra { display: block; height: 6px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.racha-logro .barra i { display: block; height: 100%; background: var(--mark); border-radius: inherit; }
+.racha-ver { font-size: var(--fs-1); font-weight: 600; color: var(--ink); }
+@media (max-width: 720px) {
+  .racha:not([hidden]) { grid-template-columns: auto minmax(0, 1fr); padding: 14px 16px; }
+  .racha-logro { grid-column: 1 / -1; }
+}
+/* Artistas › Comparar: diez filas, en dos columnas si caben. */
+.cmp-l.cmp-art { margin-top: 16px; columns: 2 300px; column-gap: 40px; }
+.cmp-l.cmp-art li { break-inside: avoid; }

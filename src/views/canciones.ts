@@ -5,7 +5,7 @@ import { activarCrear, botonCrear } from '../crear';
 import type { TimeRange, Track } from '../api';
 import { epocas } from '../biblioteca';
 import { ajustarTextos } from '../fit';
-import { huecoCancion, pintarRanking, rellenar, seguirRellenando } from '../contadas';
+import { HUECO_DESDE, huecoCancion, pintarRanking, rellenar, seguirRellenando } from '../contadas';
 import { barras, columnas, num, tabla } from '../graficos';
 import { PERIODO, RANGES, state } from '../store';
 import { cuantos, decadaLarga, durText, esc, fechasPeriodo, fmtClock, icon } from '../ui';
@@ -30,10 +30,10 @@ export function pintarCanciones(vista: HTMLElement, { alCaducar }: { alCaducar: 
       ${segHtml()}
     </div>
     <section class="card hero hero-mini hero-ligero" id="hero" aria-label="Tu canción nº 1"></section>
-    ${htmlPestanas('canciones', PESTANAS, 'Qué parte de tus canciones')}
+    ${htmlPestanas('canciones', PESTANAS, 'Qué parte de tus canciones', true)}
     <section class="card" id="setlist" data-pest="setlist">
       <div class="sec-head"><div><h2>Tu setlist</h2><p id="setlist-sub"></p></div></div>
-      <p class="privado cont-desde" data-cont-desde hidden></p>
+      ${HUECO_DESDE}
       <ol class="tiles big" id="t1"></ol>
       <ol class="tiles small" id="t2"></ol>
       <ol class="setlist mas" id="t3" hidden></ol>
@@ -97,6 +97,9 @@ let topActual: Track[] = [];
 /**
  * Canciones olvidadas: en tu top del último año y no en el de las últimas 4 semanas, en el orden del año. No depende
  * del periodo elegido (y no pide nada nuevo: son los mismos tops, ya pedidos).
+ * Se compara canción a canción: una de ROA puede estar olvidada aunque ROA siga siendo tu nº 2 (escuchas otras suyas).
+ * Para que no parezca un fallo, las de artistas que siguen en tu top de canciones del mes llevan la nota «ROA sigue en
+ * tu top del mes con 4 canciones».
  */
 async function olvidadas(vista: HTMLElement, alCaducar: () => void) {
   const q = (id: string) => vista.querySelector<HTMLElement>(`#${id}`)!;
@@ -108,16 +111,26 @@ async function olvidadas(vista: HTMLElement, alCaducar: () => void) {
   try {
     const [corto, largo] = await Promise.all([topCanciones('short_term'), topCanciones('long_term')]);
     if (!ol.isConnected) return;
-    const mes = corto?.items ?? [];
-    lista = (largo?.items ?? []).filter((t) => puestoCancion(t, mes) < 0);
+    const mes = corto?.items ?? [], anio = largo?.items ?? [];
+    // Cuántas canciones tiene cada artista en tu top del mes (por id y por nombre; sin pedir nada más a Spotify):
+    // si el de la canción sigue ahí, no es que lo hayas olvidado a él.
+    const delMes = new Map<string, number>();
+    for (const t of mes) for (const a of new Set(t.artists.flatMap((x) => [x.id ?? '', x.name.toLocaleLowerCase('es')]).filter(Boolean))) delMes.set(a, (delMes.get(a) ?? 0) + 1);
+    const cuantasDe = (a: Track['artists'][number]) => delMes.get(a.id ?? '') ?? delMes.get(a.name.toLocaleLowerCase('es')) ?? 0;
+    const sigue = (t: Track) => t.artists.find((a) => cuantasDe(a) > 0);
+    const todas = anio.filter((t) => puestoCancion(t, mes) < 0);
+    lista = todas;
+    const conArtista = todas.filter((t) => sigue(t)).length;
     ol.removeAttribute('aria-busy');
     q('olv-p').textContent = lista.length
-      ? `${cuantos(lista.length, 'canción estaba', 'canciones estaban')} en tu top del último año y ya no ${lista.length === 1 ? 'sale' : 'salen'} en el de las últimas 4 semanas. Vuelve a escucharlas.`
+      ? `${cuantos(lista.length, 'canción estaba', 'canciones estaban')} en tu top del último año y ya no ${lista.length === 1 ? 'sale' : 'salen'} en el de las últimas 4 semanas.${
+        conArtista ? ' Se mira canción a canción: si su artista sigue en tu top del mes, lo verás debajo del nombre.' : ' Vuelve a escucharlas.'}`
       : 'Estaban en tu top del último año y ya no salen en el de las últimas 4 semanas.';
+    const nota = (t: Track) => { const a = sigue(t); return a ? `<span class="olv-sigue">${icon('mic')}${esc(a.name)} sigue en tu top del mes con ${cuantos(cuantasDe(a), 'canción', 'canciones')}</span>` : ''; };
     ol.innerHTML = lista.length
-      ? lista.slice(0, OLVIDADAS).map((t) => filaCancion(t, (largo?.items ?? []).indexOf(t))).join('')
+      ? lista.slice(0, OLVIDADAS).map((t) => filaCancion(t, anio.indexOf(t), undefined, nota(t))).join('')
         + (lista.length > OLVIDADAS ? `<li class="vacio">Y ${cuantos(lista.length - OLVIDADAS, 'más', 'más')} en la playlist.</li>` : '')
-      : (largo?.items ?? []).length ? '<li class="vacio">No has olvidado ninguna: todo tu top del año sigue sonando este mes.</li>'
+      : anio.length ? '<li class="vacio">No has olvidado ninguna: todo tu top del año sigue sonando este mes.</li>'
         : '<li class="vacio">Spotify aún no tiene tu top del último año.</li>';
     listo();
   } catch (e) {

@@ -2,22 +2,25 @@
 import { activarPestanas, htmlPestanas, htmlSiguiente, type Pestanas } from '../pestanas';
 import type { Artist, TimeRange } from '../api';
 import { ajustarTextos } from '../fit';
-import { huecoArtista, pintarRanking, rellenar, seguirRellenando } from '../contadas';
+import { HUECO_DESDE, huecoArtista, pintarRanking, rellenar, seguirRellenando } from '../contadas';
 import { alLlegarGeneros, buscandoGeneros } from '../generos';
 import { evolucion, leerFotos } from '../evolucion';
-import { barras, carrera, COLORES_SERIE, tabla } from '../graficos';
+import { barras, carrera, COLORES_SERIE, num, tabla } from '../graficos';
 import { PERIODO, RANGES, state } from '../store';
 import { cuantos, esc, fechasPeriodo, icon } from '../ui';
+import { comparar, type Unidad } from '../comparar';
+import { enlaceBusqueda } from '../fichas';
+import { historialLocal } from '../racha';
 import {
   btnMas, COMPARA, conAviso, credito, DE_COMPARA, enlace, escucharPeriodo, esqueletoFilas, esqueletoFotos, esqueletoHero, foto,
-  FRASE_MOVIMIENTO, FUERA, masEnLista, movimiento, puestoArtista, puestos3, segHtml, siFalla, tile, topArtistas, verTodo,
+  FRASE_MOVIMIENTO, FUERA, masEnLista, movimiento, mv, puestoArtista, puestos3, segHtml, siFalla, tile, topArtistas, verTodo,
 } from './piezas';
 
 /** Hasta el 18 se ven siempre; del 19 al 50, con «Ver los 50». */
 const A_LA_VISTA = 18;
 let turno = 0;
 
-const PESTANAS: Pestanas = [['cartel', 'Tu cartel'], ['contadas', 'Veces y minutos'], ['siempre', 'Siempre'], ['generos', 'Géneros'], ['semanas', 'Semana a semana']];
+const PESTANAS: Pestanas = [['cartel', 'Tu cartel'], ['contadas', 'Veces y minutos'], ['comparar', 'Comparar'], ['olvidados', 'Olvidados'], ['siempre', 'Siempre'], ['generos', 'Géneros'], ['semanas', 'Semana a semana']];
 
 export function pintarArtistas(vista: HTMLElement, { alCaducar }: { alCaducar: () => void }) {
   vista.innerHTML = `
@@ -26,10 +29,10 @@ export function pintarArtistas(vista: HTMLElement, { alCaducar }: { alCaducar: (
       ${segHtml()}
     </div>
     <section class="card hero hero-mini hero-ligero" id="hero" aria-label="Tu nº 1"></section>
-    ${htmlPestanas('artistas', PESTANAS, 'Qué parte de tus artistas')}
+    ${htmlPestanas('artistas', PESTANAS, 'Qué parte de tus artistas', true)}
     <section class="card" id="cartel" data-pest="cartel">
       <div class="sec-head"><div><h2>Tu cartel completo</h2><p id="cartel-sub"></p></div></div>
-      <p class="privado cont-desde" data-cont-desde hidden></p>
+      ${HUECO_DESDE}
       <ol class="tiles big" id="t1"></ol>
       <ol class="tiles small" id="t2"></ol>
       <ol class="tiles tiny" id="t3"></ol>
@@ -40,6 +43,18 @@ export function pintarArtistas(vista: HTMLElement, { alCaducar }: { alCaducar: (
       <div class="sec-head"><div><h2 id="contadas-h">Contadas por la app</h2><p id="contadas-sub"></p></div></div>
       <div id="contadas-cuerpo" aria-busy="true">${'<span class="sk sk-fila" aria-hidden="true"></span>'.repeat(5)}</div>
       <p class="privado">${icon('clock')}<span>Lo cuenta la app con tu diario de escuchas, también con la app cerrada (la nube lo apunta cada hora). Lo de antes de vincular está en tu <a href="#historial">Historial</a> cuando subes tu descarga de datos.</span></p>
+    </section>
+    <section class="card" id="cmp-card" data-pest="comparar" aria-labelledby="cmp-h">
+      <div class="sec-head"><div><h2 id="cmp-h">Este mes frente al anterior</h2><p id="cmp-p"></p></div>
+        <div class="seg seg-mini" role="group" aria-label="Comparar" id="cmp-seg">${UNIDADES.map(([k, l]) =>
+          `<button type="button" data-u="${k}" aria-pressed="${k === unidadCmp}">${l}</button>`).join('')}</div></div>
+      <div class="stats cmp-stats" id="cmp-stats"></div>
+      <ol class="cmp-l cmp-art" id="cmp-art" aria-busy="true">${esqueletoFilas(5)}</ol>
+      <p class="privado">${icon('clock')}<span>Con tus minutos de verdad: tu diario de escuchas y, si la subiste, tu descarga de datos. Todo, en tu <a href="#historial/comparar">Historial</a>.</span></p>
+    </section>
+    <section class="card" id="olvidados-card" data-pest="olvidados" aria-labelledby="olvidados-h">
+      <div class="sec-head"><div><h2 id="olvidados-h">Artistas olvidados</h2><p id="olvidados-p">Estaban en tu top del último año y ya no salen en el de las últimas 4 semanas.</p></div><span class="sec-n" id="olvidados-n"></span>${btnMas('olvidados-ver', 'olvidados')}</div>
+      <ol class="plist" id="olvidados" aria-busy="true">${esqueletoFilas()}</ol>
     </section>
     <div class="two">
       <section class="card" data-pest="siempre">
@@ -64,9 +79,82 @@ export function pintarArtistas(vista: HTMLElement, { alCaducar }: { alCaducar: (
   escucharPeriodo(vista, () => periodo(vista, alCaducar, ver));
   periodo(vista, alCaducar, ver);
   void fieles(vista, alCaducar);
-  const ranking = () => void pintarRanking(q('contadas-cuerpo'), q('contadas-sub'), 'artistas');
+  void olvidados(vista, alCaducar);
+  q('cmp-seg').addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-u]');
+    if (!b || b.dataset.u === unidadCmp) return;
+    unidadCmp = b.dataset.u as Unidad;
+    q('cmp-seg').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    void pintarComparar(vista);
+  });
+  const ranking = () => { void pintarRanking(q('contadas-cuerpo'), q('contadas-sub'), 'artistas'); void pintarComparar(vista); };
   ranking();
   seguirRellenando(vista, ranking);
+}
+
+// ---- Comparar (como en Historial, solo artistas): esta semana, este mes o este año frente al anterior hasta el mismo
+// punto, por minutos, con las flechas frente a su puesto de entonces. Sale de tu historial (descarga + diario). ----
+const UNIDADES = [['semana', 'Semana'], ['mes', 'Mes'], ['anio', 'Año']] as const;
+const NOMBRE_U: Record<Unidad, [string, string]> = { semana: ['Esta semana', 'la semana pasada'], mes: ['Este mes', 'el mes pasado'], anio: ['Este año', 'el año pasado'] };
+let unidadCmp: Unidad = 'mes';
+async function pintarComparar(vista: HTMLElement) {
+  const q = (id: string) => vista.querySelector<HTMLElement>(`#${id}`);
+  const g = await historialLocal();
+  const ol = q('cmp-art');
+  if (!ol?.isConnected) return;
+  ol.removeAttribute('aria-busy');
+  const [este, aquel] = NOMBRE_U[unidadCmp];
+  if (!g || !g.t.length) {
+    q('cmp-h')!.textContent = `${este} frente a ${aquel}`;
+    q('cmp-p')!.textContent = 'Aún no hay escuchas apuntadas. La app las va guardando desde que vinculas tu cuenta.';
+    q('cmp-stats')!.innerHTML = '';
+    ol.innerHTML = '<li class="vacio">Pon algo en Spotify y vuelve en un rato.</li>';
+    return;
+  }
+  const c = comparar(g, unidadCmp, new Date(), 10);
+  const antesNombre = unidadCmp === 'mes' ? new Date(c.antes.desde).toLocaleDateString('es-ES', { month: 'long' })
+    : unidadCmp === 'anio' ? String(new Date(c.antes.desde).getFullYear()) : aquel;
+  q('cmp-h')!.textContent = `${este} frente a ${antesNombre}`;
+  const hasta = new Date(c.antes.hasta).toLocaleDateString('es-ES', { day: 'numeric', month: 'long' });
+  q('cmp-p')!.textContent = c.hayAntes
+    ? `Por minutos, hasta el mismo punto (${aquel} cuenta hasta el ${hasta}). Las flechas, frente a su puesto de entonces.`
+    : `Por minutos. Aún no tienes datos de ${aquel} entero: las flechas saldrán cuando los haya.`;
+  const pct = c.antes.ms ? Math.round(((c.ahora.ms - c.antes.ms) / c.antes.ms) * 100) : null;
+  const flecha = pct === null || !c.hayAntes ? '' : pct > 0 ? `${icon('up')} ${pct} %` : pct < 0 ? `${icon('dn')} ${-pct} %` : `${icon('same')} igual`;
+  q('cmp-stats')!.innerHTML = `<div class="stat"><span class="l">${este}</span><span class="v">${num(c.ahora.ms / 60000)} min</span></div>
+    <div class="stat"><span class="l">${esc(aquel[0].toUpperCase() + aquel.slice(1))}, hasta el mismo punto</span><span class="v">${c.hayAntes ? `${num(c.antes.ms / 60000)} min` : '—'}</span></div>
+    ${flecha ? `<div class="stat cmp-dif ${pct! > 0 ? 'sube' : pct! < 0 ? 'baja' : ''}"><span class="l">Diferencia</span><span class="v">${flecha}</span></div>` : ''}`;
+  ol.innerHTML = c.artistas.length
+    ? c.artistas.map((x, i) => `<li><span class="n">${i + 1}</span><div><b><a href="${esc(enlaceBusqueda(g.artistas[x.k]))}" ${FUERA} title="${esc(g.artistas[x.k])}">${esc(g.artistas[x.k])}</a></b>${
+      c.hayAntes && x.antes >= 0 ? `<span>${x.antes === i ? 'Mismo puesto' : `Era el nº ${x.antes + 1}`} ${esc(unidadCmp === 'semana' ? aquel : `en ${antesNombre}`)}</span>` : ''}</div><span class="d">${num(x.ms / 60000)} min</span>${c.hayAntes ? mv(movimiento(i, x.antes)) : ''}</li>`).join('')
+    : `<li class="vacio">${esc(este)} aún no has escuchado nada.</li>`;
+}
+
+/**
+ * Artistas olvidados: en tu top del último año y no en el de las últimas 4 semanas, en el orden del año (como las
+ * canciones olvidadas). No depende del periodo elegido ni pide nada nuevo: son los mismos tops.
+ */
+async function olvidados(vista: HTMLElement, alCaducar: () => void) {
+  const ol = vista.querySelector<HTMLElement>('#olvidados')!, n = vista.querySelector<HTMLElement>('#olvidados-n')!;
+  try {
+    const [corto, largo] = await Promise.all([topArtistas('short_term'), topArtistas('long_term')]);
+    if (!ol.isConnected) return;
+    const mes = corto?.items ?? [], anio = largo?.items ?? [];
+    const lista = anio.map((a, i) => ({ a, i })).filter(({ a }) => puestoArtista(a, mes) < 0);
+    n.textContent = lista.length > 5 ? `${lista.length} en total` : '';
+    vista.querySelector('#olvidados-p')!.textContent = lista.length
+      ? `${cuantos(lista.length, 'estaba', 'estaban')} en tu top del último año y ya no ${lista.length === 1 ? 'sale' : 'salen'} en el de las últimas 4 semanas. Vuelve a ponerlos.`
+      : 'Estaban en tu top del último año y ya no salen en el de las últimas 4 semanas.';
+    ol.innerHTML = lista.length
+      ? lista.map(({ a, i }) => `<li><a href="${esc(enlace(a.external_urls))}" ${FUERA} title="${esc(a.name)}">${foto(a.images, 56, { icono: 'mic' })}<span><b>${esc(a.name)}</b><span>nº ${i + 1} en tu año · fuera de tu top del mes</span></span></a></li>`).join('')
+      : `<li class="vacio">${anio.length ? 'No has olvidado a nadie: todo tu top del año sigue sonando este mes.' : 'Spotify aún no tiene tu top del último año.'}</li>`;
+  } catch (e) {
+    if (!ol.isConnected) return;
+    siFalla(e, alCaducar, () => conAviso(ol, e, () => void olvidados(vista, alCaducar), (h) => `<li class="li-aviso">${h}</li>`));
+  } finally {
+    ol.removeAttribute('aria-busy');
+    if (ol.isConnected) masEnLista(vista.querySelector<HTMLButtonElement>('#olvidados-ver')!, ol, 'los');
+  }
 }
 
 /** Lo que depende del periodo: el nº 1, el cartel con lo que sube y baja y los géneros. */

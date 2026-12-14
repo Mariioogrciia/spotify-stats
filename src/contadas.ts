@@ -128,9 +128,10 @@ const frasePeriodo = (c: Contadas) => (c.recortado
 /** «12 de diciembre de 2026». */
 export const fechaDesde = (ms: number) => new Date(ms).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
 
-/** «3 veces · 9 min», o «Sin escuchas aún» si no está en el diario. */
+/** «3 veces · 9 min», o «—» (corto) si no está en el diario: la app solo cuenta desde que vinculaste. */
+export const SIN_CONTAR = '—';
 export function textoCuenta(c: Cuenta | undefined, corto = false): string {
-  if (!c || (!c.veces && c.ms < 60_000)) return corto ? 'Sin contar aún' : 'Aún no ha sonado desde que vinculaste';
+  if (!c || (!c.veces && c.ms < 60_000)) return corto ? SIN_CONTAR : 'Aún no ha sonado desde que vinculaste';
   const min = c.ms / 60_000, m = min < 1 ? '<1 min' : `${num(min)} min`;
   return `${num(c.veces)} ${c.veces === 1 ? 'vez' : 'veces'} · ${m}`;
 }
@@ -138,6 +139,12 @@ export function textoCuenta(c: Cuenta | undefined, corto = false): string {
 // ---- Las marcas que se rellenan solas ----
 // Cada puesto pinta un hueco `<span class="cont" data-ca="artista">` o `data-cid/data-cn` (canción); `rellenar`
 // les pone la cifra cuando el diario está leído, y otra vez cada vez que apunta algo nuevo.
+
+/**
+ * Cómo se leen las cifras del top («el orden es de Spotify, las veces las cuenta la app…»): plegado en una línea,
+ * como «De dónde sale esto», para que el top empiece arriba. `rellenar` pone el texto y lo enseña.
+ */
+export const HUECO_DESDE = `<details class="explica plegada cont-desde" data-cont-desde hidden><summary>${icon('info')}<b>Cómo leer estas cifras</b>${icon('down', 'ico flecha')}</summary><p class="cont-desde-txt"></p></details>`;
 
 export const huecoArtista = (nombre: string, largo = false) => `<span class="cont${largo ? ' cont-largo' : ''}" data-ca="${esc(bajo(nombre))}"></span>`;
 export const huecoCancion = (id: string | null | undefined, nombre: string, artista: string, largo = false) =>
@@ -154,21 +161,26 @@ export async function rellenar(raiz: HTMLElement) {
     const x = el.dataset.ca !== undefined ? c.artistas.get(el.dataset.ca) : deCancion(c, el.dataset.cid ?? '', el.dataset.cn ?? '');
     const corto = !el.classList.contains('cont-largo');
     const suena = el.dataset.ca !== undefined ? c.vivo.has(`a:${el.dataset.ca}`) : c.vivo.has(`i:${el.dataset.cid}`) || c.vivo.has(`c:${el.dataset.cn}`);
-    const html = c.desde === null ? '' : `${icon('clock')}${esc(textoCuenta(x, corto))}${suena && sonandoAhora() ? ' <span class="cont-vivo">· sonando</span>' : ''}`;
+    const texto = textoCuenta(x, corto);
+    // Sin contar (p. ej. tu nº 2 de 4 semanas que no ha sonado desde que vinculaste): un «—» discreto, sin reloj,
+    // que no se lee como un error; al pasar por encima dice por qué.
+    const html = c.desde === null ? '' : texto === SIN_CONTAR ? `<span aria-hidden="true">${SIN_CONTAR}</span><span class="sr">Sin contar aún</span>`
+      : `${icon('clock')}${esc(texto)}${suena && sonandoAhora() ? ' <span class="cont-vivo">· sonando</span>' : ''}`;
     if (el.innerHTML !== html) el.innerHTML = html;
     el.classList.toggle('cont-cero', !x || !x.veces);
-    el.title = c.desde === null ? '' : `Contado por la app ${frasePeriodo(c)}`;
+    el.title = c.desde === null ? '' : texto === SIN_CONTAR ? `Aún no ha sonado ${frasePeriodo(c)}: la app solo cuenta lo que escuchas desde entonces` : `Contado por la app ${frasePeriodo(c)}`;
   }
   const per = PERIODO[state.range];
-  for (const el of raiz.querySelectorAll<HTMLElement>('[data-cont-desde]')) {
+  for (const det of raiz.querySelectorAll<HTMLElement>('details[data-cont-desde]')) {
+    const el = det.querySelector<HTMLElement>('.cont-desde-txt')!;
     const orden = `<strong>El orden</strong> es el que da Spotify para ${per.titulo.charAt(0).toLowerCase() + per.titulo.slice(1)}, sin cifras.`;
     el.innerHTML = c.desde === null
-      ? `${icon('clock')}<span>${orden} Las veces y minutos los cuenta la app con lo que vaya apuntando: aún no ha apuntado ninguna escucha.</span>`
+      ? `<span>${orden} Las veces y minutos los cuenta la app con lo que vaya apuntando: aún no ha apuntado ninguna escucha.</span>`
       : c.recortado
-        ? `${icon('clock')}<span>${orden} <strong>Las veces y minutos</strong> los cuenta la app ${per.en}, desde el ${fechaDesde(c.desde)}.</span>`
-        : `${icon('clock')}<span>${orden} <strong>Las veces y minutos</strong> los cuenta la app desde el ${fechaDesde(c.desde)}, cuando vinculaste tu cuenta${c.vinculo! >= Date.now() - PERIODO.short_term.dias * 864e5
+        ? `<span>${orden} <strong>Las veces y minutos</strong> los cuenta la app ${per.en}, desde el ${fechaDesde(c.desde)}.</span>`
+        : `<span>${orden} <strong>Las veces y minutos</strong> los cuenta la app desde el ${fechaDesde(c.desde)}, cuando vinculaste tu cuenta${c.vinculo! >= Date.now() - PERIODO.short_term.dias * 864e5
           ? ': como es menos de lo que mira Spotify, salen iguales en 4 semanas, 6 meses y 1 año' : ''}.</span>`;
-    el.hidden = false;
+    det.hidden = false;
   }
 }
 

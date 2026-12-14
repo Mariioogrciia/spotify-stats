@@ -29,8 +29,8 @@ export function logros(r: Resumen): Logro[] {
   const pct = (x: number) => `${Math.round(x * 100)} %`;
   return [
     { icono: 'clock', titulo: 'Mil horas', meta: '1000 horas de música.', hecho: parte(horas, 1000), llevas: `${n$(horas)} de 1000 horas` },
-    { icono: 'fuego', titulo: 'Un mes sin fallar', meta: 'Música 30 días seguidos.', hecho: parte(racha, 30), llevas: `Tu racha: ${n$(racha)} ${racha === 1 ? 'día' : 'días'}` },
-    { icono: 'fuego', titulo: 'Cien días seguidos', meta: 'Música 100 días seguidos.', hecho: parte(racha, 100), llevas: `Tu racha: ${n$(racha)} ${racha === 1 ? 'día' : 'días'}` },
+    { icono: 'fuego', titulo: 'Un mes sin fallar', meta: 'Música 30 días seguidos.', hecho: parte(racha, 30), llevas: `Tu mejor racha: ${n$(racha)} de 30 días` },
+    { icono: 'fuego', titulo: 'Cien días seguidos', meta: 'Música 100 días seguidos.', hecho: parte(racha, 100), llevas: `Tu mejor racha: ${n$(racha)} de 100 días` },
     { icono: 'mic', titulo: 'Explorador', meta: '500 artistas distintos.', hecho: parte(r.artistas, 500), llevas: `${n$(r.artistas)} de 500 artistas` },
     { icono: 'note', titulo: 'Mil canciones', meta: '1000 canciones distintas.', hecho: parte(r.canciones, 1000), llevas: `${n$(r.canciones)} de 1000 canciones` },
     { icono: 'corazon', titulo: 'Tu himno', meta: 'Una canción puesta 500 veces.', hecho: parte(himno, 500), llevas: `La que más: ${n$(himno)} ${himno === 1 ? 'vez' : 'veces'}` },

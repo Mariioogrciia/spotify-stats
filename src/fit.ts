@@ -12,17 +12,22 @@ function fit(el: HTMLElement) {
   if (el.scrollWidth > el.clientWidth + 1) el.classList.add('partido');
 }
 
+/** La escala de tamaños de base.css (--fs-1..7): al encoger se salta de uno a otro, nunca a medias (13, 15, 19 px…). */
+const ESCALA = [64, 40, 28, 20, 16, 14, 12];
+
 /**
- * Si un nombre no cabe bajo su foto (SUPERESTRELLA), baja un poco el cuerpo, hasta tres cuartos.
+ * Si un nombre no cabe bajo su foto (SUPERESTRELLA), baja el cuerpo al tamaño de la escala de debajo (hasta un 70 %).
  * Si ni así: en una línea, los puntos suspensivos; si el nombre puede ocupar varias, se parte la palabra.
  */
 function encoger(root: ParentNode) {
   for (const el of root.querySelectorAll<HTMLElement>('.tiles .nm')) {
     el.style.fontSize = '';
     el.classList.remove('parte');
-    const base = parseFloat(getComputedStyle(el).fontSize), min = Math.max(12, Math.round(base * 0.75));
-    let s = base;
-    while (el.scrollWidth > el.clientWidth + 1 && s > min) { s -= 1; el.style.fontSize = `${s}px`; }
+    const base = parseFloat(getComputedStyle(el).fontSize);
+    for (const s of ESCALA.filter((x) => x < base && x >= base * 0.7)) {
+      if (el.scrollWidth <= el.clientWidth + 1) break;
+      el.style.fontSize = `${s}px`;
+    }
     if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).whiteSpace !== 'nowrap') el.classList.add('parte');
   }
 }

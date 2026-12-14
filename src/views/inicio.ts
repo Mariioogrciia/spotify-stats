@@ -4,6 +4,7 @@ import type { Artist, TimeRange, Track } from '../api';
 import { ajustarTextos } from '../fit';
 import { PERIODO, state, type Tab } from '../store';
 import { esc, fechasPeriodo, icon, primerNombre } from '../ui';
+import { racha } from '../racha';
 import {
   btnMas, conAviso, credito, enlace, escucharPeriodo, esqueletoFilas, esqueletoFotos, esqueletoHero, filaCancion, foto, FUERA,
   masEnLista, segHtml, siFalla, tile, topArtistas, topCanciones,
@@ -24,6 +25,7 @@ export function pintarInicio(vista: HTMLElement, { alCaducar }: { alCaducar: () 
       ${segHtml()}
     </div>
     <section class="card hero hero-mini" id="hero" aria-label="Tu nº 1"></section>
+    <section class="card racha" id="racha" aria-label="Tu racha" hidden></section>
     ${htmlPestanas('inicio', PESTANAS, 'Qué parte del inicio')}
     <section class="card" id="resto" data-pest="cartel">
       <div class="sec-head"><h2>El resto de tu cartel</h2>${ver('artistas', 'Ver todos', 'ver-art')}</div>
@@ -51,6 +53,25 @@ export function pintarInicio(vista: HTMLElement, { alCaducar }: { alCaducar: () 
   escucharPeriodo(vista, () => periodo(vista, alCaducar));
   periodo(vista, alCaducar);
   void nuevos(vista, alCaducar);
+  void pintarRacha(vista);
+  const otraVez = () => { if (!vista.querySelector('#racha')) { removeEventListener('diario', otraVez); return; } void pintarRacha(vista); };
+  addEventListener('diario', otraVez);
+}
+
+/** Tu racha de días seguidos con música y el próximo logro (src/racha.ts). Sin nada apuntado, no sale. */
+async function pintarRacha(vista: HTMLElement) {
+  const el = vista.querySelector<HTMLElement>('#racha');
+  const x = await racha().catch(() => null);
+  if (!el?.isConnected) return;
+  el.hidden = !x || !x.actual;
+  if (!x || !x.actual) return;
+  const dias = (n: number) => `${n} ${n === 1 ? 'día' : 'días'}`;
+  const nota = !x.hoy ? 'Aún no has puesto nada hoy: pon algo para no perderla.'
+    : x.mejor > x.actual ? `Tu mejor racha: ${dias(x.mejor)}.` : x.actual > 1 ? 'Es tu mejor racha.' : 'Vuelve mañana y suma otro.';
+  const p = x.proximo;
+  el.innerHTML = `<span class="racha-n" aria-hidden="true">${icon('fuego')}<b>${x.actual}</b></span>
+    <div class="racha-txt"><b>${x.actual === 1 ? 'Hoy has puesto música' : `${dias(x.actual)} seguidos con música`}</b><span>${esc(nota)}</span></div>
+    ${p ? `<a class="racha-logro" href="#historial/logros"><span>Próximo logro: <b>${esc(p.titulo)}</b> · ${esc(p.llevas)}</span><span class="barra" aria-hidden="true"><i style="width:${(p.hecho * 100).toFixed(1)}%"></i></span><span class="racha-ver">${x.tienes} de ${x.total} logros ›</span></a>` : ''}`;
 }
 
 /** Lo que depende del periodo elegido: el nº 1, el resto del cartel y tus canciones. */
