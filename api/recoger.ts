@@ -32,7 +32,7 @@ async function recoger(req: Request): Promise<Response> {
     cursor = l.hasMore ? l.cursor : undefined;
   } while (cursor);
 
-  const resumen = { cuentas: hashes.length, nuevas: 0, caducadas: 0, fallos: 0 };
+  const resumen = { cuentas: hashes.length, nuevas: 0, caducadas: 0, fallos: 0, vistas: 0 };
   for (const hash of hashes) {
     const llave = await leerLlave(hash);
     if (!llave || llave.caducada) continue;
@@ -40,6 +40,7 @@ async function recoger(req: Request): Promise<Response> {
       const { at, rt } = await renovar(llave);
       llave.rt = rt;
       const xs = await recientes(at, llave.hasta);
+      resumen.vistas += xs.length; // las que Spotify dio después de lo ya apuntado (antes de quitar las que ya estaban)
       const n = await apuntarEnNube(hash, xs);
       if (xs.length) llave.hasta = Math.max(llave.hasta, ...xs.map((x) => x.f));
       llave.total += n;
