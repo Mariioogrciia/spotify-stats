@@ -4,7 +4,7 @@
 // dispositivo), cifrada con AES-GCM y la clave CLAVE_FONDO del proyecto de Vercel (32 bytes en base64). Sin esa
 // variable, el segundo plano no se puede activar.
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { BlobPreconditionFailedError, del, get, put } from '@vercel/blob';
+import { BlobNotFoundError, BlobPreconditionFailedError, del, get, head, put } from '@vercel/blob';
 import { rutaHistorial } from './_comun.js';
 
 export const rutaLlave = (hash: string) => `fondo/${hash}.bin`;
@@ -106,12 +106,18 @@ export async function recientes(at: string, hasta: number, info?: { dadas: numbe
 
 /**
  * Apunta escuchas en el diario de la nube sin tocar lo demás (lo subido del zip pasa tal cual). Si la app lo cambia a
- * la vez, se vuelve a leer y a probar. Devuelve cuántas eran nuevas.
+ * la vez, se vuelve a leer y a probar. Devuelve cuántas eran nuevas; si no se pudo guardar, lanza un error (y quien
+ * llama no da esas escuchas por apuntadas).
+ * La ETag para la escritura condicional sale de head() y no de get(): la de get() viene de la CDN y no coincide con la
+ * del almacén, así que todas las escrituras fallaban con «precondition failed» y se apuntaba 0 (15-dic).
  */
-export async function apuntarEnNube(hash: string, nuevos: Apunte[]): Promise<number> {
+export async function apuntarEnNube(hash: string, nuevos: Apunte[], info?: Record<string, unknown>): Promise<number> {
   if (!nuevos.length) return 0;
   for (let intento = 0; intento < 3; intento++) {
-    const b = await get(rutaHistorial(hash), { access: 'private', useCache: false });
+    // Solo «no existe» cuenta como nube vacía: con cualquier otro fallo se para, para no pisar lo subido.
+    const cab = await head(rutaHistorial(hash)).catch((e) => { if (e instanceof BlobNotFoundError) return null; throw e; });
+    const b = cab ? await get(rutaHistorial(hash), { access: 'private', useCache: false }) : null;
+    if (cab && (!b || b.statusCode !== 200)) throw new Error('No se pudo leer la nube');
     let paquete: { v: 1; diario: Apunte[]; historial: unknown } = { v: 1, diario: [], historial: null };
     if (b && b.statusCode === 200) {
       const p = JSON.parse(gunzipSync(Buffer.from(await new Response(b.stream).arrayBuffer())).toString('utf8'));
@@ -121,17 +127,19 @@ export async function apuntarEnNube(hash: string, nuevos: Apunte[]): Promise<num
     // Una saltada que apuntó la app (con su propia hora) no se apunta dos veces; igual que en src/diario.ts.
     const saltadas = paquete.diario.filter((x) => x.m !== undefined);
     const anadir = nuevos.filter((x) => !vistos.has(x.f) && !saltadas.some((y) => y.id === x.id && Math.abs(y.f - x.f) < 60_000) && (vistos.add(x.f), true));
+    if (info) Object.assign(info, { enNube: paquete.diario.length, yaEstaban: nuevos.length - anadir.length, intento });
     if (!anadir.length) return 0;
     paquete.diario = [...paquete.diario, ...anadir].sort((x, y) => x.f - y.f);
     try {
       await put(rutaHistorial(hash), gzipSync(JSON.stringify(paquete)), {
         access: 'private', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/octet-stream',
-        ...(b && b.statusCode === 200 ? { ifMatch: b.blob.etag } : {}),
+        ...(cab ? { ifMatch: cab.etag } : {}),
       });
       return anadir.length;
     } catch (e) {
       if (!(e instanceof BlobPreconditionFailedError)) throw e; // la app subió justo ahora: se vuelve a leer
+      if (info) info.choques = ((info.choques as number) ?? 0) + 1;
     }
   }
-  return 0;
+  throw new Error('No se pudo guardar: la nube cambió tres veces seguidas');
 }

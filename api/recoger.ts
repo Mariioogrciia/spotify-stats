@@ -40,13 +40,17 @@ async function recoger(req: Request): Promise<Response> {
       const { at, rt } = await renovar(llave);
       llave.rt = rt;
       const info = { dadas: 0, ultima: 0 };
-      const xs = await recientes(at, llave.hasta, info);
+      // Se miran siempre las de las últimas 24 h aunque ya se hubieran visto: las repetidas se quitan al apuntar (por la
+      // hora), y así se recupera lo que una vuelta no pudo guardar.
+      const xs = await recientes(at, Math.min(llave.hasta, Date.now() - 24 * 3600_000), info);
       resumen.vistas += xs.length; // las que Spotify dio después de lo ya apuntado (antes de quitar las que ya estaban)
-      const n = await apuntarEnNube(hash, xs);
+      const nube: Record<string, unknown> = {};
+      const n = await apuntarEnNube(hash, xs, nube);
+      // Solo se avanza si se guardó: si no, la próxima vuelta las vuelve a probar.
       if (xs.length) llave.hasta = Math.max(llave.hasta, ...xs.map((x) => x.f));
       llave.total += n;
       // Para ver en los registros qué pasa con cada cuenta (sin decir de quién es: 6 letras del hash).
-      console.log('cuenta', hash.slice(0, 6), JSON.stringify({ dadas: info.dadas, ultima: new Date(info.ultima).toISOString(), hasta: new Date(llave.hasta).toISOString(), nuevasDeSpotify: xs.length, apuntadas: n }));
+      console.log('cuenta', hash.slice(0, 6), JSON.stringify({ dadas: info.dadas, ultima: new Date(info.ultima).toISOString(), hasta: new Date(llave.hasta).toISOString(), nuevasDeSpotify: xs.length, apuntadas: n, ...nube }));
       resumen.nuevas += n;
     } catch (e) {
       if (e instanceof LlaveMuerta) { llave.caducada = true; llave.rt = ''; resumen.caducadas++; }
