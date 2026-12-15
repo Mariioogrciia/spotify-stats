@@ -3,7 +3,7 @@
 import { alLlegarGeneros, buscandoGeneros } from '../generos';
 import { cifraPestana } from '../pestanas';
 import {
-  artistasDistintos, distintas, dondeMas, generos, misAnadidas, porMes, repetidas, ultimas, type Anadida, type Anadidas,
+  artistasDistintos, cancionesDistintas, distintas, dondeMas, generos, misAnadidas, porMes, repetidas, ultimas, type Anadida, type Anadidas,
 } from '../anadidas';
 import { artistasQueMas, epocas, porAnioGuardado } from '../biblioteca';
 import { ajustarTextos } from '../fit';
@@ -37,7 +37,7 @@ export const htmlAnadidas = () => `
     <figure class="chart" id="an-anios" data-vista="anios" aria-busy="true" hidden>${sk}</figure>
   </section>
   <div class="two an-par" data-pest="anadidas">
-    ${tarjeta('an-art', 'A quién más añades', 'Artistas con más canciones añadidas por ti.', `<div class="fill" id="an-art" aria-busy="true">${skFilas}</div>`)}
+    ${tarjeta('an-art', 'A quién más añades', 'Artistas con más canciones distintas en tus playlists.', `<div class="fill" id="an-art" aria-busy="true">${skFilas}</div>`)}
     ${tarjeta('an-ult', 'Lo último que has añadido', 'Y a qué playlist.', `<ol class="setlist fill" id="an-ult" aria-busy="true">${esqueletoFilas(5)}</ol>`)}
   </div>
   <div class="two an-par" data-pest="gustos">
@@ -114,7 +114,9 @@ function pintar(ctx: Ctx, a: Anadidas) {
   }
   pintarMeses(q('an-meses'), q('an-meses-sub'), xs, hoy);
   pintarAnios(q('an-anios'), q('an-anios-sub'), xs, hoy);
-  const top = artistasQueMas(xs.map((x) => x.t), 20);
+  // Cada canción cuenta una vez para sus artistas, aunque la tengas en varias playlists.
+  const unicas = cancionesDistintas(xs);
+  const top = artistasQueMas(unicas, 20);
   void pintarQuienes(ctx, q('an-art'), top.slice(0, 5), 'Spotify no dice de quién son.');
   pintarUltimas(q('an-ult'), xs);
   void pintarGeneros(ctx, q('an-gen'), q('an-gen-sub'), top);
@@ -124,7 +126,7 @@ function pintar(ctx: Ctx, a: Anadidas) {
   // Los enlaces a una playlist se abren aquí mismo.
   q('an-pls').querySelectorAll('a').forEach((x) => { x.removeAttribute('target'); x.removeAttribute('rel'); });
   pintarRepetidas(q('an-rep'), xs);
-  pintarEpocas(q('an-dec'), q('an-dec-sub'), epocas(xs.map((x) => x.t), hoy), 'lo que añades', true);
+  pintarEpocas(q('an-dec'), q('an-dec-sub'), epocas(unicas, hoy), 'lo que añades', true);
   void pintarCruce(ctx, xs);
   // Si el historial llega después (de la nube o al subir el zip), el cruce se pone al día: nunca
   // se quedan a la vez el cruce y la invitación a subir el historial.

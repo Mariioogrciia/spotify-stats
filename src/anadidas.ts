@@ -158,6 +158,13 @@ export function repetidas(xs: Anadida[], cuantas = 5): { t: Track; pls: Anadida[
     .slice(0, cuantas).map((x) => ({ t: x.t, pls: [...x.pls.values()] }));
 }
 
+/** Cada canción una sola vez, aunque esté en varias playlists (la primera vez que sale). */
+export function cancionesDistintas(xs: Anadida[]): Track[] {
+  const m = new Map<string, Track>();
+  for (const x of xs) { const k = claveCancion(x.t); if (!m.has(k)) m.set(k, x.t); }
+  return [...m.values()];
+}
+
 export const distintas = (xs: Anadida[]) => new Set(xs.map((x) => claveCancion(x.t))).size;
 export const artistasDistintos = (xs: Anadida[]) => new Set(xs.flatMap((x) => x.t.artists.map((a) => a.id ?? a.name))).size;
 

@@ -3860,6 +3860,11 @@ const ESCENARIOS = {
     ok(anios.reduce((a, x) => a + x, 0) === conFecha.length, 'año a año suman todas las que tienen fecha (las de «1970» no)', [anios, conFecha.length]);
     const ult = await p.$$eval('#an-ult li', (n) => n.map((x) => x.querySelector('.meta > span:last-child').textContent));
     ok(ult.length === 5 && ult.every((x) => x.startsWith('En ')), 'lo último, con la playlist', ult);
+    // A quién más añades: cada canción una vez, aunque esté en varias playlists.
+    const art = await p.$$eval('#an-art .hb li', (n) => n.map((x) => [x.querySelector('.lab').textContent, Number(x.querySelector('.val').textContent.replace(/\./g, ''))]));
+    const unicas = new Map(anad.map(({ c }) => [c.id ?? `${c.name}|${c.artists.map((a) => a.name).join(',')}`, c]));
+    const deArt = (nombre) => [...unicas.values()].filter((c) => c.artists.some((a) => a.name === nombre)).length;
+    ok(art.length && art.every(([nombre, n]) => n === deArt(nombre)), 'a quién más añades: canciones distintas, no cada vez que la añades', [art, art.map(([nm]) => deArt(nm))]);
     const donde = await p.$$eval('#an-pls li', (n) => n.map((x) => [x.querySelector('.lab').textContent, x.querySelector('a').getAttribute('href'), x.querySelector('a').target]));
     ok(donde[0][0] === 'Gym' && donde[0][1] === '#biblioteca/pl-gym' && !donde[0][2], 'dónde más añades: Gym, y abre la playlist aquí', donde);
     const rep = await p.$$eval('#an-rep li .d', (n) => n.map((x) => x.textContent));
