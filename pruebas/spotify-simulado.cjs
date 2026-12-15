@@ -345,6 +345,7 @@ async function nube(route, req, S) {
   if (!S.validos.has(tok)) return route.fulfill({ status: 401, headers: h, body: '' });
   if (req.method() === 'GET') return almacen.datos ? route.fulfill({ status: 200, headers: { ...h, 'content-type': 'application/octet-stream' }, body: almacen.datos }) : route.fulfill({ status: 204, headers: h, body: '' });
   if (req.method() === 'PUT') { almacen.datos = req.postDataBuffer(); return route.fulfill({ status: 204, headers: h, body: '' }); }
+  if (req.method() === 'DELETE' && S.borrarFalla) return route.fulfill({ status: 500, headers: h, body: '' });
   if (req.method() === 'DELETE') { almacen.datos = null; return route.fulfill({ status: 204, headers: h, body: '' }); }
   return route.fulfill({ status: 405, headers: h, body: '' });
 }
@@ -439,8 +440,10 @@ async function admin(route, req, u, S) {
   if (q) return (q === A || q === B) && datos ? route.fulfill({ status: 200, headers: { ...CORS, 'content-type': 'application/octet-stream' }, body: datos }) : route.fulfill({ status: 404, headers: CORS, body: '' });
   const ahora = Date.now();
   return json(route, 200, { usuarios: [
-    { hash: A, tam: datos?.length ?? 0, subido: ahora - 36e5, perfil: { id: 'usuario-simulado', nombre: 'Lucía Prueba', foto: FOTOS_PERFIL.ok[1].url, pais: 'ES', plan: 'premium', alta: ahora - 5 * 864e5, visto: ahora - 36e5, abierto: ahora - 6e5 }, fondo: { alta: ahora - 2 * 864e5, visto: ahora - 9e5, total: 321, caducada: false } },
-    { hash: B, tam: 1234, subido: ahora - 9 * 864e5, perfil: null, fondo: null },
+    { hash: A, tam: datos?.length ?? 0, subido: ahora - 36e5, perfil: { id: 'usuario-simulado', nombre: 'Lucía Prueba', foto: FOTOS_PERFIL.ok[1].url, pais: 'ES', plan: 'premium', alta: ahora - 5 * 864e5, visto: ahora - 36e5, abierto: ahora - 6e5 }, fondo: { alta: ahora - 2 * 864e5, visto: ahora - 9e5, total: 321, caducada: false },
+      resumen: { dias: Array.from({ length: 30 }, (_, i) => (i < 20 ? 0 : 40 + i)), artistas: [{ n: 'Rosalía', ms: 54e5 }, { n: 'Bad Bunny', ms: 3e6 }], escuchas: 1200, desde: ahora - 400 * 864e5 } },
+    { hash: B, tam: 1234, subido: ahora - 9 * 864e5, perfil: null, fondo: null,
+      resumen: { dias: Array.from({ length: 30 }, (_, i) => (i > 25 ? 12 : 0)), artistas: [{ n: 'rosalía', ms: 6e5 }], escuchas: 30, desde: ahora - 4 * 864e5 } },
   ] });
 }
 
@@ -2779,16 +2782,22 @@ const ESCENARIOS = {
     await p.click('#no');
     ok(await p.$eval('#confirmar', (n) => n.hidden) && await p.evaluate(() => document.activeElement?.id === 'borrar') && (await leerGuardado(p))?.n === h.cue.length,
       'CANCELAR no borra nada y devuelve el foco');
+    // Si la nube no lo borra, no se dice «Borrado» ni se toca nada aquí (volvería al sincronizar).
+    S.borrarFalla = true;
     await p.click('#borrar');
     await p.click('#si');
+    await p.waitForFunction(() => /No se ha podido borrar de la nube/.test(document.querySelector('#confirmar p')?.textContent ?? ''));
+    ok((await leerGuardado(p))?.n === h.cue.length && !(await p.$('.subir')), 'si la nube falla, avisa y no borra nada');
+    S.borrarFalla = false;
+    await p.click('#si');
     await p.waitForSelector('.subir');
-    ok((await txt(p, '#estado')) === 'Borrado: tu historial ya no está en este navegador.' && (await leerGuardado(p)) === null, 'SÍ, BORRAR lo quita de este navegador y lo dice');
+    ok((await txt(p, '#estado')) === 'Borrado: tu historial ya no está ni en este dispositivo ni en la nube.' && (await leerGuardado(p)) === null, 'SÍ, BORRAR lo quita de este navegador y de la nube y lo dice');
     ok(await p.evaluate(() => document.activeElement?.id === 'vista'), 'y el foco vuelve al contenido');
     await captura(p, 'historial-borrado-escritorio');
     await p.reload();
     await p.waitForSelector('.subir');
     ok((await txt(p, '#estado')) === '', 'al volver a abrir la app, toca subirlo otra vez');
-    ok(errs.length === 0, 'sin errores de consola', errs);
+    ok(errs.filter((e) => !/status of 500/.test(e)).length === 0, 'sin errores de consola (salvo el 500 de la nube a propósito)', errs);
     await ctx.close();
   },
 
@@ -2944,20 +2953,37 @@ const ESCENARIOS = {
       await p.waitForSelector('.cuenta-admin:not([hidden])', { state: 'attached' });
       await p.click('button.avatar');
       await p.click('.cuenta-admin');
-      await p.waitForSelector('.adm-lista');
+      await p.waitForSelector('.adm-us');
       ok(await p.$eval('#cuenta', (m) => m.hidden), `${nom}: el botón del menú lleva al panel y cierra el menú`);
-      await p.waitForSelector('#adm-todos:not([aria-busy]) .hb li');
-      ok((await txt(p, '.adm-lista li:first-child .meta')).includes('Segundo plano: sí'), `${nom}: dice quién tiene el segundo plano`);
+      await p.waitForSelector('#adm-todos .hb li');
+      ok((await txt(p, '.adm-us li:first-child .adm-u-t')).includes('Segundo plano: sí'), `${nom}: dice quién tiene el segundo plano`);
+      ok((await txt(p, '#adm-todos .cont-rank li:first-child')).includes('2 personas'), `${nom}: los artistas de todos dicen cuánta gente los escucha`);
+      ok((await txt(p, '#adm-todos > figure figcaption')).includes('el primer día con escuchas'), `${nom}: la gráfica de días empieza cuando hay datos`, await txt(p, '#adm-todos > figure figcaption'));
+      // En el móvil, el nombre no se corta a una letra ni se monta con nada.
+      const anchoNombre = await p.$eval('.adm-us li:first-child .adm-u-t b', (x) => x.getBoundingClientRect().width);
+      ok(anchoNombre > 80, `${nom}: el nombre se lee entero`, anchoNombre);
+      ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${nom}: nada se sale de ancho`);
       await captura(p, `admin-lista-${nom}`, { completa: true });
-      ok((await p.$$eval('.adm-lista li', (x) => x.length)) === 2, `${nom}: dos usuarios en la lista`);
-      ok((await txt(p, '.adm-lista li:nth-child(2) b')).startsWith('Sin nombre aún'), `${nom}: el que no tiene ficha sale sin nombre`);
-      await p.click('.adm-lista li:first-child b a');
+      ok((await p.$$eval('.adm-us li', (x) => x.length)) === 2, `${nom}: dos usuarios en la lista`);
+      ok((await txt(p, '.adm-us li:nth-child(2) .adm-u-t b')).startsWith('Sin nombre aún'), `${nom}: el que no tiene ficha sale sin nombre`);
+      await p.fill('#adm-q', 'lucia');
+      ok((await p.$$eval('.adm-us li', (x) => x.length)) === 1 && (await txt(p, '#adm-cuantos')) === '1 de 2', `${nom}: el buscador encuentra sin tildes`);
+      await p.fill('#adm-q', '');
+      await p.selectOption('#adm-orden', 'nombre');
+      ok((await txt(p, '.adm-us li:first-child .adm-u-t b')).startsWith('Lucía'), `${nom}: ordena por nombre`);
+      await p.click('.adm-us li:first-child a');
       await p.waitForSelector('.adm-ficha');
-      await p.waitForSelector('.hb li');
+      await p.waitForSelector('.hb li', { state: 'attached' }); // en «Sus gustos», escondida hasta elegirla
       const repro = await txt(p, '.stats .stat:nth-child(2) .v');
       ok(repro !== '0', `${nom}: cifras del usuario`, repro);
       ok((await p.$$eval('.hb', (x) => x.length)) === 2, `${nom}: sus artistas y canciones`);
-      ok(!!(await p.$('#adm-dias svg')) && !!(await p.$('#adm-calor *')), `${nom}: sus gráficas de días y de horas`);
+      ok(!!(await p.$('#adm-dias svg')), `${nom}: su gráfica de días`);
+      await p.click('#pestanas [data-pest-ir="cuando"]');
+      await p.waitForSelector('#adm-calor *');
+      ok(!!(await p.$('#adm-calor *')), `${nom}: y la de horas, en «Cuándo escucha»`);
+      ok((await p.$$eval('#pestanas [data-pest-ir]', (x) => x.map((b) => b.textContent))).join(',') === 'Resumen,Sus gustos,Cuándo escucha,Lo último', `${nom}: la ficha va en sub-pestañas`);
+      await p.click('#pestanas [data-pest-ir="ultimas"]');
+      ok(await p.$eval('.adm-rec', (x) => !!x.getClientRects().length) && await p.$eval('#adm-dias', (x) => !x.getClientRects().length), `${nom}: «Lo último» enseña solo lo último`);
       await captura(p, `admin-usuario-${nom}`, { completa: true });
       ok(errs.length === 0, `${nom}: sin errores de consola`, errs);
       await ctx.close();

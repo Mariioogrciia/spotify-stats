@@ -5,7 +5,7 @@
 // Los minutos de la semana no se guardan: se sacan al momento del diario de la nube (el mismo de api/sync.ts, que el
 // segundo plano rellena cada hora), así que están al día aunque tu amigo no abra la app.
 import { gunzipSync } from 'node:zlib';
-import { BlobPreconditionFailedError, del, get, put } from '@vercel/blob';
+import { BlobNotFoundError, BlobPreconditionFailedError, del, get, head, put } from '@vercel/blob';
 import { rutaHistorial } from './_comun.js';
 import type { Apunte } from './_fondo.js';
 
@@ -43,15 +43,28 @@ export function codigoAlAzar(): string {
   return [...b].map((x) => ALFABETO[x % ALFABETO.length]).join('');
 }
 
-export async function leerCuaderno(hash: string): Promise<{ c: Cuaderno; etag: string } | null> {
+function comoCuaderno(c: Cuaderno | null): Cuaderno | null {
+  return c?.v === 1 && Array.isArray(c.amigos) ? { ...c, pedidos: c.pedidos ?? [] } : null;
+}
+
+/** El cuaderno de una cuenta, solo para leerlo (sin ETag). */
+export async function leerCuaderno(hash: string): Promise<{ c: Cuaderno } | null> {
   const b = await get(rutaCuaderno(hash), { access: 'private', useCache: false }).catch(() => null);
   if (!b || b.statusCode !== 200) return null;
-  try {
-    const c = (await new Response(b.stream).json()) as Cuaderno;
-    return c?.v === 1 && Array.isArray(c.amigos) ? { c: { ...c, pedidos: c.pedidos ?? [] }, etag: b.blob.etag } : null;
-  } catch {
-    return null;
-  }
+  const c = comoCuaderno(await new Response(b.stream).json().catch(() => null));
+  return c ? { c } : null;
+}
+
+/**
+ * El cuaderno con su ETag, para cambiarlo. La ETag sale de head() y no de get(): la de get() viene de la CDN y no
+ * coincide con la del almacén, así que la escritura condicional fallaba siempre («El cuaderno cambia sin parar»). Se
+ * mira head() antes de leer: si alguien escribe en medio, esa ETag ya es vieja y la escritura falla y se reintenta.
+ */
+async function leerParaCambiar(hash: string): Promise<{ c: Cuaderno; etag: string } | null> {
+  const cab = await head(rutaCuaderno(hash)).catch((e) => { if (e instanceof BlobNotFoundError) return null; throw e; });
+  if (!cab) return null;
+  const l = await leerCuaderno(hash);
+  return l ? { c: l.c, etag: cab.etag } : null;
 }
 
 const escribir = (hash: string, c: Cuaderno, etag?: string) => put(rutaCuaderno(hash), JSON.stringify(c), {
@@ -85,15 +98,18 @@ export async function duenoDe(codigo: string): Promise<string | null> {
  */
 export async function cambiar(hash: string, fn: (c: Cuaderno) => void, crear = false): Promise<Cuaderno | null> {
   for (let intento = 0; intento < 4; intento++) {
-    const l = await leerCuaderno(hash);
+    const l = await leerParaCambiar(hash);
     if (!l && !crear) return null;
     const c = l?.c ?? nuevoCuaderno(await darCodigo(hash));
+    const antes = l ? JSON.stringify(l.c) : '';
     fn(c);
+    if (l && JSON.stringify(c) === antes) return c; // nada que cambiar: no se gasta una escritura
     try {
       await escribir(hash, c, l?.etag);
       return c;
     } catch (e) {
       if (!(e instanceof BlobPreconditionFailedError)) throw e;
+      await new Promise((r) => setTimeout(r, 100 + Math.random() * 300 * (intento + 1)));
     }
   }
   throw new Error('El cuaderno cambia sin parar');

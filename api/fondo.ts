@@ -2,14 +2,14 @@
 //   GET     → { disponible, activo, alta, visto, total, caducada }
 //   PUT     → { rt, cid }: la llave que la app pidió solo para esto. Desde ahí, la nube apunta tus escuchas cada hora.
 //   DELETE  → se olvida la llave y se deja de apuntar.
-import { hashDe, json, quien, responder } from './_comun.js';
+import { hashDe, json, quien, responder, seguro } from './_comun.js';
 import { borrarLlave, guardarLlave, hayClave, leerLlave, LlaveMuerta, recientes, renovar, apuntarEnNube } from './_fondo.js';
 
 export function OPTIONS(req: Request) {
   return responder(req, 204);
 }
 
-export async function GET(req: Request) {
+export const GET = seguro(async (req: Request) => {
   const me = await quien(req);
   if (!me) return responder(req, 401);
   if (!(await hayClave())) return json(req, 200, { disponible: false, activo: false });
@@ -17,9 +17,9 @@ export async function GET(req: Request) {
   return json(req, 200, l
     ? { disponible: true, activo: !l.caducada, caducada: !!l.caducada, alta: l.alta, visto: l.visto, total: l.total }
     : { disponible: true, activo: false });
-}
+});
 
-export async function PUT(req: Request) {
+export const PUT = seguro(async (req: Request) => {
   const me = await quien(req);
   if (!me) return responder(req, 401);
   if (!(await hayClave())) return responder(req, 503);
@@ -42,11 +42,11 @@ export async function PUT(req: Request) {
   }
   await guardarLlave(hash, llave);
   return json(req, 200, { disponible: true, activo: true, caducada: false, alta: llave.alta, visto: llave.visto, total: llave.total });
-}
+});
 
-export async function DELETE(req: Request) {
+export const DELETE = seguro(async (req: Request) => {
   const me = await quien(req);
   if (!me) return responder(req, 401);
   await borrarLlave(await hashDe(me.id));
   return responder(req, 204);
-}
+});

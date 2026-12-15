@@ -21,6 +21,18 @@ export const cors = (req: Request): Record<string, string> => {
 };
 export const responder = (req: Request, status: number, body: BodyInit | null = null, extra: Record<string, string> = {}) =>
   new Response(body, { status, headers: { ...cors(req), 'Cache-Control': 'no-store', ...extra } });
+/**
+ * Envuelve una ruta para que un fallo dentro salga como 500 CON las cabeceras CORS (sin ellas, el navegador lo
+ * enseña como un fallo de conexión y la app no sabe que la nube contestó) y quede en los registros con su ruta.
+ */
+export const seguro = (fn: (req: Request) => Promise<Response> | Response) => async (req: Request): Promise<Response> => {
+  try {
+    return await fn(req);
+  } catch (e) {
+    console.error(`${req.method} ${new URL(req.url).pathname}:`, e);
+    return responder(req, 500, JSON.stringify({ error: e instanceof Error ? e.message : 'fallo' }), { 'Content-Type': 'application/json; charset=utf-8' });
+  }
+};
 export const json = (req: Request, status: number, datos: unknown) =>
   responder(req, status, JSON.stringify(datos), { 'Content-Type': 'application/json; charset=utf-8' });
 

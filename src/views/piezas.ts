@@ -7,6 +7,7 @@ import { logoCredito } from '../paleta';
 import { EN_URL, guardado, once, RANGES, state } from '../store';
 import { esc, fmtClock, icon, pickImage } from '../ui';
 import { avisoHtml } from './avisos';
+import { esperandoNube } from '../nube';
 
 export const FUERA = 'target="_blank" rel="noopener"';
 const SPOTIFY = 'https://open.spotify.com/';
@@ -217,4 +218,27 @@ export function activarSelectores(vista: HTMLElement) {
     b.parentElement!.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
     card.querySelectorAll<HTMLElement>('[data-vista]').forEach((el) => { el.hidden = el.dataset.vista !== k; });
   });
+}
+
+const esperando = new WeakSet<HTMLElement>();
+/**
+ * Comparar, recién abierta la app: hasta que baja la nube solo está lo de este dispositivo y «Este mes» saldría corto.
+ * Mientras, la tarjeta dice que espera y se pinta al llegar (`luego`). Da true si hay que esperar.
+ */
+export function esperarNube(vista: HTMLElement, card: HTMLElement, luego: () => void): boolean {
+  const cuenta = state.user?.account_id || state.user?.id || '';
+  if (!esperandoNube(cuenta)) return false;
+  const p = card.querySelector<HTMLElement>('#cmp-p'), st = card.querySelector<HTMLElement>('#cmp-stats');
+  if (p) p.textContent = 'Bajando tu historial de la nube para contar todo lo de tus otros dispositivos…';
+  if (st) st.innerHTML = '<span class="sk sk-l" aria-hidden="true"></span>';
+  card.querySelectorAll<HTMLElement>('.cmp-l').forEach((ol) => { ol.innerHTML = ''; });
+  if (esperando.has(card)) return true;
+  esperando.add(card);
+  const al = (e: Event) => {
+    if ((e as CustomEvent<string>).detail !== cuenta) return;
+    removeEventListener('nube-lista', al);
+    if (card.isConnected && vista.contains(card)) luego();
+  };
+  addEventListener('nube-lista', al);
+  return true;
 }

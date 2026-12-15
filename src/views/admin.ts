@@ -6,12 +6,15 @@ import { conDiario } from '../diario';
 import { barras, columnas, DIAS, leyendaCalor, mapaDeCalor, minutos, num, tabla } from '../graficos';
 import { preparar, resumir, type Historial, type Resumen } from '../history';
 import { desempaquetar, URL_ADMIN, type Paquete } from '../nube';
+import { activarPestanas, htmlPestanas, htmlSiguiente, type Pestanas } from '../pestanas';
 import { esc } from '../ui';
 import { foto, FUERA } from './piezas';
 
 interface Perfil { id: string; nombre: string; foto: string; pais: string; plan: string; alta: number; visto: number; abierto?: number }
 interface Fondo { alta: number; visto: number; total: number; caducada: boolean }
-interface Usuario { hash: string; tam: number; subido: number; perfil: Perfil | null; fondo?: Fondo | null }
+/** Sus últimos 30 días, sacados en la nube (api/_resumen.ts): la lista no baja el historial de nadie. */
+interface ResumenNube { dias: number[]; artistas: { n: string; ms: number }[]; escuchas: number; desde: number | null }
+interface Usuario { hash: string; tam: number; subido: number; perfil: Perfil | null; fondo?: Fondo | null; resumen?: ResumenNube | null }
 /** Lo de cada uno, ya preparado para sacar cifras. */
 interface Datos { p: Paquete; h: Historial; r: Resumen }
 
@@ -127,7 +130,7 @@ export function pintarAdmin(vista: HTMLElement, sub: string) {
       : `${cabecera('Administración', 'No se ha podido hablar con la nube.')}<section class="card"><p>${esc(e instanceof Error ? e.message : String(e))}</p><p><a class="btn btn-ink" href="#admin">VOLVER A PROBAR</a></p></section>`;
     if (!(e instanceof NoAdmin)) lista = null;
   };
-  const conLista = lista ? Promise.resolve(lista) : pedir().then((r) => r.json() as Promise<{ usuarios: Usuario[] }>).then((d) => (lista = d.usuarios));
+  const conLista = lista ? Promise.resolve(lista) : pedir(`?tz=${new Date().getTimezoneOffset()}`).then((r) => r.json() as Promise<{ usuarios: Usuario[] }>).then((d) => (lista = d.usuarios));
   conLista.then((us) => {
     if (!vigente()) return;
     if (!sub) { pintarLista(vista, us, vigente); return; }
@@ -137,7 +140,39 @@ export function pintarAdmin(vista: HTMLElement, sub: string) {
   }, fallo);
 }
 
-function pintarLista(vista: HTMLElement, us: Usuario[], vigente: () => boolean) {
+// ---------- La lista: buscar, ordenar y de 20 en 20 ----------
+
+type Orden = 'uso' | 'min' | 'nombre' | 'alta' | 'tam';
+const ORDENES: [Orden, string][] = [['uso', 'Última vez que usó la app'], ['min', 'Minutos de esta semana'], ['nombre', 'Nombre'], ['alta', 'Los más nuevos'], ['tam', 'Espacio en la nube']];
+const POR_PAGINA = 20;
+/** Lo elegido en la lista, para que al volver de una ficha siga igual. */
+const filtro = { q: '', orden: 'uso' as Orden, pagina: 0 };
+
+/** Minutos de los últimos 7 días (de lo que da la nube). */
+const min7 = (u: Usuario) => (u.resumen?.dias ?? []).slice(-7).reduce((a, b) => a + b, 0);
+const sinTildes = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+function ordenar(us: Usuario[]): Usuario[] {
+  const q = sinTildes(filtro.q.trim());
+  const xs = q ? us.filter((u) => sinTildes(`${nombreDe(u)} ${u.perfil?.id ?? ''}`).includes(q)) : [...us];
+  const por: Record<Orden, (a: Usuario, b: Usuario) => number> = {
+    uso: (a, b) => ultimaVez(b) - ultimaVez(a) || b.subido - a.subido,
+    min: (a, b) => min7(b) - min7(a),
+    nombre: (a, b) => nombreDe(a).localeCompare(nombreDe(b), 'es'),
+    alta: (a, b) => (b.perfil?.alta ?? 0) - (a.perfil?.alta ?? 0),
+    tam: (a, b) => b.tam - a.tam,
+  };
+  return xs.sort(por[filtro.orden]);
+}
+
+/** Una fila: nombre arriba y debajo, en líneas que pueden partirse, todo lo demás (en el móvil no se monta nada). */
+const filaUsuario = (u: Usuario) => `<li><a class="adm-u" href="#admin/${u.hash}">${fotoDe(u, 48)}<span class="adm-u-t"><b>${esc(nombreDe(u))}</b>
+  <span>${u.perfil ? `${esc(u.perfil.id)} · desde el ${fecha(u.perfil.alta)}` : 'Aún sin ficha'}</span>
+  <span>${ultimaVez(u) ? `Usó la app ${hace(ultimaVez(u))} · ` : ''}nube: ${fechaHora(u.subido)} · ${tam(u.tam)}</span>
+  <span>${esc(segundoPlano(u))}</span></span>
+  <span class="adm-u-min"><b>${u.resumen ? num(min7(u)) : '—'}</b><small>min · 7 días</small></span></a></li>`;
+
+function pintarLista(vista: HTMLElement, us: Usuario[], _vigente: () => boolean) {
   const total = us.reduce((s, u) => s + u.tam, 0);
   const semana = us.filter((u) => Date.now() - ultimaVez(u) < 7 * 864e5).length;
   const enFondo = us.filter((u) => u.fondo && !u.fondo.caducada).length;
@@ -146,45 +181,74 @@ function pintarLista(vista: HTMLElement, us: Usuario[], vigente: () => boolean) 
     <section class="card" aria-labelledby="adm-h">
       <div class="sec-head"><div><h2 id="adm-h">Usuarios</h2><p>Sin el segundo plano, la nube de cada uno solo se pone al día cuando abre la app (y Spotify solo da sus 50 últimas canciones). Con él, la nube apunta lo que escucha cada hora aunque no la abra.</p></div>
         <button class="more" type="button" id="adm-rec">Recargar</button></div>
-      ${us.length ? `<ol class="setlist adm-lista">${us.map((u, i) => `<li><span class="n">${i + 1}</span>${fotoDe(u, 48)}<div><b><a href="#admin/${u.hash}">${esc(nombreDe(u))}</a></b><span class="meta"><span>${
-        u.perfil ? `${esc(u.perfil.id)} · desde el ${fecha(u.perfil.alta)}` : 'Aún sin ficha'} · ${esc(segundoPlano(u))}</span></span></div><span class="d">${
-        ultimaVez(u) ? `Usó la app ${hace(ultimaVez(u))}<br>` : ''}Nube: ${fechaHora(u.subido)} · ${tam(u.tam)}</span></li>`).join('')}</ol>` : '<p class="vacio">Todavía no hay nadie en la nube.</p>'}
+      ${us.length ? `<div class="adm-filtros">
+        <input type="search" id="adm-q" placeholder="Buscar por nombre o id" aria-label="Buscar usuario" autocomplete="off" value="${esc(filtro.q)}">
+        <label><span class="sr">Ordenar por</span><select id="adm-orden">${ORDENES.map(([k, l]) => `<option value="${k}"${k === filtro.orden ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+      </div>
+      <p class="sub adm-cuantos" id="adm-cuantos" aria-live="polite"></p>
+      <ol class="adm-us" id="adm-us"></ol>
+      <nav class="adm-pag" id="adm-pag" aria-label="Páginas de usuarios"></nav>` : '<p class="vacio">Todavía no hay nadie en la nube.</p>'}
     </section>
-    <section class="card" id="adm-todos" aria-busy="true"><div class="sec-head"><div><h2>Todos juntos</h2><p>Lo que ha escuchado toda tu gente.</p></div></div><p class="sub">Cargando a todos…</p></section>`;
+    <section class="card" id="adm-todos"></section>`;
   vista.querySelector('#adm-rec')?.addEventListener('click', () => { lista = null; datos.clear(); pintarAdmin(vista, ''); });
-  void Promise.all(us.map(cargar)).then((ds) => { if (vigente()) pintarTodos(vista.querySelector<HTMLElement>('#adm-todos')!, us, ds); }, () => {});
+  pintarTodos(vista.querySelector<HTMLElement>('#adm-todos')!, us);
+  if (!us.length) return;
+  const ol = vista.querySelector<HTMLOListElement>('#adm-us')!, pag = vista.querySelector<HTMLElement>('#adm-pag')!;
+  const cuantosEl = vista.querySelector<HTMLElement>('#adm-cuantos')!;
+  const pintarPagina = () => {
+    const xs = ordenar(us), paginas = Math.max(1, Math.ceil(xs.length / POR_PAGINA));
+    filtro.pagina = Math.min(filtro.pagina, paginas - 1);
+    const de = filtro.pagina * POR_PAGINA;
+    cuantosEl.textContent = filtro.q ? `${num(xs.length)} de ${num(us.length)}` : '';
+    ol.innerHTML = xs.length ? xs.slice(de, de + POR_PAGINA).map(filaUsuario).join('') : '<li class="vacio">Nadie se llama así.</li>';
+    ol.start = de + 1;
+    pag.innerHTML = paginas < 2 ? '' : `<button class="more" type="button" data-p="-1"${filtro.pagina ? '' : ' disabled'}>‹ Anteriores</button>
+      <span>${num(de + 1)}–${num(Math.min(de + POR_PAGINA, xs.length))} de ${num(xs.length)}</span>
+      <button class="more" type="button" data-p="1"${filtro.pagina < paginas - 1 ? '' : ' disabled'}>Siguientes ›</button>`;
+  };
+  vista.querySelector<HTMLInputElement>('#adm-q')!.addEventListener('input', (e) => { filtro.q = (e.target as HTMLInputElement).value; filtro.pagina = 0; pintarPagina(); });
+  vista.querySelector<HTMLSelectElement>('#adm-orden')!.addEventListener('change', (e) => { filtro.orden = (e.target as HTMLSelectElement).value as Orden; filtro.pagina = 0; pintarPagina(); });
+  pag.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-p]');
+    if (!b) return;
+    filtro.pagina += Number(b.dataset.p);
+    pintarPagina();
+    vista.querySelector('#adm-h')?.scrollIntoView({ block: 'start' });
+  });
+  pintarPagina();
 }
 
-/** Las gráficas de todos: minutos de cada persona, día a día y los artistas que más suenan entre todos. */
-function pintarTodos(el: HTMLElement, us: Usuario[], ds: (Datos | null)[]) {
-  el.removeAttribute('aria-busy');
-  const conDatos = us.map((u, i) => ({ u, d: ds[i] })).filter((x): x is { u: Usuario; d: Datos } => !!x.d);
-  if (!conDatos.length) { el.innerHTML = '<div class="sec-head"><div><h2>Todos juntos</h2></div></div><p class="vacio">Nadie tiene escuchas aún.</p>'; return; }
-  const semana = conDatos.map(({ u, d }) => ({ nombre: nombreDe(u), valor: porDia(d.h, 7).reduce((a, b) => a + b, 0), img: u.perfil?.foto ?? '' }))
-    .sort((a, b) => b.valor - a.valor);
-  const dias = new Array<number>(30).fill(0);
-  for (const { d } of conDatos) porDia(d.h, 30).forEach((v, i) => { dias[i] += v; });
-  // Artistas de los últimos 30 días, sumando a todos, y cuántas personas los escuchan.
-  const desde = hoy() - 29, art = new Map<string, { ms: number; gente: Set<string> }>();
-  for (const { u, d } of conDatos) {
-    const { g } = d.h;
-    for (let i = g.t.length - 1; i >= 0 && d.h.dia[i] >= desde; i--) {
-      const a = g.artistas[g.artistaDe[g.c[i]]];
-      const x = art.get(a) ?? { ms: 0, gente: new Set<string>() };
-      x.ms += g.ms[i]; x.gente.add(u.hash); art.set(a, x);
-    }
+/** Las gráficas de todos, con lo que ya resume la nube: minutos de cada persona, día a día y los artistas de todos. */
+function pintarTodos(el: HTMLElement, us: Usuario[]) {
+  const conDatos = us.filter((u): u is Usuario & { resumen: ResumenNube } => !!u.resumen && u.resumen.dias.some((v) => v > 0));
+  const titulo = '<div class="sec-head"><div><h2>Todos juntos</h2><p>Lo que ha escuchado toda tu gente en los últimos 30 días.</p></div></div>';
+  if (!conDatos.length) { el.innerHTML = `${titulo}<p class="vacio">Nadie ha escuchado nada en 30 días.</p>`; return; }
+  const semana = conDatos.map((u) => ({ nombre: nombreDe(u), valor: min7(u), img: u.perfil?.foto ?? '' })).sort((a, b) => b.valor - a.valor);
+  const n = conDatos[0].resumen.dias.length;
+  const dias = new Array<number>(n).fill(0);
+  for (const u of conDatos) u.resumen.dias.forEach((v, i) => { dias[i] += v; });
+  // Empieza el primer día en que alguien escuchó algo (como mínimo, una semana): si no, media gráfica sale vacía.
+  const desde = Math.min(Math.max(0, dias.findIndex((v) => v > 0)), n - 7);
+  const visibles = dias.slice(desde), dia0 = hoy() - n + 1 + desde;
+  const art = new Map<string, { n: string; ms: number; gente: number }>();
+  for (const u of conDatos) for (const a of u.resumen.artistas) {
+    const k = a.n.toLocaleLowerCase('es'), x = art.get(k) ?? { n: a.n, ms: 0, gente: 0 };
+    x.ms += a.ms; x.gente++; art.set(k, x);
   }
-  const topArt = [...art].sort((a, b) => b[1].ms - a[1].ms).slice(0, 10);
-  el.innerHTML = `<div class="sec-head"><div><h2>Todos juntos</h2><p>Lo que ha escuchado toda tu gente.</p></div></div>
+  const topArt = [...art.values()].sort((a, b) => b.ms - a.ms).slice(0, 10), maxArt = Math.max(1, ...topArt.map((x) => x.ms));
+  el.innerHTML = `${titulo}
     <div class="two adm-graf">
-      <figure class="chart"><figcaption>Minutos de cada uno en los últimos 7 días.</figcaption>${barras(semana, (n) => minutos(n))}</figure>
-      <figure class="chart"><figcaption>Los artistas que más suenan entre todos (30 días).</figcaption>${
-        topArt.length ? barras(topArt.map(([a, x]) => ({ nombre: x.gente.size > 1 ? `${a} · ${x.gente.size} personas` : a, valor: x.ms / 60000 })), (n) => minutos(n)) : '<p class="vacio">Nada en 30 días.</p>'}</figure>
+      <figure class="chart"><figcaption>Minutos de cada uno en los últimos 7 días.</figcaption>${barras(semana, (v) => minutos(v))}</figure>
+      <figure class="chart"><figcaption>Los artistas que más suenan entre todos (30 días).</figcaption>
+        <ol class="cont-rank">${topArt.map((x, i) => `<li><span class="n">${i + 1}</span><span class="q"><b title="${esc(x.n)}">${esc(x.n)}</b>${
+          x.gente > 1 ? `<span class="by">${num(x.gente)} personas</span>` : ''}<i style="width:${((x.ms / maxArt) * 100).toFixed(1)}%" aria-hidden="true"></i></span><span class="v">${minutos(x.ms / 60000)}</span></li>`).join('')}</ol></figure>
     </div>
-    <figure class="chart"><div class="columnas" id="adm-dias"></div><figcaption>Minutos de todos juntos, día a día (30 días).</figcaption>
-      ${tabla('Minutos de todos, día a día', ['Día', 'Minutos'], dias.map((v, i) => [fechaDia(hoy() - 29 + i), num(v)]))}</figure>`;
-  columnasDias(el.querySelector<HTMLElement>('#adm-dias')!, dias, 'Minutos de todos, día a día');
+    <figure class="chart"><div class="columnas" id="adm-dias"></div><figcaption>Minutos de todos juntos, día a día${desde ? ` (desde el ${fechaDia(dia0)}, el primer día con escuchas)` : ''}.</figcaption>
+      ${tabla('Minutos de todos, día a día', ['Día', 'Minutos'], visibles.map((v, i) => [fechaDia(dia0 + i), num(v)]))}</figure>`;
+  columnasDias(el.querySelector<HTMLElement>('#adm-dias')!, visibles, 'Minutos de todos, día a día');
 }
+
+const PESTANAS_FICHA: Pestanas = [['resumen', 'Resumen'], ['gustos', 'Sus gustos'], ['cuando', 'Cuándo escucha'], ['ultimas', 'Lo último']];
 
 async function pintarUsuario(vista: HTMLElement, u: Usuario, vigente: () => boolean) {
   const sub = '<a href="#admin">← Todos los usuarios</a>';
@@ -213,27 +277,30 @@ async function pintarUsuario(vista: HTMLElement, u: Usuario, vigente: () => bool
   if (r.bucle && r.bucle.veces > 2) sueltos.push(['En bucle', `${g.canciones[r.bucle.c]}: ${num(r.bucle.veces)} veces seguidas`]);
   sueltos.push(['Saltadas', `${r.entradas ? Math.round((r.saltadas / r.entradas) * 100) : 0} %`]);
   vista.innerHTML = `${cabecera(nombreDe(u), sub)}${ficha}
-    <div class="stats">${stat('Escuchado', horas(r.ms))}${stat('Reproducciones', num(r.reproducciones))}${stat('Canciones', num(r.canciones))}${stat('Artistas', num(r.artistas))}</div>
-    <div class="stats">${stat('Desde', fecha(r.desde))}${stat('Hasta', fecha(r.hasta))}${stat('Del diario', num(p.diario.length))}${stat('Descarga de datos', p.historial ? `${num(p.historial.t.length)} esc.` : 'No')}</div>
-    <section class="card"><div class="sec-head"><div><h2>Sus últimos 30 días</h2><p>${minutos(dias.reduce((a, b) => a + b, 0))} en total.</p></div></div>
+    ${htmlPestanas('admin', PESTANAS_FICHA, 'Qué parte de su ficha', true)}
+    <div class="stats" data-pest="resumen">${stat('Escuchado', horas(r.ms))}${stat('Reproducciones', num(r.reproducciones))}${stat('Canciones', num(r.canciones))}${stat('Artistas', num(r.artistas))}</div>
+    <div class="stats" data-pest="resumen">${stat('Desde', fecha(r.desde))}${stat('Hasta', fecha(r.hasta))}${stat('Del diario', num(p.diario.length))}${stat('Descarga de datos', p.historial ? `${num(p.historial.t.length)} esc.` : 'No')}</div>
+    <section class="card" data-pest="resumen"><div class="sec-head"><div><h2>Sus últimos 30 días</h2><p>${minutos(dias.reduce((a, b) => a + b, 0))} en total.</p></div></div>
       <figure class="chart"><div class="columnas" id="adm-dias"></div><figcaption>Minutos de cada día.</figcaption></figure></section>
-    <div class="two">
+    <div class="two" data-pest="gustos">
       <section class="card"><div class="sec-head"><div><h2>Sus artistas</h2><p>Los 10 con más minutos.</p></div></div>
         ${barras(r.topArtistas.slice(0, 10).map((x) => ({ nombre: g.artistas[x.a], valor: x.ms / 60000 })), (n) => minutos(n))}</section>
       <section class="card"><div class="sec-head"><div><h2>Sus canciones</h2><p>Las 10 que más ha puesto.</p></div></div>
         ${barras(r.topCanciones.slice(0, 10).map((x) => ({ nombre: `${g.canciones[x.c]} · ${artista(x.c)}`, valor: x.veces })), (n) => `${num(n)} veces`)}</section>
     </div>
-    ${r.periodos.length > 1 ? `<section class="card"><div class="sec-head"><div><h2>Por ${unidad}</h2><p>Minutos de cada ${unidad}.</p></div></div>
+    ${r.periodos.length > 1 ? `<section class="card" data-pest="cuando"><div class="sec-head"><div><h2>Por ${unidad}</h2><p>Minutos de cada ${unidad}.</p></div></div>
       <figure class="chart"><div class="columnas" id="adm-per"></div>${tabla(`Minutos por ${unidad}`, [unidad, 'Minutos'], r.periodos.map((x) => [nombrePeriodo(x.clave), num(x.ms / 60000)]))}</figure></section>` : ''}
-    <div class="two">
+    <div class="two" data-pest="cuando">
       <section class="card"><div class="sec-head"><div><h2>Cuándo escucha</h2><p>Minutos por día de la semana y hora.</p></div></div>
         <figure class="chart calor"><div id="adm-calor"></div>${leyendaCalor()}</figure></section>
       <section class="card"><div class="sec-head"><div><h2>Datos sueltos</h2><p>Lo que cuenta su historial.</p></div></div>
         <ul class="mini-stats">${sueltos.map(([l, v]) => `<li><span>${esc(l)}</span><b>${esc(v)}</b></li>`).join('')}</ul></section>
     </div>
-    <section class="card"><div class="sec-head"><div><h2>Lo último que ha escuchado</h2><p>Sus 20 últimas escuchas guardadas.</p></div></div>
+    <section class="card" data-pest="ultimas"><div class="sec-head"><div><h2>Lo último que ha escuchado</h2><p>Sus 20 últimas escuchas guardadas.</p></div></div>
       <ol class="setlist adm-rec">${ultimas.map((i, k) => `<li><span class="n">${k + 1}</span><div><b>${esc(g.canciones[g.c[i]])}</b><span class="meta"><span>${esc(artista(g.c[i]))}</span></span></div><span class="d">${fechaHora(g.t[i] * 1000)}</span></li>`).join('')}</ol>
-    </section>`;
+    </section>
+    ${htmlSiguiente()}`;
+  activarPestanas(vista, 'admin', PESTANAS_FICHA);
   columnasDias(vista.querySelector<HTMLElement>('#adm-dias')!, dias, 'Minutos de cada día, últimos 30 días');
   const per = vista.querySelector<HTMLElement>('#adm-per');
   if (per) {

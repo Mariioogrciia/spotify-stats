@@ -22,6 +22,8 @@ let cola: Promise<unknown> = Promise.resolve();
 let version = 0;
 /** Sube cada vez que el diario guarda algo nuevo: el Historial lo usa para saber si tiene que volver a leerlo. */
 export const versionDiario = () => version;
+/** Para quien cambia el diario por otro lado (la nube): así lo que se guardó leído se vuelve a leer. */
+export const diarioCambiado = () => { version++; };
 
 /** Apunta en el diario de la cuenta las escuchas que aún no tenía. Una tras otra, para no pisarse. */
 export function apuntar(cuenta: string, items: PlayHistory[]): Promise<number> {

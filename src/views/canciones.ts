@@ -5,7 +5,7 @@ import { activarCrear, botonCrear } from '../crear';
 import type { TimeRange, Track } from '../api';
 import { epocas } from '../biblioteca';
 import { ajustarTextos } from '../fit';
-import { HUECO_DESDE, huecoCancion, pintarRanking, rellenar, seguirRellenando } from '../contadas';
+import { claveCancion, contadasUltimos, deCancion, HUECO_DESDE, huecoCancion, pintarRanking, rellenar, seguirRellenando } from '../contadas';
 import { barras, columnas, num, tabla } from '../graficos';
 import { PERIODO, RANGES, state } from '../store';
 import { cuantos, decadaLarga, durText, esc, fechasPeriodo, fmtClock, icon } from '../ui';
@@ -46,7 +46,7 @@ export function pintarCanciones(vista: HTMLElement, { alCaducar }: { alCaducar: 
       <p class="privado">${icon('clock')}<span>Lo cuenta la app con tu diario de escuchas, también con la app cerrada (la nube lo apunta cada hora). Cuenta una vez cada escucha de 30 segundos o más. Lo de antes de vincular está en tu <a href="#historial">Historial</a> cuando subes tu descarga de datos.</span></p>
     </section>
     <section class="card" id="olv-card" data-pest="olvidadas" aria-labelledby="olv-h">
-      <div class="sec-head"><div><h2 id="olv-h">Canciones olvidadas</h2><p id="olv-p">Estaban en tu top del último año y ya no salen en el de las últimas 4 semanas. Vuelve a escucharlas.</p></div></div>
+      <div class="sec-head"><div><h2 id="olv-h">Canciones olvidadas</h2><p id="olv-p">Estaban en tu top del último año y ya no salen en el de las últimas 4 semanas (ni las has puesto más de una vez). Vuelve a escucharlas.</p></div></div>
       <ol class="setlist" id="olv" aria-busy="true">${esqueletoFilas(5)}</ol>
       ${botonCrear('crear-olv', 'CREAR «TUS OLVIDADAS» EN SPOTIFY')}
     </section>
@@ -109,7 +109,7 @@ async function olvidadas(vista: HTMLElement, alCaducar: () => void) {
     nombre: 'Tus olvidadas', descripcion: 'Estaban en tu top del último año y ya no las pones. Hecha con Escuchas.', ids: lista.map((t) => t.id ?? ''),
   } : null));
   try {
-    const [corto, largo] = await Promise.all([topCanciones('short_term'), topCanciones('long_term')]);
+    const [corto, largo, oidas] = await Promise.all([topCanciones('short_term'), topCanciones('long_term'), contadasUltimos(28).catch(() => null)]);
     if (!ol.isConnected) return;
     const mes = corto?.items ?? [], anio = largo?.items ?? [];
     // Cuántas canciones tiene cada artista en tu top del mes (por id y por nombre; sin pedir nada más a Spotify):
@@ -118,7 +118,10 @@ async function olvidadas(vista: HTMLElement, alCaducar: () => void) {
     for (const t of mes) for (const a of new Set(t.artists.flatMap((x) => [x.id ?? '', x.name.toLocaleLowerCase('es')]).filter(Boolean))) delMes.set(a, (delMes.get(a) ?? 0) + 1);
     const cuantasDe = (a: Track['artists'][number]) => delMes.get(a.id ?? '') ?? delMes.get(a.name.toLocaleLowerCase('es')) ?? 0;
     const sigue = (t: Track) => t.artists.find((a) => cuantasDe(a) > 0);
-    const todas = anio.filter((t) => puestoCancion(t, mes) < 0);
+    // El top de 4 semanas de Spotify va con retraso y solo tiene 50: una que la app te ha visto poner 2 veces o más en
+    // las últimas 4 semanas no está olvidada, aunque no salga en él.
+    const laPones = (t: Track) => !!oidas && (deCancion(oidas, t.id ?? '', claveCancion(t.name, t.artists[0]?.name ?? ''))?.veces ?? 0) >= 2;
+    const todas = anio.filter((t) => puestoCancion(t, mes) < 0 && !laPones(t));
     lista = todas;
     const conArtista = todas.filter((t) => sigue(t)).length;
     ol.removeAttribute('aria-busy');

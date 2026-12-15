@@ -2,6 +2,7 @@
 // baja lo de la nube, lo junta con lo suyo y, si tenía algo que allí faltaba, lo sube. El servidor (api/sync.ts) sabe
 // de quién es por tu sesión de Spotify. Si no hay nube configurada o falla, todo sigue igual que antes, en local.
 import { getAccessToken } from './auth';
+import { diarioCambiado } from './diario';
 import { cargarDiario, cargarHistorial, guardarDiario, guardarHistorial, type Apunte, type Guardado } from './history';
 
 /** Dónde está la nube: VITE_SYNC_URL o, si no, la de Escuchas en Vercel (proyecto escuchas-nube, Blob privado escuchas-historial). */
@@ -80,6 +81,14 @@ const mismo = (a: Guardado | null, b: Guardado | null) => a === b || (!!a && !!b
 
 let enCurso: Promise<void> | null = null;
 let otraVez = false;
+/** Cuentas cuya nube ya se ha bajado (o se ha intentado) en esta sesión. */
+const bajadas = new Set<string>();
+
+/**
+ * Si aún se está bajando la nube de esta cuenta por primera vez: lo que se calcule ahora (p. ej. «Este mes») saldría
+ * corto. Al acabar llega el evento `nube-lista` (con la cuenta), haya traído algo o no.
+ */
+export const esperandoNube = (cuenta: string) => hayNube() && !!cuenta && cuenta !== 'sin-cuenta' && !bajadas.has(cuenta);
 
 /**
  * Baja lo de la nube, lo junta con lo de este dispositivo y sube lo que faltaba. Avisa con `diario` (si entraron
@@ -95,7 +104,10 @@ export function sincronizar(cuenta: string): Promise<void> {
         await unaVez(cuenta);
       } while (otraVez);
     } catch { /* la nube es un extra: si falla, se queda en local */ }
-    finally { enCurso = null; }
+    finally {
+      enCurso = null;
+      if (!bajadas.has(cuenta)) { bajadas.add(cuenta); dispatchEvent(new CustomEvent('nube-lista', { detail: cuenta })); }
+    }
   })();
   return enCurso;
 }
@@ -111,6 +123,7 @@ async function unaVez(cuenta: string) {
 
   if (diarioJunto.length > diario.length) {
     await guardarDiario(cuenta, diarioJunto);
+    diarioCambiado(); // si no, lo leído antes (Comparar, la racha…) seguía con el diario de antes de bajar la nube
     dispatchEvent(new CustomEvent('diario', { detail: cuenta }));
   }
   if (historialBueno && !mismo(historialBueno, historial)) {
@@ -134,8 +147,13 @@ export function sincronizarLuego(cuenta: string) {
   espera = window.setTimeout(() => void sincronizar(cuenta), 8_000);
 }
 
-/** Al borrar tu historial de este dispositivo, también se borra de la nube (si no, volvería). */
+/**
+ * Al borrar tu historial de este dispositivo, también se borra de la nube (si no, volvería). Lanza error si la nube no
+ * lo confirma (sin red, sesión caducada o fallo allí), para no decir «Borrado» cuando la copia sigue ahí.
+ */
 export async function borrarDeLaNube(): Promise<void> {
   if (!hayNube()) return;
-  await pedir('DELETE');
+  await enCurso?.catch(() => {}); // que una sincronización a medias no lo vuelva a subir justo después
+  const r = await pedir('DELETE');
+  if (!r || !r.ok) throw new Error(`No se pudo borrar de la nube (${r?.status ?? 'sin conexión'})`);
 }

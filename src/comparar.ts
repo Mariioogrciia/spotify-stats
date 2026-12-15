@@ -53,10 +53,14 @@ function ranking(g: Guardado, de: number, a: number, porArtista: boolean) {
     const fin = g.t[i] * 1000;
     if (fin <= de) break;
     if (fin > a) continue;
-    const k = porArtista ? g.artistaDe[g.c[i]] : g.c[i];
-    ms.set(k, (ms.get(k) ?? 0) + g.ms[i]);
-    // Una vez cuenta si sonó al menos 30 segundos (como en el resto del historial).
-    if (g.ms[i] >= 30_000) veces.set(k, (veces.get(k) ?? 0) + 1);
+    // Los que colaboran en la canción suman lo mismo que el principal, como en el resto del Historial (si no, un
+    // artista salía con menos minutos aquí que en su cartel o en el panel).
+    const ks = porArtista ? [g.artistaDe[g.c[i]], ...(g.colab?.[g.c[i]] ?? [])] : [g.c[i]];
+    for (const k of ks) {
+      ms.set(k, (ms.get(k) ?? 0) + g.ms[i]);
+      // Una vez cuenta si sonó al menos 30 segundos (como en el resto del historial).
+      if (g.ms[i] >= 30_000) veces.set(k, (veces.get(k) ?? 0) + 1);
+    }
     total += g.ms[i];
   }
   // Lo que Spotify apuntó sin nombre suma a los minutos del periodo, no a ningún puesto.

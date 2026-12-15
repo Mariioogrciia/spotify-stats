@@ -5,7 +5,7 @@ import { activarPestanas, htmlPestanas, htmlSiguiente, type Pestanas } from '../
 import { anioCancion, enlaceBusqueda, enlaceCancion, fichaArtista, fichaCancion, type Ficha } from '../fichas';
 import { haySesion } from '../auth';
 import { cargarDiario, borrarDiario, conDiario, versionDiario } from '../diario';
-import { borrarDeLaNube, sincronizarLuego } from '../nube';
+import { borrarDeLaNube, hayNube, sincronizarLuego } from '../nube';
 import { pintarFondo } from '../fondo';
 import { msAhora, sinApuntar, sonandoAhora } from '../envivo';
 import { ajustarTextos } from '../fit';
@@ -20,7 +20,7 @@ import {
 } from '../history';
 import { state } from '../store';
 import { conPunto, cuantos, esc, icon } from '../ui';
-import { credito, explicacion, foto, FUERA, movimiento, mv, rk, tile, verTodo } from './piezas';
+import { credito, esperarNube, explicacion, foto, FUERA, movimiento, mv, rk, tile, verTodo } from './piezas';
 import { comparar, type Unidad } from '../comparar';
 
 const PRIVACIDAD = 'https://www.spotify.com/es/account/privacy/';
@@ -401,6 +401,7 @@ const NOMBRE_U: Record<Unidad, [string, string]> = { semana: ['Esta semana', 'la
 function pintarComparar(vista: HTMLElement, h: Historial) {
   const q = (id: string) => vista.querySelector<HTMLElement>(`#${id}`);
   if (!q('cmp-card')) return;
+  if (esperarNube(vista, q('cmp-card')!, () => { const x = cargado?.h; if (x) pintarComparar(vista, x); })) return;
   const g = h.g, c = comparar(g, unidadCmp);
   const [este, aquel] = NOMBRE_U[unidadCmp];
   const antesNombre = unidadCmp === 'mes' ? new Date(c.antes.desde).toLocaleDateString('es-ES', { month: 'long' })
@@ -409,7 +410,7 @@ function pintarComparar(vista: HTMLElement, h: Historial) {
   const hasta = fecha(c.antes.hasta);
   q('cmp-p')!.textContent = c.hayAntes
     ? `Hasta el mismo punto: ${aquel} cuenta hasta el ${hasta}. Las flechas, frente a su puesto de entonces.`
-    : `Aún no tienes datos de ${aquel} entero: las flechas saldrán cuando los haya. Sube tu descarga de datos para comparar ya.`;
+    : `Aún no tienes datos ${aquel.startsWith('el ') ? `del ${aquel.slice(3)}` : `de ${aquel}`} entero: las flechas saldrán cuando los haya. Sube tu descarga de datos para comparar ya.`;
   const pct = c.antes.ms ? Math.round(((c.ahora.ms - c.antes.ms) / c.antes.ms) * 100) : null;
   const flecha = pct === null || !c.hayAntes ? '' : pct > 0 ? `${icon('up')} ${pct} %` : pct < 0 ? `${icon('dn')} ${-pct} %` : `${icon('same')} igual`;
   q('cmp-stats')!.innerHTML = `<div class="stat"><span class="l">${este}</span><span class="v">${minutos(c.ahora.ms / 60000)}</span></div>
@@ -1063,22 +1064,31 @@ function pintarBorrar(vista: HTMLElement, cuenta: string) {
   q('no').addEventListener('click', () => { confirmar.hidden = true; q('borrar').hidden = false; q('borrar').focus(); });
   q('si').addEventListener('click', async () => {
     q('si').disabled = true;
+    const fallo = (texto: string) => {
+      q('si').disabled = false;
+      confirmar.querySelector('p')!.textContent = texto;
+    };
+    // Primero la nube: si no se puede, no se toca nada aquí (si se borrara solo aquí, volvería al sincronizar).
+    try {
+      await borrarDeLaNube();
+    } catch {
+      fallo('No se ha podido borrar de la nube y no se ha tocado nada. Comprueba la conexión y prueba otra vez.');
+      return;
+    }
     try {
       await borrarHistorial(cuenta);
       await borrarDiario(cuenta);
-      await borrarDeLaNube().catch(() => {}); // si no, al sincronizar volvería
     } catch {
       // Si ni siquiera se pudo guardar, no hay nada que borrar; si no, se avisa.
       if (await cargarHistorial(cuenta).catch(() => null)) {
-        q('si').disabled = false;
-        confirmar.querySelector('p')!.textContent = 'No se ha podido borrar. Prueba otra vez o borra los datos de este sitio en tu navegador.';
+        fallo('No se ha podido borrar de este dispositivo. Prueba otra vez o borra los datos de este sitio en tu navegador.');
         return;
       }
     }
     cargado = montar(cuenta, null, [], versionDiario());
     anioElegido = null;
     if (!enHistorial(vista)) return;
-    pintar(vista, cuenta, hecho('Borrado: tu historial ya no está en este navegador.'));
+    pintar(vista, cuenta, hecho(hayNube() ? 'Borrado: tu historial ya no está ni en este dispositivo ni en la nube.' : 'Borrado: tu historial ya no está en este navegador.'));
     window.scrollTo({ top: 0 });
     vista.focus({ preventScroll: true });
   });

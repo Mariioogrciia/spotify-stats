@@ -12,7 +12,7 @@ import { comparar, type Unidad } from '../comparar';
 import { enlaceBusqueda } from '../fichas';
 import { historialLocal } from '../racha';
 import {
-  btnMas, COMPARA, conAviso, credito, DE_COMPARA, enlace, escucharPeriodo, esqueletoFilas, esqueletoFotos, esqueletoHero, foto,
+  btnMas, COMPARA, conAviso, credito, DE_COMPARA, enlace, escucharPeriodo, esperarNube, esqueletoFilas, esqueletoFotos, esqueletoHero, foto,
   FRASE_MOVIMIENTO, FUERA, masEnLista, movimiento, mv, puestoArtista, puestos3, segHtml, siFalla, tile, topArtistas, verTodo,
 } from './piezas';
 
@@ -99,9 +99,12 @@ const NOMBRE_U: Record<Unidad, [string, string]> = { semana: ['Esta semana', 'la
 let unidadCmp: Unidad = 'mes';
 async function pintarComparar(vista: HTMLElement) {
   const q = (id: string) => vista.querySelector<HTMLElement>(`#${id}`);
-  const g = await historialLocal();
+  // Se coge la lista antes de esperar: si mientras tanto se cambia de página, ya no está puesta y no se pinta en otra.
   const ol = q('cmp-art');
-  if (!ol?.isConnected) return;
+  if (!ol) return;
+  if (esperarNube(vista, q('cmp-card')!, () => void pintarComparar(vista))) return;
+  const g = await historialLocal();
+  if (!ol.isConnected || state.tab !== 'artistas') return;
   ol.removeAttribute('aria-busy');
   const [este, aquel] = NOMBRE_U[unidadCmp];
   if (!g || !g.t.length) {
@@ -118,7 +121,7 @@ async function pintarComparar(vista: HTMLElement) {
   const hasta = new Date(c.antes.hasta).toLocaleDateString('es-ES', { day: 'numeric', month: 'long' });
   q('cmp-p')!.textContent = c.hayAntes
     ? `Por minutos, hasta el mismo punto (${aquel} cuenta hasta el ${hasta}). Las flechas, frente a su puesto de entonces.`
-    : `Por minutos. Aún no tienes datos de ${aquel} entero: las flechas saldrán cuando los haya.`;
+    : `Por minutos. Aún no tienes datos ${aquel.startsWith('el ') ? `del ${aquel.slice(3)}` : `de ${aquel}`} entero: las flechas saldrán cuando los haya.`;
   const pct = c.antes.ms ? Math.round(((c.ahora.ms - c.antes.ms) / c.antes.ms) * 100) : null;
   const flecha = pct === null || !c.hayAntes ? '' : pct > 0 ? `${icon('up')} ${pct} %` : pct < 0 ? `${icon('dn')} ${-pct} %` : `${icon('same')} igual`;
   q('cmp-stats')!.innerHTML = `<div class="stat"><span class="l">${este}</span><span class="v">${num(c.ahora.ms / 60000)} min</span></div>

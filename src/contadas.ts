@@ -86,6 +86,13 @@ export function contadas(): Promise<Contadas> {
   });
 }
 
+/** Lo contado en los últimos `dias` días, sea cual sea el periodo elegido (p. ej. para las olvidadas). */
+export async function contadasUltimos(dias: number): Promise<Contadas> {
+  const cuenta = cuentaActual();
+  const a = cuenta ? await cargarDiario(cuenta).catch(() => [] as Apunte[]) : [];
+  return contar(a, Date.now() - dias * 864e5);
+}
+
 /**
  * Suma lo que ha sonado y aún no está en el diario: la canción de ahora hasta donde va (cuenta como una vez al pasar
  * de los 30 s, igual que al apuntarse) y las que acabaron y Spotify todavía no ha dado. Como en Recientes e Historial.
@@ -187,12 +194,17 @@ export async function rellenar(raiz: HTMLElement) {
 /** Vuelve a rellenar mientras la vista siga puesta, cada vez que el diario apunta algo (abriendo la app o desde la nube). */
 export function seguirRellenando(raiz: HTMLElement, tambien?: () => void) {
   let reloj = 0;
+  // La vista se reutiliza entre páginas: `raiz` sigue conectada al ir a otra. Lo que dice si esta página sigue puesta
+  // es su primer hijo (al cambiar de página se sustituye). Sin esto, al pasar por Artistas o Canciones se seguía
+  // pintando en la página siguiente (su «Comparar» encima del del Historial, y un error cada 5 s en la consola).
+  const ancla = raiz.firstElementChild;
+  const puesta = () => !!ancla && ancla.isConnected && ancla.parentElement === raiz;
   const al = () => {
-    if (!raiz.isConnected) { removeEventListener('diario', al); removeEventListener('envivo', al); clearInterval(reloj); return; }
+    if (!puesta()) { removeEventListener('diario', al); removeEventListener('envivo', al); clearInterval(reloj); return; }
     void rellenar(raiz); tambien?.();
     // Mientras suena algo, los minutos de esa canción y su artista van subiendo (cada 5 s basta para una cifra en minutos).
     clearInterval(reloj);
-    if (sonandoAhora()) reloj = window.setInterval(() => { if (document.hidden) return; if (!raiz.isConnected || !sonandoAhora()) { al(); return; } void rellenar(raiz); tambien?.(); }, 5000);
+    if (sonandoAhora()) reloj = window.setInterval(() => { if (document.hidden) return; if (!puesta() || !sonandoAhora()) { al(); return; } void rellenar(raiz); tambien?.(); }, 5000);
   };
   addEventListener('diario', al);
   addEventListener('envivo', al);
@@ -203,7 +215,8 @@ export function seguirRellenando(raiz: HTMLElement, tambien?: () => void) {
  * Tu ranking contado por la app, sin depender del top de Spotify: artistas por minutos o canciones por veces.
  * `cont` recibe las barras y `sub` la frase de debajo del título.
  */
-export async function pintarRanking(cont: HTMLElement, sub: HTMLElement, tipo: 'artistas' | 'canciones', cuantas = 15) {
+export async function pintarRanking(cont: HTMLElement | null, sub: HTMLElement | null, tipo: 'artistas' | 'canciones', cuantas = 15) {
+  if (!cont || !sub) return;
   const c = await contadas();
   if (!cont.isConnected) return;
   cont.removeAttribute('aria-busy');

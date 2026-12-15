@@ -4,7 +4,7 @@
 // Al subir se apunta también su ficha (nombre, foto, cuándo), que solo ve el panel de administración (api/admin.ts).
 // Necesita un almacén de Vercel Blob privado conectado al proyecto (BLOB_READ_WRITE_TOKEN).
 import { del, get, put } from '@vercel/blob';
-import { apuntarPerfil, hashDe, quien, tocarPerfil, responder, rutaHistorial, rutaPerfil } from './_comun.js';
+import { apuntarPerfil, hashDe, quien, tocarPerfil, responder, rutaHistorial, rutaPerfil, seguro } from './_comun.js';
 import { borrarLlave } from './_fondo.js';
 import { borrarAmigos } from './_amigos.js';
 
@@ -14,16 +14,18 @@ export function OPTIONS(req: Request) {
   return responder(req, 204);
 }
 
-export async function GET(req: Request) {
+export const GET = seguro(async (req: Request) => {
   const me = await quien(req);
   if (!me) return responder(req, 401);
   const hash = await hashDe(me.id);
   const [b] = await Promise.all([get(rutaHistorial(hash), { access: 'private', useCache: false }), tocarPerfil(me, hash).catch(() => {})]);
   if (!b || b.statusCode !== 200) return responder(req, 204);
-  return responder(req, 200, b.stream, { 'Content-Type': 'application/octet-stream' });
-}
+  // Se lee entero antes de contestar: pasar el stream del almacén tal cual fallaba a ratos con «Response body object
+  // should not be disturbed or locked». Son unos pocos MB como mucho.
+  return responder(req, 200, await new Response(b.stream).arrayBuffer(), { 'Content-Type': 'application/octet-stream' });
+});
 
-export async function PUT(req: Request) {
+export const PUT = seguro(async (req: Request) => {
   const me = await quien(req);
   if (!me) return responder(req, 401);
   const datos = await req.arrayBuffer();
@@ -33,13 +35,14 @@ export async function PUT(req: Request) {
   await put(rutaHistorial(hash), datos, { access: 'private', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/octet-stream' });
   await apuntarPerfil(me, hash).catch(() => {});
   return responder(req, 204);
-}
+});
 
-export async function DELETE(req: Request) {
+export const DELETE = seguro(async (req: Request) => {
   const me = await quien(req);
   if (!me) return responder(req, 401);
   const hash = await hashDe(me.id);
   // También se deja de contar en segundo plano (si no, el diario volvería a llenarse) y se borra lo de amigos.
-  await Promise.all([del(rutaHistorial(hash)).catch(() => {}), del(rutaPerfil(hash)).catch(() => {}), borrarLlave(hash), borrarAmigos(hash).catch(() => {})]);
+  // Si no se puede borrar el historial o la llave, sale 500 y la app no dice «Borrado» (volvería al sincronizar).
+  await Promise.all([del(rutaHistorial(hash)), del(rutaPerfil(hash)).catch(() => {}), borrarLlave(hash), borrarAmigos(hash).catch(() => {})]);
   return responder(req, 204);
-}
+});

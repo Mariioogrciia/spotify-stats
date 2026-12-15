@@ -10,7 +10,7 @@
 //   PUT  ?accion=codigo         → un código nuevo (el enlace viejo deja de valer; los amigos siguen)
 //   DELETE                      → borra todo lo tuyo de amigos (también te quita de las listas de los demás)
 import { del } from '@vercel/blob';
-import { apuntarPerfil, esTarjeta, hashDe, json, quien, responder, type Yo } from './_comun.js';
+import { apuntarPerfil, esTarjeta, hashDe, json, quien, responder, type Yo, seguro } from './_comun.js';
 import {
   borrarAmigos, cambiar, darCodigo, diarioDe, duenoDe, juntar, leerCuaderno, MAX_PENDIENTES, rutaCodigo, semanaDe,
   separar, sonAmigos, type Cuaderno,
@@ -33,7 +33,7 @@ function alDia(me: Yo, hash: string) {
   return cambiar(hash, (c) => { c.nombre = nombreDe(me); c.foto = fotoDe(me); }, true) as Promise<Cuaderno>;
 }
 
-export async function GET(req: Request) {
+export const GET = seguro(async (req: Request) => {
   const me = await quien(req);
   if (!me) return responder(req, 401);
   const hash = await hashDe(me.id);
@@ -68,9 +68,9 @@ export async function GET(req: Request) {
     codigo: yo.codigo, minutos: yo.minutos, tarjeta: !!yo.tarjeta, semana: miSemana,
     amigos: amigos.filter(Boolean), pendientes: pendientes.filter(Boolean),
   });
-}
+});
 
-export async function PUT(req: Request) {
+export const PUT = seguro(async (req: Request) => {
   const me = await quien(req);
   if (!me) return responder(req, 401);
   const hash = await hashDe(me.id);
@@ -137,11 +137,11 @@ export async function PUT(req: Request) {
   }
 
   return responder(req, 400);
-}
+});
 
-export async function DELETE(req: Request) {
+export const DELETE = seguro(async (req: Request) => {
   const me = await quien(req);
   if (!me) return responder(req, 401);
   await borrarAmigos(await hashDe(me.id));
   return responder(req, 204);
-}
+});
