@@ -4317,6 +4317,11 @@ const ESCENARIOS = {
     await pest(p, 'contadas');
     await p.waitForSelector('#contadas-cuerpo .cont-rank li');
     await captura(p, 'contadas-canciones-pestana', { completa: true });
+    // Venías de Artistas: cuando el diario apunta algo, aquí se repinta el ranking de canciones, no el de artistas.
+    await p.evaluate(() => dispatchEvent(new CustomEvent('diario', { detail: 'usuario-prueba' })));
+    await p.waitForTimeout(800);
+    const filas = await p.$$eval('#contadas-cuerpo .cont-rank li', (ls) => ls.map((l) => !!l.querySelector('.by')));
+    ok(filas.length > 0 && filas.every(Boolean), 'canciones: tras apuntar, el ranking sigue siendo de canciones (no el de Artistas)', filas);
     ok(excepciones(errs).length === 0, 'sin excepciones', errs);
     await ctx.close();
   },
@@ -4325,7 +4330,10 @@ const ESCENARIOS = {
   async contadasVivo(b) {
     const t = CANC[1];
     const S = escenario({ ahora: 'sonando', progreso: 40000, item: t, recientes: 'sesiones' });
-    const { ctx, p, errs } = await abrir(b, S, { hash: '#canciones', dsf: 2 });
+    // Se entra por Artistas y se pasa a Canciones: lo de Artistas no tiene que seguir pintando aquí.
+    const { ctx, p, errs } = await abrir(b, S, { hash: '#artistas', dsf: 2 });
+    await p.waitForSelector('#contadas-cuerpo .cont-rank li', { state: 'attached', timeout: 15000 }).catch(() => {});
+    await p.goto(p.url().replace(/#.*$/, '#canciones'));
     const sel = `#t1 li:has(a[href$="${t.id}"]) .cont`;
     // Lo que ya tenía el diario de esa canción (las 50 recientes), sin la de ahora.
     const rec = sesiones50().map((x) => ({ fin: Date.parse(x.played_at), d: x.track.duration_ms, id: x.track.id })).sort((x, y) => x.fin - y.fin);
@@ -4334,6 +4342,9 @@ const ESCENARIOS = {
     await p.waitForFunction(([s, n]) => (document.querySelector(s)?.textContent ?? '').startsWith(`${n} veces`), [sel, v + 1], { timeout: 15000 }).catch(() => {});
     const c = await txt(p, sel);
     ok(c.startsWith(`${v + 1} ${v + 1 === 1 ? 'vez' : 'veces'} · `) && c.endsWith('· sonando'), 'la que suena (40 s) ya cuenta una vez más y dice «sonando»', [c, v]);
+    await p.waitForTimeout(6000);
+    const filas = await p.$$eval('#contadas-cuerpo .cont-rank li', (ls) => ls.map((l) => !!l.querySelector('.by')));
+    ok(filas.length > 0 && filas.every(Boolean), 'viniendo de Artistas y sonando algo, el ranking de Canciones sigue siendo de canciones', filas);
     await captura(p, 'contadas-sonando');
     // Sin recargar: cambia la canción y la nueva empieza a contar sola al pasar de los 30 s.
     const t2 = CANC[2], sel2 = `#t1 li:has(a[href$="${t2.id}"]) .cont`;
