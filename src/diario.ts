@@ -2,6 +2,7 @@
 // navegador (IndexedDB), aparte para cada cuenta. Con los días el Historial crece solo, sin esperar a la descarga de
 // datos; cuando la subes, del diario solo se usa lo posterior a ella. De cada escucha se guarda lo mismo que del
 // historial: cuándo acabó, cuánto dura, canción, artista e id.
+import { atencion } from './atento';
 import { getRecent, type PlayHistory } from './api';
 import { borrarDiario, cargarDiario, DIARIO, guardarDiario, juntar, type Apunte, type Guardado } from './history';
 import type { Oida } from './envivo';
@@ -89,22 +90,21 @@ export function apuntarRecientes(forzar = false) {
 
 /**
  * Al volver a la app (otra pestaña, el móvil desbloqueado…), se apuntan las que hayan sonado mientras tanto. Y con la
- * app abierta, cada vez que acaba una canción: Spotify tarda un poco en apuntarla, así que se mira a los 20 segundos
- * y otra vez al minuto y medio.
+ * app abierta, cada vez que acaba una canción: Spotify tarda un poco en apuntarla, así que se mira al minuto
+ * (si alguien mira la app).
  */
 export function seguirApuntando() {
   // Al volver se piden frescas (como mucho cada 15 s): lo normal es venir de escuchar en Spotify.
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') apuntarRecientes(true); });
-  let t1 = 0, t2 = 0;
+  let t1 = 0;
   addEventListener('envivo', (e) => {
     const { acabo, saltada } = (e as CustomEvent<{ acabo: boolean; saltada: Oida | null }>).detail;
     if (saltada) apuntarSaltada(saltada);
     if (!acabo) return;
-    clearTimeout(t1); clearTimeout(t2);
-    // Con la pestaña escondida no: al volver ya se piden frescas.
-    const mirar = () => { if (!document.hidden) apuntarRecientes(true); };
-    t1 = window.setTimeout(mirar, 20_000);
-    t2 = window.setTimeout(mirar, 90_000);
+    clearTimeout(t1);
+    // Una sola vez por canción, al minuto (Spotify tarda en apuntarla), y solo si alguien mira: al volver ya se piden
+    // frescas. Antes eran dos (a los 20 s y al minuto y medio) y, con la cuota de toda la app, sobraba una.
+    t1 = window.setTimeout(() => { if (atencion() !== 'dormido') apuntarRecientes(true); }, 60_000);
   });
 }
 

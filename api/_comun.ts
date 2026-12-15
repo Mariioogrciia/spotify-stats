@@ -40,13 +40,27 @@ export const json = (req: Request, status: number, datos: unknown) =>
 export interface Yo { id: string; display_name?: string | null; images?: { url: string; width?: number | null }[]; country?: string; product?: string }
 
 /** De quién es la sesión, o null si el token no vale. */
+// Cada llamada a la nube preguntaba a Spotify quién es (/me), y eso gasta la cuota de toda la app. Un token de Spotify
+// vale una hora: lo que se ha sabido de un token se recuerda 30 minutos en esta instancia (por su hash, no el token).
+const CONOCIDOS = new Map<string, { me: Yo; hasta: number }>();
+async function huella(token: string): Promise<string> {
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)));
+  return [...h].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 export async function quien(req: Request): Promise<Yo | null> {
   const token = req.headers.get('authorization')?.match(/^Bearer (\S+)$/)?.[1];
   if (!token) return null;
+  const k = await huella(token), ahora = Date.now();
+  const c = CONOCIDOS.get(k);
+  if (c && c.hasta > ahora) return c.me;
   const r = await fetch('https://api.spotify.com/v1/me', { headers: { Authorization: `Bearer ${token}` } });
   if (!r.ok) return null;
   const me = (await r.json()) as Yo;
-  return me.id ? me : null;
+  if (!me.id) return null;
+  if (CONOCIDOS.size > 500) for (const [x, v] of CONOCIDOS) if (v.hasta <= ahora) CONOCIDOS.delete(x);
+  CONOCIDOS.set(k, { me, hasta: ahora + 30 * 60_000 });
+  return me;
 }
 
 /** El hash del id de cada cuenta: así se llaman sus ficheros. */

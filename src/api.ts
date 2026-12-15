@@ -151,6 +151,23 @@ vigilarFreno();
 /** Para escribir (crear una playlist): método y cuerpo JSON. Sin red, no se repite (podría crearse dos veces). */
 export interface Escribir { method: 'POST' | 'PUT'; body: unknown }
 
+// ---- Lo que gasta este dispositivo: peticiones a Spotify hoy (para ir más despacio si se pasa) ----
+const CLAVE_GASTO = 'ss.gasto.v1';
+function contarPeticion() {
+  try {
+    const hoy = new Date().toDateString();
+    const g = JSON.parse(localStorage.getItem(CLAVE_GASTO) ?? '{}') as { d?: string; n?: number };
+    localStorage.setItem(CLAVE_GASTO, JSON.stringify({ d: hoy, n: g.d === hoy ? (g.n ?? 0) + 1 : 1 }));
+  } catch { /* sin localStorage */ }
+}
+/** Peticiones a Spotify que lleva hoy este dispositivo. */
+export function gastadasHoy(): number {
+  try {
+    const g = JSON.parse(localStorage.getItem(CLAVE_GASTO) ?? '{}') as { d?: string; n?: number };
+    return g.d === new Date().toDateString() ? g.n ?? 0 : 0;
+  } catch { return 0; }
+}
+
 export async function api<T>(path: string, escribir?: Escribir): Promise<T | null> {
   const url = path.startsWith('http') ? path : `https://api.spotify.com/v1${path}`;
   const fam = familia(url);
@@ -166,6 +183,7 @@ export async function api<T>(path: string, escribir?: Escribir): Promise<T | nul
     rechazado = undefined;
     if (!token) throw new ApiError(401, 'Sesión caducada');
     let res: Response;
+    contarPeticion();
     try {
       res = await fetch(url, escribir
         ? { method: escribir.method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(escribir.body) }

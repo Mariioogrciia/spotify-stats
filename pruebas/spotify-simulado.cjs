@@ -1592,6 +1592,8 @@ const ESCENARIOS = {
     await p.waitForTimeout(300);
     ok((await nm()) === n1, 'antes de 30 minutos no se pregunta', await nm());
     await p.clock.fastForward('10:30');
+    // Sin tocar la app en 30 minutos no se pregunta; al volver a tocarla, sí.
+    await p.mouse.move(200, 200); await p.mouse.move(210, 220);
     await p.waitForFunction((n) => document.querySelector('#hero .nm')?.textContent === n, segundo, { timeout: 5000 });
     ok(true, `el nº 1 pasa a ser ${segundo} sin recargar`);
     ok((await p.$eval('#big li .nm', (n) => n.textContent)) === n1, 'y el de antes baja al nº 2', await p.$eval('#big li .nm', (n) => n.textContent));
@@ -1607,6 +1609,7 @@ const ESCENARIOS = {
       await esperarInicio(r2.p);
       S2.topGira = 'medio';
       await r2.p.clock.fastForward('30:30');
+      await r2.p.mouse.move(200, 200); await r2.p.mouse.move(210, 220);
       await r2.p.waitForSelector('.flip-mov', { timeout: 5000 }).catch(() => {});
       const fl = await r2.p.$$eval('.flip-mov .sr', (n) => n.map((x) => x.textContent));
       ok(fl.includes('Acaba de subir 1') && fl.includes('Acaba de bajar 1'), 'flechas de subida y bajada', fl);
@@ -1698,8 +1701,11 @@ const ESCENARIOS = {
     ok((await txt(p, `${CARD} .np-p-title`)) === 'SUPERESTRELLA', 'sigue sonando la misma');
     ok((await txt(p, '[data-np="bar"] .np-next')).includes('Mala Mujer'), 'la barra del móvil también');
     S.colaLista = [CANC[9], CANC[3], ...COLA];
-    await p.waitForFunction((n) => document.querySelector('[data-np="card"] .np-queue li b')?.textContent === n, CANC[9].name, { timeout: 75000 });
-    ok(true, 'sin tocar nada, la cola se pone al día sola (cada minuto)');
+    await p.waitForFunction((n) => document.querySelector('[data-np="card"] .np-queue li b')?.textContent === n, CANC[9].name, { timeout: 8000 }).catch(() => {});
+    ok((await primera()) !== CANC[9].name, 'sin tocar nada, la cola no se pide a cada rato (la cuota es de toda la app)', await primera());
+    await p.evaluate(() => dispatchEvent(new Event('focus')));
+    await p.waitForFunction((n) => document.querySelector('[data-np="card"] .np-queue li b')?.textContent === n, CANC[9].name, { timeout: 8000 });
+    ok(true, 'al volver a la ventana, la cola se pone al día');
     const n = cuenta(S, '/me/player/queue') - pedidas;
     ok(n <= 3, 'sin pedir la cola a lo loco', n);
     ok(excepciones(errs).length === 0, 'sin excepciones', errs);

@@ -3,6 +3,7 @@
 // volver a ella si hace más de 15. Son 6 peticiones; si alguna falla (cuota, sin conexión), se deja para la siguiente.
 // Si algo ha cambiado, se guarda lo nuevo y se avisa con el evento `tops`: la pestaña se vuelve a pintar animando
 // lo que sube y baja.
+import { atencion, despertar } from './atento';
 import { frenadoHasta, getTopArtists, getTopTracks, type Artist, type TimeRange } from './api';
 import { apuntarTop } from './evolucion';
 import { guardado, poner, RANGES, state } from './store';
@@ -15,7 +16,7 @@ const firma = (d: { items?: { id?: string | null; name: string }[] } | null | un
 
 async function mirar() {
   window.clearTimeout(timer);
-  if (mirando || !state.user || document.hidden || frenadoHasta()) { programar(); return; }
+  if (mirando || !state.user || atencion() === 'dormido' || frenadoHasta()) { programar(); return; }
   mirando = true;
   ultima = performance.now();
   let cambio = false;
@@ -44,6 +45,8 @@ function programar() {
 }
 
 export function seguirTops() {
+  // Tras un rato sin tocar la app no se mira; al volver a tocarla, si hace más de 15 minutos, se mira en el acto.
+  despertar(() => { if (performance.now() - ultima > AL_VOLVER) void mirar(); });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) window.clearTimeout(timer);
     else if (performance.now() - ultima > AL_VOLVER) void mirar();

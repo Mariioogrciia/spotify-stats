@@ -3,7 +3,8 @@
 // (lo que sonó antes, y lo que se enseña cuando no suena nada).
 // Normas de Spotify: la portada no se recorta, no se tapa ni se anima; la barra de progreso es solo
 // informativa (sin tirador); siempre hay logo de Spotify y enlace para abrirlo.
-import { ApiError, getNowPlaying, getPlayer, getQueue, getRecent, type Episode, type NowPlaying, type Image, type Track } from './api';
+import { atencion, despertar } from './atento';
+import { ApiError, gastadasHoy, getNowPlaying, getPlayer, getQueue, getRecent, type Episode, type NowPlaying, type Image, type Track } from './api';
 import { abrirLateral, lateralSegun, plegarLateral } from './lateral';
 import { fotoCuandoSeVea } from './perezosa';
 import logoBlanco from './assets/spotify-logo-blanco.svg';
@@ -137,6 +138,8 @@ export function montarSonando(card: HTMLElement, bar: HTMLElement, opts: { alCad
   }, { signal });
   // Al volver a la ventana sin que la pestaña se haya escondido (Spotify de escritorio al lado, por ejemplo).
   addEventListener('focus', () => { if (!document.hidden && performance.now() - consultadoAt > 3_000) volver(); }, { signal });
+  // Tras un rato sin tocarla, la app deja de preguntar; al volver a tocarla, se pregunta en el acto.
+  signal.addEventListener('abort', despertar(() => { if (!document.hidden && performance.now() - consultadoAt > 3_000) volver(); }));
 
   el = { fills: todos('.np-fill'), pistas: todos('.np-track'), tiempos: todos('.np-time'), transcurrido: todos('.np-el') };
   vivo = true;
@@ -153,9 +156,23 @@ export function pararSonando() {
 }
 
 // ---- Datos ----
-// Cada cuánto se pregunta a Spotify con la app a la vista (con la pestaña escondida, nada): sonando, lo que queda de
-// canción con un tope de 20 s; en pausa o sin nada, cada 30 s; la cola, al cambiar de canción, al volver y cada minuto.
-const SONANDO_CADA = 20_000, PAUSA_CADA = 30_000, COLA_CADA = 60_000;
+// Cada cuánto se pregunta a Spotify depende de si alguien mira (src/atento.ts):
+//  - activo: sonando, al acabar la canción con un tope de 30 s; en pausa o sin nada, cada minuto; la cola, al cambiar
+//    de canción, al volver a la app y cada 3 minutos.
+//  - al lado (sin foco o sin tocar desde hace 3 min): solo al acabar cada canción (tope de 4 min); en pausa, cada 5 min.
+//  - dormido (escondida o sin tocar desde hace 20 min): nada, hasta que se vuelva a tocar.
+// Si este dispositivo ya lleva muchas peticiones hoy, todo va el doble de despacio.
+const SONANDO_CADA = 30_000, PAUSA_CADA = 60_000, COLA_CADA = 3 * 60_000;
+const SONANDO_AL_LADO = 4 * 60_000, PAUSA_AL_LADO = 5 * 60_000, MUCHAS_HOY = 2500;
+/** Cuándo volver a preguntar: `restante` es lo que le queda a la canción (null si no suena nada). */
+function cuandoVolver(restante: number | null): number | null {
+  const a = atencion();
+  if (a === 'dormido') return null;
+  const lento = gastadasHoy() > MUCHAS_HOY ? 2 : 1;
+  if (restante === null) return (a === 'activo' ? PAUSA_CADA : PAUSA_AL_LADO) * lento;
+  const fin = Math.max(2_000, restante + 1_500);
+  return Math.min(fin, (a === 'activo' ? SONANDO_CADA : SONANDO_AL_LADO) * lento);
+}
 async function cargarCola(): Promise<Pieza[]> {
   if (!colaOk) return [];
   colaAt = performance.now();
@@ -186,7 +203,7 @@ async function consultar() {
   consultadoAt = performance.now();
   const refrescarCola = forzarCola;
   forzarCola = false;
-  let luego = 15_000;
+  let luego: number | null = PAUSA_CADA;
   try {
     const vale = (x: NowPlaying | null) => !!x?.item && x.currently_playing_type !== 'ad';
     let np = await getNowPlaying();
@@ -240,7 +257,7 @@ async function consultar() {
         pintarEstado();
         // La misma canción, pero la cola puede haber cambiado (canciones añadidas o quitadas en Spotify):
         // se vuelve a pedir cada minuto, o en el acto al volver a la pestaña. Solo se repinta si cambió algo.
-        if (!fuente.deMemoria && colaOk && (refrescarCola || performance.now() - colaAt > COLA_CADA)) {
+        if (!fuente.deMemoria && colaOk && (refrescarCola || (atencion() === 'activo' && performance.now() - colaAt > COLA_CADA))) {
           const cola = await cargarCola();
           if (!vivo) return;
           if (cola.length) {
@@ -255,8 +272,7 @@ async function consultar() {
       }
       // Se vuelve a mirar al acabar la canción (o cada 20 s, por si la cambian a mano: así se ven también las saltadas).
       // Antes era cada 8 s y, con varias personas escuchando a la vez, se comía la cuota de Spotify.
-      if (sonando) luego = Math.min(SONANDO_CADA, Math.max(2_000, p.ms - pos + 1_000));
-      else luego = PAUSA_CADA;
+      luego = cuandoVolver(sonando ? p.ms - pos : null);
     } else {
       const a = await cargarAntes(modo !== 'ultimo');
       if (!vivo) return;
@@ -267,16 +283,18 @@ async function consultar() {
       lista = a.slice(1).map(({ p: x, at }) => ({ p: x, der: haceCuanto(at) }));
       if (cambio) pintar(true);
       else { pintarEstado(); pintarLista(); }
-      luego = PAUSA_CADA;
+      luego = cuandoVolver(null);
     }
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) { alCaducar(); return; }
     // Cuota, sin conexión o un fallo de Spotify: la tarjeta se queda como estaba y se vuelve a mirar luego.
     if (modo === 'cargando') { modo = 'nada'; actual = null; pintar(false); }
     // Con Spotify frenando (429), no se mira antes de que deje.
-    luego = e instanceof ApiError && e.hasta ? Math.max(PAUSA_CADA, e.hasta - Date.now() + 1_000) : PAUSA_CADA;
+    const otra = cuandoVolver(null);
+    luego = otra === null ? null : e instanceof ApiError && e.hasta ? Math.max(otra, e.hasta - Date.now() + 1_000) : otra;
   }
-  if (vivo && !document.hidden) timer = window.setTimeout(() => void consultar(), luego);
+  // Dormida (nadie mira): no se programa nada; al volver a tocarla se pregunta en el acto.
+  if (vivo && !document.hidden && luego !== null) timer = window.setTimeout(() => void consultar(), luego);
 }
 
 // ---- Pintado ----
