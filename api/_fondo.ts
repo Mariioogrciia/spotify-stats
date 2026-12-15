@@ -85,13 +85,14 @@ interface Sonada { played_at: string; track: { id: string | null; name: string; 
  * Las escuchas posteriores a `hasta` (Spotify solo da las 50 últimas). Se piden las 50 últimas y se filtran aquí: con
  * `after`, Spotify devolvía la lista vacía (14-dic: cuatro cuentas con el segundo plano y 0 escuchas apuntadas).
  */
-export async function recientes(at: string, hasta: number): Promise<Apunte[]> {
+export async function recientes(at: string, hasta: number, info?: { dadas: number; ultima: number }): Promise<Apunte[]> {
   const q = new URLSearchParams({ limit: '50' });
   const r = await fetch(`https://api.spotify.com/v1/me/player/recently-played?${q}`, { headers: { Authorization: `Bearer ${at}` } });
   if (r.status === 401) throw new LlaveMuerta('401');
   if (!r.ok) throw new Error(`Spotify: ${r.status}`);
   const j = (await r.json()) as { items?: Sonada[] };
   const out: Apunte[] = [];
+  if (info) { info.dadas = j.items?.length ?? 0; info.ultima = Math.max(0, ...(j.items ?? []).map((h) => Date.parse(h.played_at) || 0)); }
   for (const h of j.items ?? []) {
     const f = Date.parse(h.played_at), t = h.track;
     if (!t || Number.isNaN(f) || f <= hasta || !t.name || !t.artists?.[0]?.name) continue;

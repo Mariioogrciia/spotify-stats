@@ -39,11 +39,14 @@ async function recoger(req: Request): Promise<Response> {
     try {
       const { at, rt } = await renovar(llave);
       llave.rt = rt;
-      const xs = await recientes(at, llave.hasta);
+      const info = { dadas: 0, ultima: 0 };
+      const xs = await recientes(at, llave.hasta, info);
       resumen.vistas += xs.length; // las que Spotify dio después de lo ya apuntado (antes de quitar las que ya estaban)
       const n = await apuntarEnNube(hash, xs);
       if (xs.length) llave.hasta = Math.max(llave.hasta, ...xs.map((x) => x.f));
       llave.total += n;
+      // Para ver en los registros qué pasa con cada cuenta (sin decir de quién es: 6 letras del hash).
+      console.log('cuenta', hash.slice(0, 6), JSON.stringify({ dadas: info.dadas, ultima: new Date(info.ultima).toISOString(), hasta: new Date(llave.hasta).toISOString(), nuevasDeSpotify: xs.length, apuntadas: n }));
       resumen.nuevas += n;
     } catch (e) {
       if (e instanceof LlaveMuerta) { llave.caducada = true; llave.rt = ''; resumen.caducadas++; }
