@@ -187,12 +187,16 @@ export async function rellenar(raiz: HTMLElement) {
 /** Vuelve a rellenar mientras la vista siga puesta, cada vez que el diario apunta algo (abriendo la app o desde la nube). */
 export function seguirRellenando(raiz: HTMLElement, tambien?: () => void) {
   let reloj = 0;
+  // `raiz` es el hueco de la pestaña, que se queda puesto al ir a otra: lo que dice si esta vista sigue es su primer
+  // hijo (al cambiar de pestaña se cambia todo). Si no, Artistas seguía pintando su ranking dentro de Canciones.
+  const ancla = raiz.firstElementChild ?? raiz;
+  const sigue = () => ancla.isConnected && raiz.contains(ancla);
   const al = () => {
-    if (!raiz.isConnected) { removeEventListener('diario', al); removeEventListener('envivo', al); clearInterval(reloj); return; }
+    if (!sigue()) { removeEventListener('diario', al); removeEventListener('envivo', al); clearInterval(reloj); return; }
     void rellenar(raiz); tambien?.();
     // Mientras suena algo, los minutos de esa canción y su artista van subiendo (cada 5 s basta para una cifra en minutos).
     clearInterval(reloj);
-    if (sonandoAhora()) reloj = window.setInterval(() => { if (document.hidden) return; if (!raiz.isConnected || !sonandoAhora()) { al(); return; } void rellenar(raiz); tambien?.(); }, 5000);
+    if (sonandoAhora()) reloj = window.setInterval(() => { if (document.hidden) return; if (!sigue() || !sonandoAhora()) { al(); return; } void rellenar(raiz); tambien?.(); }, 5000);
   };
   addEventListener('diario', al);
   addEventListener('envivo', al);
