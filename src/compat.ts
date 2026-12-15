@@ -2,6 +2,7 @@
 // 6 meses) va comprimida en un código; la nube lo guarda (api/tarjeta.ts) y el enlace lleva solo un id corto. Quien
 // lo abre con su cuenta ve cuánto os parecéis, calculado en su navegador. Los enlaces largos de antes siguen valiendo. Se compara por nombre (sin mirar
 // mayúsculas), para que algún día valga también una tarjeta sacada del historial descargado.
+import { claveNombre } from './nombre';
 import type { Artist, Track } from './api';
 import { getAccessToken } from './auth';
 import { URL_TARJETA } from './nube';
@@ -100,7 +101,7 @@ export async function decodificar(texto: string): Promise<Tarjeta | null> {
 }
 
 // ---- Comparar ----
-const clave = (s: string) => s.trim().toLocaleLowerCase('es');
+const clave = claveNombre;
 /** Peso de un puesto: el 1 vale más que el 50, pero el 50 sigue contando. */
 const peso = (i: number, n: number) => 1 - i / (n + 10);
 

@@ -1,5 +1,6 @@
 // Lo que añades frente a lo que escuchas: cruza las canciones que metes en tus playlists con tu historial (lo
 // descargado y tu diario). Todo se hace en este navegador: el historial no sale de aquí.
+import { claveNombre } from './nombre';
 import type { Anadida } from './anadidas';
 import type { Track } from './api';
 import { conDiario } from './diario';
@@ -25,7 +26,7 @@ export interface Cruce {
 }
 
 const MES = 30 * 864e5, ANIO = 365 * 864e5;
-const clave = (nombre: string, artista: string) => `${artista.toLowerCase()}|${nombre.toLowerCase()}`;
+const clave = (nombre: string, artista: string) => `${claveNombre(artista)}|${claveNombre(nombre)}`;
 
 export function cruzar(xs: Anadida[], h: Historial): Cruce {
   const g = h.g, n = g.t.length;

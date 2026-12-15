@@ -1,5 +1,6 @@
 // Compatibilidad: comparte tu tarjeta de gustos en un enlace y, al abrir la de un amigo, cuánto os parecéis.
 // #compatibilidad sin más: tu tarjeta y dónde pegar la suya. #compatibilidad/<código>: la comparación.
+import { claveNombre } from '../nombre';
 import { acortar, codificar, comparar, decodificar, frase, hacerTarjeta, rellenarGeneros, tarjetaCorta, type Tarjeta } from '../compat';
 import { generosDe } from '../generos';
 import { esNativa } from '../nativo';
@@ -9,7 +10,7 @@ import { getTrack } from '../api';
 import { esc, icon, pickImage, primerNombre } from '../ui';
 import { conAviso, credito, foto, FUERA, siFalla, topArtistas, topCanciones } from './piezas';
 
-const clave = (x: string) => x.trim().toLocaleLowerCase('es');
+const clave = claveNombre;
 
 const SPOTIFY = 'https://open.spotify.com/';
 let turno = 0;

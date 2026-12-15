@@ -2,6 +2,7 @@
 // amigos en fila y, del que elijas, vuestro cara a cara: minutos día a día, compatibilidad, lo que tenéis en común,
 // quién gana en cada cosa y qué podéis descubrir el uno del otro. Abajo, cómo añadir a alguien (tu enlace y tu QR) y
 // qué ven tus amigos de ti. #amigo/<código> es el enlace de otro: pregunta si quieres pedirle ser su amigo.
+import { claveNombre } from '../nombre';
 import {
   aceptar, codigoNuevo, enlaceAmigo, misAmigos, pedirAmistad, quienEs, quitar, recordados, rechazar, SinNube, subirTarjeta,
   verMinutos, type Amigo, type MisAmigos, type Semana,
@@ -17,7 +18,7 @@ import { conAviso, credito, foto, FUERA, siFalla, topArtistas } from './piezas';
 
 const SPOTIFY = 'https://open.spotify.com/';
 const ELEGIDO = 'ss.amigos.elegido';
-const clave = (x: string) => x.trim().toLocaleLowerCase('es');
+const clave = claveNombre;
 let turno = 0;
 
 /** «11 h 30 min», «45 min». */

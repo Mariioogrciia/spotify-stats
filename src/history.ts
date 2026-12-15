@@ -4,6 +4,7 @@
 // De cada escucha se guarda lo justo: cuándo acabó, cuánto sonó, qué canción y de quién (y el id de la canción, si
 // viene) y, del ampliado, cómo sonó: si iba en aleatorio, sin conexión, y cómo empezó y acabó. Nunca la IP, el país,
 // el dispositivo ni nada más del fichero.
+import { claveNombre } from './nombre';
 import { indiceZip, leerTexto, ZipIlegible } from './zip';
 
 export { ZipIlegible };
@@ -191,8 +192,8 @@ export function juntar(antes: Guardado | null, l: Pick<Lectura, 'musica' | 'pods
   let fin = -1;
   for (const e of [...musica, ...pods]) if (e.fuente === AMPLIADO && e.t > fin) fin = e.t;
   const vale = (e: { t: number; fuente: number }) => e.fuente === AMPLIADO || e.t > fin;
-  const m = sinRepetir(musica.filter(vale), (e) => `${e.fuente}|${e.t}|${e.ms}|${e.cancion.toLowerCase()}|${e.artista.toLowerCase()}`);
-  const p = sinRepetir(pods.filter(vale), (e) => `${e.fuente}|${e.t}|${e.ms}|${e.show.toLowerCase()}`);
+  const m = sinRepetir(musica.filter(vale), (e) => `${e.fuente}|${e.t}|${e.ms}|${claveNombre(e.cancion)}|${claveNombre(e.artista)}`);
+  const p = sinRepetir(pods.filter(vale), (e) => `${e.fuente}|${e.t}|${e.ms}|${claveNombre(e.show)}`);
   // Las sin nombre solo salen del ampliado: la misma (cuándo y cuánto) subida dos veces cuenta una.
   const n = sinRepetir([...(l.anon ?? []), ...ya.anon], (e) => `${e.t}|${e.ms}`);
   m.sort((a, b) => a.t - b.t);
@@ -208,14 +209,14 @@ function compactar(m: Escucha[], p: Podcast[], n: SinNombre[], subido: number): 
   const x = new Uint16Array(m.length);
   const colab: number[][] = [];
   const artista = (nombre: string) => {
-    const ka = nombre.toLowerCase();
+    const ka = claveNombre(nombre);
     let a = deArtista.get(ka);
     if (a === undefined) { a = artistas.push(nombre) - 1; deArtista.set(ka, a); }
     return a;
   };
   m.forEach((e, i) => {
     const a = artista(e.artista);
-    const kc = `${a}|${e.cancion.toLowerCase()}`;
+    const kc = `${a}|${claveNombre(e.cancion)}`;
     let k = deCancion.get(kc);
     if (k === undefined) { k = canciones.push(e.cancion) - 1; artistaDe.push(a); ids.push(e.id); deCancion.set(kc, k); }
     else if (!ids[k] && e.id) ids[k] = e.id;
@@ -230,7 +231,7 @@ function compactar(m: Escucha[], p: Podcast[], n: SinNombre[], subido: number): 
   const shows: string[] = [], deShow = new Map<string, number>();
   const pt = new Uint32Array(p.length), pms = new Uint32Array(p.length), ps = new Uint32Array(p.length), pf = new Uint8Array(p.length);
   p.forEach((e, i) => {
-    const k = e.show.toLowerCase();
+    const k = claveNombre(e.show);
     let s = deShow.get(k);
     if (s === undefined) { s = shows.push(e.show) - 1; deShow.set(k, s); }
     pt[i] = e.t; pms[i] = e.ms; ps[i] = s; pf[i] = e.fuente;
@@ -310,7 +311,20 @@ export interface Historial {
   soloDiario: boolean;
 }
 
+/**
+ * Lo guardado antes de reconocer los nombres escritos de otra forma (src/nombre.ts) puede tener el mismo artista o la
+ * misma canción dos veces: si es así, se rehace juntándolos. Si no, se queda tal cual (no cuesta nada).
+ */
+function unificar(g: Guardado): Guardado {
+  const repite = (xs: string[]) => new Set(xs.map(claveNombre)).size < xs.length;
+  const canciones = Array.from(g.canciones, (c, k) => `${claveNombre(g.artistas[g.artistaDe[k]])}|${claveNombre(c)}`);
+  if (!repite(g.artistas) && !repite(canciones) && !repite(g.shows)) return g;
+  const d = desplegar(g);
+  return compactar(d.musica, d.pods, d.anon, g.subido);
+}
+
 export function preparar(g: Guardado): Historial {
+  g = unificar(g);
   const n = g.t.length, nn = g.nt?.length ?? 0;
   const h: Historial = {
     g, anio: new Uint16Array(n), mes: new Uint8Array(n), hora: new Uint8Array(n), semana: new Uint8Array(n),

@@ -1,6 +1,7 @@
 // Las veces y los minutos contados por la app: Spotify solo da el orden de tus tops, sin cifras. Salen del diario de
 // escuchas (lo que la app apunta al abrirla y lo que la nube apunta cada hora), así que cuentan desde el día en que
 // vinculaste la cuenta, no desde siempre. Artistas y Canciones los ponen junto a cada puesto del top de Spotify.
+import { claveNombre } from './nombre';
 import { cargarDiario, versionDiario } from './diario';
 import { sinApuntar, sonandoAhora } from './envivo';
 import { UMBRAL, type Apunte } from './history';
@@ -28,7 +29,7 @@ export interface Contadas {
   vivo: Set<string>;
 }
 
-const bajo = (s: string) => s.trim().toLocaleLowerCase('es');
+const bajo = claveNombre;
 export const claveCancion = (nombre: string, artista: string) => `${bajo(nombre)}|${bajo(artista)}`;
 
 /** Cuenta el diario: cada escucha dura lo que la canción o, si la siguiente empezó antes, hasta entonces (como el Historial). */
