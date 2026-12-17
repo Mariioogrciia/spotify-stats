@@ -14,6 +14,8 @@ interface Perfil { id: string; nombre: string; foto: string; pais: string; plan:
 interface Fondo { alta: number; visto: number; total: number; caducada: boolean }
 /** Sus últimos 30 días, sacados en la nube (api/_resumen.ts): la lista no baja el historial de nadie. */
 interface ResumenNube { dias: number[]; artistas: { n: string; ms: number }[]; escuchas: number; desde: number | null }
+/** Cada vez que alguien despertó al reloj del segundo plano (api/recoger.ts): si dio vuelta y cuántas apuntó. */
+interface Llamada { t: number; de: string; vuelta: boolean; nuevas?: number; cuentas?: number; fallos?: number }
 interface Usuario { hash: string; tam: number; subido: number; perfil: Perfil | null; fondo?: Fondo | null; resumen?: ResumenNube | null }
 /** Lo de cada uno, ya preparado para sacar cifras. */
 interface Datos { p: Paquete; h: Historial; r: Resumen }
@@ -21,6 +23,7 @@ interface Datos { p: Paquete; h: Historial; r: Resumen }
 let turno = 0;
 /** La lista y los ficheros ya bajados, para ir y volver sin pedirlos otra vez. */
 let lista: Usuario[] | null = null;
+let reloj: Llamada[] = [];
 const datos = new Map<string, Promise<Datos | null>>();
 
 class NoAdmin extends Error { constructor(readonly tuId: string) { super('No admin'); } }
@@ -130,7 +133,7 @@ export function pintarAdmin(vista: HTMLElement, sub: string) {
       : `${cabecera('Administración', 'No se ha podido hablar con la nube.')}<section class="card"><p>${esc(e instanceof Error ? e.message : String(e))}</p><p><a class="btn btn-ink" href="#admin">VOLVER A PROBAR</a></p></section>`;
     if (!(e instanceof NoAdmin)) lista = null;
   };
-  const conLista = lista ? Promise.resolve(lista) : pedir(`?tz=${new Date().getTimezoneOffset()}`).then((r) => r.json() as Promise<{ usuarios: Usuario[] }>).then((d) => (lista = d.usuarios));
+  const conLista = lista ? Promise.resolve(lista) : pedir(`?tz=${new Date().getTimezoneOffset()}`).then((r) => r.json() as Promise<{ usuarios: Usuario[]; reloj?: Llamada[] }>).then((d) => { reloj = d.reloj ?? []; return (lista = d.usuarios); });
   conLista.then((us) => {
     if (!vigente()) return;
     if (!sub) { pintarLista(vista, us, vigente); return; }
@@ -178,6 +181,7 @@ function pintarLista(vista: HTMLElement, us: Usuario[], _vigente: () => boolean)
   const enFondo = us.filter((u) => u.fondo && !u.fondo.caducada).length;
   vista.innerHTML = `${cabecera('Administración', 'La gente que guarda su historial en la nube de Escuchas.')}
     <div class="stats">${stat('Usuarios', num(us.length))}${stat('Usaron la app esta semana', num(semana))}${stat('Con segundo plano', num(enFondo))}${stat('Espacio usado', tam(total))}</div>
+    ${enFondo ? pintarReloj(reloj) : ''}
     <section class="card" aria-labelledby="adm-h">
       <div class="sec-head"><div><h2 id="adm-h">Usuarios</h2><p>Sin el segundo plano, la nube de cada uno solo se pone al día cuando abre la app (y Spotify solo da sus 50 últimas canciones). Con él, la nube apunta lo que escucha cada hora aunque no la abra.</p></div>
         <button class="more" type="button" id="adm-rec">Recargar</button></div>
@@ -216,6 +220,35 @@ function pintarLista(vista: HTMLElement, us: Usuario[], _vigente: () => boolean)
     vista.querySelector('#adm-h')?.scrollIntoView({ block: 'start' });
   });
   pintarPagina();
+}
+
+const QUIEN: Record<string, string> = { vercel: 'el cron de Vercel', github: 'GitHub', app: 'alguien al abrir la app', otro: 'a mano' };
+/**
+ * El reloj del segundo plano: las últimas 24 horas, una casilla por hora (llena si la nube dio vuelta en esa hora), y
+ * quién lo despertó. Para ver de un vistazo si de verdad recoge cada hora.
+ */
+function pintarReloj(xs: Llamada[]): string {
+  const ahora = Date.now(), hora = 3_600_000;
+  const vueltas = xs.filter((x) => x.vuelta);
+  const ultima = vueltas.at(-1);
+  const dia = xs.filter((x) => ahora - x.t < 24 * hora);
+  const casillas = Array.from({ length: 24 }, (_, i) => {
+    const desde = ahora - (24 - i) * hora, en = vueltas.filter((x) => x.t >= desde && x.t < desde + hora);
+    const h = new Date(desde + hora).getHours();
+    const t = en.length ? `${h}:00 · ${en.map((x) => `${QUIEN[x.de] ?? x.de}: ${num(x.nuevas ?? 0)} nuevas`).join(', ')}` : `${h}:00 · sin vuelta`;
+    return `<li class="${en.length ? 'si' : 'no'}" title="${esc(t)}"><span class="sr">${esc(t)}</span></li>`;
+  }).join('');
+  const horasCon = Array.from({ length: 24 }, (_, i) => vueltas.some((x) => x.t >= ahora - (24 - i) * hora && x.t < ahora - (23 - i) * hora)).filter(Boolean).length;
+  const porQuien = Object.entries(dia.reduce<Record<string, number>>((m, x) => ((m[x.de] = (m[x.de] ?? 0) + 1), m), {}))
+    .sort((a, b) => b[1] - a[1]).map(([k, n]) => `${QUIEN[k] ?? k} ${num(n)}`).join(' · ');
+  const nuevas = dia.reduce((s, x) => s + (x.nuevas ?? 0), 0);
+  return `<section class="card adm-reloj" aria-labelledby="adm-reloj-h">
+    <div class="sec-head"><div><h2 id="adm-reloj-h">Reloj del segundo plano</h2><p>${xs.length
+      ? `Última vuelta ${ultima ? `${hace(ultima.t)} (${esc(fechaHora(ultima.t))}), por ${esc(QUIEN[ultima.de] ?? ultima.de)}: ${num(ultima.nuevas ?? 0)} canciones nuevas` : ': ninguna apuntada todavía'}.`
+      : 'Aún no hay nada apuntado: la bitácora empieza con la próxima vuelta.'}</p></div></div>
+    ${xs.length ? `<ol class="adm-horas" aria-label="Las últimas 24 horas, una casilla por hora">${casillas}</ol>
+    <p class="sub">En 24 horas: vuelta en ${num(horasCon)} de 24 horas, ${num(nuevas)} canciones apuntadas.${porQuien ? ` Toques: ${esc(porQuien)}.` : ''}</p>` : ''}
+  </section>`;
 }
 
 /** Las gráficas de todos, con lo que ya resume la nube: minutos de cada persona, día a día y los artistas de todos. */

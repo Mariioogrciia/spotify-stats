@@ -305,6 +305,7 @@ async function enrutar(route, S) {
   if (u.hostname === 'musicbrainz.org') return musicbrainz(route, u, S);
   if (u.pathname.endsWith('/api/sync')) return nube(route, req, S);
   if (u.pathname.endsWith('/api/admin')) return admin(route, req, u, S);
+  if (u.pathname.endsWith('/api/recoger')) { (S.toques ??= []).push(`${req.method()} ${u.searchParams.get('de')}`); return route.fulfill({ status: 200, headers: CORS, body: '{"espera":60}' }); }
   if (u.pathname.endsWith('/api/fondo')) return fondo(route, req, S);
   if (u.pathname.endsWith('/api/tarjeta')) return tarjeta(route, req, u, S);
   if (u.pathname.endsWith('/api/amigos')) return amigosNube(route, req, u, S);
@@ -439,7 +440,12 @@ async function admin(route, req, u, S) {
   const q = u.searchParams.get('u');
   if (q) return (q === A || q === B) && datos ? route.fulfill({ status: 200, headers: { ...CORS, 'content-type': 'application/octet-stream' }, body: datos }) : route.fulfill({ status: 404, headers: CORS, body: '' });
   const ahora = Date.now();
-  return json(route, 200, { usuarios: [
+  const reloj = [
+    { t: ahora - 3 * 36e5, de: 'vercel', vuelta: true, nuevas: 12, cuentas: 1, fallos: 0 },
+    { t: ahora - 2 * 36e5 + 6e5, de: 'github', vuelta: false },
+    { t: ahora - 20 * 6e4, de: 'app', vuelta: true, nuevas: 4, cuentas: 1, fallos: 0 },
+  ];
+  return json(route, 200, { reloj, usuarios: [
     { hash: A, tam: datos?.length ?? 0, subido: ahora - 36e5, perfil: { id: 'usuario-simulado', nombre: 'Lucía Prueba', foto: FOTOS_PERFIL.ok[1].url, pais: 'ES', plan: 'premium', alta: ahora - 5 * 864e5, visto: ahora - 36e5, abierto: ahora - 6e5 }, fondo: { alta: ahora - 2 * 864e5, visto: ahora - 9e5, total: 321, caducada: false },
       resumen: { dias: Array.from({ length: 30 }, (_, i) => (i < 20 ? 0 : 40 + i)), artistas: [{ n: 'Rosalía', ms: 54e5 }, { n: 'Bad Bunny', ms: 3e6 }], escuchas: 1200, desde: ahora - 400 * 864e5 } },
     { hash: B, tam: 1234, subido: ahora - 9 * 864e5, perfil: null, fondo: null,
@@ -2942,6 +2948,8 @@ const ESCENARIOS = {
     const t0 = Date.now();
     while (!(almacen.datos && almacen.datos.length > 20000) && Date.now() - t0 < 20000) await yo.p.waitForTimeout(500);
     if (!almacen.peticiones.length) { console.log('  (sin VITE_SYNC_URL en el build: el panel no se prueba)'); await yo.ctx.close(); return; }
+    // Al abrir la app se da un toque al reloj del segundo plano, uno solo aunque sincronice varias veces.
+    ok(JSON.stringify(S1.toques) === '["POST app"]', 'la app despierta al reloj de la nube una vez', S1.toques);
     await yo.ctx.close();
 
     // Quien no es administrador ve su id y nada más.
@@ -2963,6 +2971,8 @@ const ESCENARIOS = {
       ok(await p.$eval('#cuenta', (m) => m.hidden), `${nom}: el botón del menú lleva al panel y cierra el menú`);
       await p.waitForSelector('#adm-todos .hb li');
       ok((await txt(p, '.adm-us li:first-child .adm-u-t')).includes('Segundo plano: sí'), `${nom}: dice quién tiene el segundo plano`);
+      ok((await txt(p, '.adm-reloj')).includes('por alguien al abrir la app: 4 canciones nuevas'), `${nom}: el reloj dice la última vuelta y quién la dio`, await txt(p, '.adm-reloj'));
+      ok((await p.$$eval('.adm-horas li.si', (x) => x.length)) === 2 && (await p.$$eval('.adm-horas li', (x) => x.length)) === 24, `${nom}: 24 casillas, dos con vuelta`);
       ok((await txt(p, '#adm-todos .cont-rank li:first-child')).includes('2 personas'), `${nom}: los artistas de todos dicen cuánta gente los escucha`);
       ok((await txt(p, '#adm-todos > figure figcaption')).includes('el primer día con escuchas'), `${nom}: la gráfica de días empieza cuando hay datos`, await txt(p, '#adm-todos > figure figcaption'));
       // En el móvil, el nombre no se corta a una letra ni se monta con nada.

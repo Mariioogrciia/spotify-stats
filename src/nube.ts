@@ -11,6 +11,8 @@ const URL_NUBE = (import.meta.env.VITE_SYNC_URL as string | undefined) || 'https
 export const URL_ADMIN = URL_NUBE.replace(/\/sync\/?$/, '/admin');
 /** Los enlaces cortos de compatibilidad (api/tarjeta.ts). */
 export const URL_TARJETA = URL_NUBE.replace(/\/sync\/?$/, '/tarjeta');
+/** El reloj del segundo plano (api/recoger.ts). */
+const URL_RECOGER = URL_NUBE.replace(/\/sync\/?$/, '/recoger');
 /** Amigos (api/amigos.ts). */
 export const URL_AMIGOS = URL_NUBE.replace(/\/sync\/?$/, '/amigos');
 export const hayNube = () => !!URL_NUBE && typeof CompressionStream !== 'undefined';
@@ -112,7 +114,21 @@ export function sincronizar(cuenta: string): Promise<void> {
   return enCurso;
 }
 
+// Los relojes de la nube (crons de Vercel y GitHub) se saltan horas. Cada vez que alguien abre la app se le da un
+// toque al reloj: si hace 50 min que no da una vuelta, recoge lo que ha sonado en TODAS las cuentas con el segundo
+// plano. Si no, contesta 429 sin tocar Spotify. Como mucho un toque cada 20 min por dispositivo. Sin cabeceras ni
+// cuerpo (no hace falta permiso CORS previo) y sin esperar la respuesta.
+const CLAVE_TOQUE = 'ss.reloj.v1';
+function despertarReloj() {
+  try {
+    if (Date.now() - Number(localStorage.getItem(CLAVE_TOQUE) ?? 0) < 20 * 60_000) return;
+    localStorage.setItem(CLAVE_TOQUE, String(Date.now()));
+  } catch { /* sin localStorage: se da el toque igual */ }
+  fetch(`${URL_RECOGER}?de=app`, { method: 'POST', keepalive: true, mode: 'no-cors' }).catch(() => {});
+}
+
 async function unaVez(cuenta: string) {
+  despertarReloj();
   const r = await pedir('GET');
   if (!r || (r.status !== 200 && r.status !== 204)) return;
   const nube = r.status === 200 ? await desempaquetar(await r.blob()) : null;

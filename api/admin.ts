@@ -3,9 +3,10 @@
 //   GET ?yo=1      → { admin: true | false } (para enseñar el botón del panel; a cualquiera)
 //   GET ?tz=<min>  → la lista: { usuarios: [{ hash, tam, subido, perfil, fondo, resumen }] } (fondo: el segundo plano,
 //                    sin la llave; resumen: sus últimos 30 días, sacado aquí para no bajar los historiales de todos)
+//                    y reloj: la bitácora del segundo plano (quién despertó a api/recoger.ts y cuándo)
 //   GET ?u=<hash>  → el fichero de esa cuenta, tal cual lo sube la app (gzip)
 import { get, list } from '@vercel/blob';
-import { leerLlave } from './_fondo.js';
+import { leerBitacora, leerLlave } from './_fondo.js';
 import { abrirPaquete, resumir, type Resumen } from './_resumen.js';
 import { esAdmin, json, leerPerfil, quien, responder, rutaHistorial, seguro } from './_comun.js';
 
@@ -54,5 +55,5 @@ export const GET = seguro(async (req: Request) => {
     })));
   }
   usuarios.sort((a, b) => b.subido - a.subido);
-  return json(req, 200, { usuarios });
+  return json(req, 200, { usuarios, reloj: await leerBitacora().catch(() => []) });
 });

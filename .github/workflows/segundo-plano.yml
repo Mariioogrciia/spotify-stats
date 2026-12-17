@@ -30,7 +30,7 @@ jobs:
           cabecera=()
           [ -n "$SECRETO" ] && cabecera=(-H "Authorization: Bearer $SECRETO")
           code=$(curl -sS -o respuesta.json -w '%{http_code}' -X POST --max-time 240 "${cabecera[@]}" \
-            https://escuchas-nube.vercel.app/api/recoger)
+            'https://escuchas-nube.vercel.app/api/recoger?de=github')
           cat respuesta.json; echo
-          # 429: otra vuelta hace menos de 50 minutos; no es un fallo.
+          # 429 (nubes antiguas) o 200 con «espera»: otra vuelta hace menos de 50 minutos; no es un fallo.
           [ "$code" = 200 ] || [ "$code" = 429 ]

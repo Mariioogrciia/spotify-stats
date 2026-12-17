@@ -3,16 +3,26 @@
 // Lo despiertan varios a la vez porque el cron de GitHub se salta muchas horas: 24 crons de Vercel (el plan gratis solo
 // deja crons diarios, así que hay uno por hora; copia en docs/nube/vercel.json) y .github/workflows/segundo-plano.yml
 // (cada 10 min, de refuerzo). Da igual cuántos llamen: entre una
-// vuelta de verdad y la siguiente tienen que pasar 50 minutos (si no, responde 429 sin tocar Spotify), así que cada
+// vuelta de verdad y la siguiente tienen que pasar 50 minutos (si no, responde {espera} sin tocar Spotify; con 200 y no 429,
+// que en la app saldría como error en la consola), así que cada
 // cuenta gasta como mucho una petición de cuota por hora.
+// Además lo despierta la app cada vez que alguien la abre (?de=app, src/nube.ts): así, aunque fallen los dos relojes,
+// basta con que una persona cualquiera abra Escuchas para que se recoja lo de todos. Cada llamada queda en la bitácora
+// (fondo/_bitacora.json), que enseña el panel de administración.
 // Si el proyecto tiene CRON_SECRET, hay que llamarlo con «Authorization: Bearer <CRON_SECRET>» (el cron de Vercel ya lo
 // manda solo). Sin él, cualquiera puede llamarlo, pero el freno de 50 minutos vale igual: solo adelantaría la recogida.
 import { get, list, put } from '@vercel/blob';
 import { json, responder } from './_comun.js';
-import { apuntarEnNube, guardarLlave, hayClave, leerLlave, LlaveMuerta, recientes, renovar } from './_fondo.js';
+import { apuntarEnNube, apuntarLlamada, guardarLlave, hayClave, leerLlave, LlaveMuerta, recientes, renovar } from './_fondo.js';
 
 const RELOJ = 'fondo/_reloj.json';
 const ENTRE = 50 * 60_000;
+/** Quién despierta al reloj: el cron de Vercel (lo dice su User-Agent), GitHub (?de=github), la app al abrirse (?de=app)… */
+function quienLlama(req: Request): string {
+  if (/vercel-cron/i.test(req.headers.get('user-agent') ?? '')) return 'vercel';
+  const de = new URL(req.url).searchParams.get('de') ?? '';
+  return /^[a-z]{1,12}$/.test(de) ? de : 'otro';
+}
 
 async function recoger(req: Request): Promise<Response> {
   const secreto = process.env.CRON_SECRET?.trim();
@@ -21,7 +31,12 @@ async function recoger(req: Request): Promise<Response> {
 
   const r = await get(RELOJ, { access: 'private', useCache: false }).catch(() => null);
   const ultima = r && r.statusCode === 200 ? ((await new Response(r.stream).json().catch(() => ({}))) as { t?: number }).t ?? 0 : 0;
-  if (Date.now() - ultima < ENTRE) return json(req, 429, { espera: Math.ceil((ultima + ENTRE - Date.now()) / 1000) });
+  const de = quienLlama(req);
+  console.log('reloj', de, ultima ? `última vuelta hace ${Math.round((Date.now() - ultima) / 60_000)} min` : 'sin vueltas');
+  if (Date.now() - ultima < ENTRE) {
+    await apuntarLlamada({ t: Date.now(), de, vuelta: false });
+    return json(req, 200, { espera: Math.ceil((ultima + ENTRE - Date.now()) / 1000) });
+  }
   await put(RELOJ, JSON.stringify({ t: Date.now() }), { access: 'private', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/json' });
 
   const hashes: string[] = [];
@@ -60,6 +75,7 @@ async function recoger(req: Request): Promise<Response> {
     await guardarLlave(hash, llave).catch((e) => console.error('guardar llave', e));
   }
   console.log('segundo plano', resumen);
+  await apuntarLlamada({ t: Date.now(), de, vuelta: true, nuevas: resumen.nuevas, cuentas: hashes.length, fallos: resumen.fallos + resumen.caducadas });
   return json(req, 200, resumen);
 }
 
