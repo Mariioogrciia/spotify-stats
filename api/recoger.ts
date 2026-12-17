@@ -12,8 +12,9 @@
 // Si el proyecto tiene CRON_SECRET, hay que llamarlo con «Authorization: Bearer <CRON_SECRET>» (el cron de Vercel ya lo
 // manda solo). Sin él, cualquiera puede llamarlo, pero el freno de 50 minutos vale igual: solo adelantaría la recogida.
 import { get, list, put } from '@vercel/blob';
+import { apuntarLlamada } from './_bitacora.js';
 import { json, responder } from './_comun.js';
-import { apuntarEnNube, apuntarLlamada, guardarLlave, hayClave, leerLlave, LlaveMuerta, recientes, renovar } from './_fondo.js';
+import { apuntarEnNube, guardarLlave, hayClave, leerLlave, LlaveMuerta, recientes, renovar } from './_fondo.js';
 
 const RELOJ = 'fondo/_reloj.json';
 const ENTRE = 50 * 60_000;

@@ -6,7 +6,8 @@
 //                    y reloj: la bitácora del segundo plano (quién despertó a api/recoger.ts y cuándo)
 //   GET ?u=<hash>  → el fichero de esa cuenta, tal cual lo sube la app (gzip)
 import { get, list } from '@vercel/blob';
-import { leerBitacora, leerLlave } from './_fondo.js';
+import { leerBitacora } from './_bitacora.js';
+import { leerLlave } from './_fondo.js';
 import { abrirPaquete, resumir, type Resumen } from './_resumen.js';
 import { esAdmin, json, leerPerfil, quien, responder, rutaHistorial, seguro } from './_comun.js';
 
