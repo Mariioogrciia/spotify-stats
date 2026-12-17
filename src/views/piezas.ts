@@ -190,10 +190,11 @@ export const btnMas = (id: string, controla: string) => `<button class="sec-mas"
 /** Deja a la vista las `cuantas` primeras filas de `ol` y pone el botón para ver las demás (si hay). */
 export function masEnLista(btn: HTMLButtonElement, ol: HTMLElement, palabra: 'los' | 'las', cuantas = 5) {
   const filas = [...ol.children] as HTMLElement[];
-  btn.hidden = filas.length <= cuantas;
+  const iniciales = matchMedia('(max-width: 720px)').matches ? Math.min(3, cuantas) : cuantas;
+  btn.hidden = filas.length <= iniciales;
   let abierto = false;
   const poner = () => {
-    filas.forEach((li, i) => { li.hidden = !abierto && i >= cuantas; });
+    filas.forEach((li, i) => { li.hidden = !abierto && i >= iniciales });
     btn.setAttribute('aria-expanded', String(abierto));
     btn.textContent = abierto ? 'Ver menos' : `Ver ${palabra} ${filas.length}`;
   };
