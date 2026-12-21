@@ -3400,6 +3400,112 @@ const ESCENARIOS = {
     }
   },
 
+  /** Lo que necesita años de datos: un día del calendario, la ficha de un artista, tus etapas y los abandonados. */
+  async historialIdeas(b) {
+    const h = hist();
+    for (const movil of [false, true]) {
+      const nom = movil ? 'móvil' : 'escritorio', cap = movil ? 'movil' : 'escritorio';
+      const S = escenario({ ahora: 'nada', recientes: 'vacio' });
+      const { ctx, p, errs } = await abrir(b, S, { hash: '#historial', reloj: AHORA_FIJO, dsf: 2, ...(movil ? { w: 390, h: 844, movil: true } : {}) });
+      await p.waitForSelector('.subir');
+      await subir(p, h.zipAmpliado);
+      await esperarHistorial(p);
+      const pest = (k) => p.click(`#pestanas [data-pest-ir="${k}"]`);
+      const sinDesborde = async (que) => { const d = await desborde(p); ok(d.scroll <= 0 && !d.fuera.length, `${nom}: ${que}, sin desborde`, d); };
+      const nMin = (t) => Number(/([\d.]+) min/.exec(t)?.[1].replace(/\./g, ''));
+
+      // La ficha: desde el buscador, sin tilde, contra lo calculado aparte.
+      const de = 'ROSALÍA', suyas = h.amp.filter((x) => x.c.artista === de), puestas = suyas.filter((x) => x.ms >= 30000);
+      await pest('artistas');
+      await p.fill('#busca-art', 'rosalia');
+      ok((await txt(p, '#busca-art-l li:first-child span')) === de, `${nom}: el buscador encuentra a ROSALÍA sin tilde`);
+      await captura(p, `ideas-buscador-${cap}`);
+      await p.press('#busca-art', 'Enter');
+      await p.waitForSelector('.ficha-dlg[open]');
+      const total = suyas.reduce((s, x) => s + x.ms, 0) / 60000;
+      const porArtista = new Map();
+      for (const x of h.amp) porArtista.set(x.c.artista, (porArtista.get(x.c.artista) ?? 0) + x.ms);
+      const puesto = 1 + [...porArtista.values()].filter((v) => v > porArtista.get(de)).length;
+      const cab = await txt(p, '.ficha-dlg header p');
+      ok(cab === `Tu nº ${puesto} de siempre: ${n$(total)} min y ${n$(puestas.length)} reproducciones.`, `${nom}: ficha: puesto, minutos y reproducciones`, cab);
+      const datos = await p.$$eval('.ficha-datos dd', (n) => n.map((x) => [x.querySelector('b').textContent, x.querySelector('span').textContent]));
+      const p0 = puestas[0], pn = puestas[puestas.length - 1];
+      ok(datos[0][0] === fechaM(p0.t - p0.ms) && datos[0][1] === `${p0.c.nombre}, a las ${horaM(p0.t - p0.ms)}`, `${nom}: ficha: la primera escucha`, datos[0]);
+      ok(datos[2][0] === fechaM(pn.t - pn.ms) && datos[2][1] === pn.c.nombre, `${nom}: ficha: la última`, datos[2]);
+      const mes = new Map(), anio = new Map();
+      for (const x of suyas) { const f = HIST.madrid(x.t), k = f.y * 12 + f.m; mes.set(k, (mes.get(k) ?? 0) + x.ms); anio.set(f.y, (anio.get(f.y) ?? 0) + x.ms); }
+      const [mk, mv] = [...mes].sort((x, y) => y[1] - x[1])[0];
+      ok(datos[1][0].toLowerCase() === `${MESES_ES[mk % 12]} de ${Math.floor(mk / 12)}` && datos[1][1].startsWith(`${n$(mv / 60000)} min, `), `${nom}: ficha: su mejor mes`, datos[1]);
+      const tab = await p.$$eval('.ficha-dlg .tabla tbody tr', (n) => n.map((tr) => [...tr.children].slice(0, 2).map((x) => x.textContent).join(':')));
+      ok(tab.join() === [...anio].sort((x, y) => x[0] - y[0]).map(([k, v]) => `${k}:${n$(v / 60000)}`).join(), `${nom}: ficha: los minutos de cada año`, tab);
+      await p.waitForSelector('.ficha-dlg header img');
+      await cargarImagenes(p);
+      ok(await p.$eval('.ficha-dlg', (d) => d.scrollWidth <= d.clientWidth), `${nom}: ficha: sin desborde`);
+      await captura(p, `ideas-ficha-${cap}`);
+      await p.keyboard.press('Escape');
+      await p.waitForSelector('.ficha-dlg', { state: 'detached' });
+      ok(await p.evaluate(() => document.activeElement?.id === 'busca-art'), `${nom}: Escape la cierra y el foco vuelve`);
+      await p.fill('#busca-art', 'zzzz');
+      ok((await txt(p, '#busca-art-l')).trim() === 'No hay nadie con ese nombre en tu historial.', `${nom}: sin resultados lo dice`);
+      await p.fill('#busca-art', '');
+      const primero = await p.getAttribute('#t1 li:first-child a', 'title');
+      await p.click('#t1 li:first-child a');
+      ok((await txt(p, '#ficha-h')) === primero && ctx.pages().length === 1, `${nom}: pulsar una foto del cartel abre su ficha, no Spotify`, primero);
+      await p.click('.ficha-x');
+
+      // Un día: el del 14 de febrero de 2024, elegido por fecha estando en «Todo»: trae el calendario de 2024.
+      await pest('cuando');
+      ok(await p.isDisabled('#dia-despues') && await p.isEnabled('#dia-antes'), `${nom}: sin día elegido, solo se puede ir hacia atrás`);
+      const comprobarDia = async (clave, que) => {
+        const del = h.amp.filter((x) => { const f = HIST.madrid(x.t); return Date.UTC(f.y, f.m, f.d) / 864e5 === clave; });
+        const bien = del.filter((x) => x.ms >= 30000), res = await txt(p, '.dia-res');
+        ok(nMin(res) === Math.round(del.reduce((s, x) => s + x.ms, 0) / 60000) && res.includes(` y ${bien.length} reproducci`), `${nom}: ${que}: minutos y reproducciones`, [res, bien.length]);
+        const filas = bien.filter((x, i) => !i || bien[i - 1].c !== x.c).map((x) => `${horaM(x.t - x.ms)} ${x.c.nombre} ${x.c.artista}`);
+        const ve = await p.$$eval('#dia-l li', (n) => n.map((li) => `${li.querySelector('.t').textContent} ${li.querySelector('a').textContent} ${li.querySelector('.por').textContent}`));
+        ok(ve.join('|') === filas.join('|'), `${nom}: ${que}: qué sonó, en orden y con su hora`, [ve, filas]);
+        ok((await p.$$('#dia-l li:not([hidden])')).length === Math.min(12, filas.length), `${nom}: ${que}: como mucho 12 a la vista`);
+      };
+      await p.fill('#dia-fecha', '2024-02-14');
+      await p.dispatchEvent('#dia-fecha', 'change');
+      ok((await txt(p, '#cal-h')) === 'Tu 2024, día a día' && (await txt(p, '.dia h3')) === 'Miércoles, 14 de febrero de 2024', `${nom}: por fecha, en su calendario`, await txt(p, '.dia h3'));
+      const d14 = Date.UTC(2024, 1, 14) / 864e5;
+      ok((await p.$$eval('#cal .sel', (n) => n.map((x) => x.dataset.d).join())) === String(d14), `${nom}: marcado en el calendario`);
+      await comprobarDia(d14, '14 de febrero');
+      await p.click(`#cal [data-d="${d14 + 6}"]`);
+      ok((await txt(p, '.dia h3')) === 'Martes, 20 de febrero de 2024' && (await p.inputValue('#dia-fecha')) === '2024-02-20', `${nom}: pulsando un cuadro`);
+      await comprobarDia(d14 + 6, 'pulsado');
+      await p.click('#dia-despues');
+      ok((await txt(p, '.dia h3')) === 'Miércoles, 21 de febrero de 2024', `${nom}: el día siguiente con música`);
+      await p.$eval('#cal-card', (n) => n.scrollIntoView());
+      await captura(p, `ideas-dia-${cap}`);
+      await sinDesborde('el día');
+
+      // Etapas y abandonados.
+      await pest('etapas');
+      const et = await p.$$eval('#etapas li', (n) => n.map((li) => [li.querySelector('.cuando').textContent, li.querySelector('b').textContent, li.querySelector('div > span:last-child').textContent]));
+      console.log('   etapas', JSON.stringify(et));
+      ok(et.length >= 2 && / – ahora · /.test(et[0][0]) && et[et.length - 1][0].startsWith('Mar 2019'), `${nom}: las etapas, de ahora al primer mes`, et);
+      ok(et.every((x, i) => !i || x[1] !== et[i - 1][1]), `${nom}: dos etapas seguidas nunca son del mismo`, et);
+      const idos = await p.$$eval('#aband li', (n) => n.map((li) => [li.querySelector('b').textContent, li.querySelector('div > span:last-child').textContent]));
+      console.log('   abandonados', JSON.stringify(idos.slice(0, 4)));
+      const fin = h.amp[h.amp.length - 1].t;
+      const espera = [...porArtista].filter(([a, ms]) => {
+        const x = h.amp.filter((y) => y.c.artista === a && y.ms >= 30000);
+        return ms >= 3600e3 && x.length >= 15 && fin - x[x.length - 1].t > 180 * 864e5;
+      }).sort((x, y) => y[1] - x[1]).map(([a]) => a);
+      ok(idos.map((x) => x[0]).join() === espera.slice(0, 30).join(), `${nom}: los abandonados, por minutos`, [idos.map((x) => x[0]), espera]);
+      await p.waitForTimeout(400);
+      await cargarImagenes(p);
+      await captura(p, `ideas-etapas-${cap}`, { completa: true });
+      await sinDesborde('las etapas');
+      await p.click('#etapas li:first-child .abre-ficha');
+      ok((await txt(p, '#ficha-h')) === et[0][1], `${nom}: desde una etapa se abre su ficha`);
+      await p.click('.ficha-x');
+      ok(excepciones(errs).length === 0, `${nom}: sin excepciones`, errs);
+      await ctx.close();
+    }
+  },
+
   async historialMovil(b) {
     const h = hist();
     const S = escenario({ recientes: 'vacio' });
@@ -3409,7 +3515,7 @@ const ESCENARIOS = {
     await esperarHistorial(p);
     // En el móvil, en pestañas: al entrar, «Artistas»; el mapa de calor, en «Cuándo».
     const tabsH = await p.$$eval('#pestanas button:not([hidden])', (n) => n.map((x) => x.dataset.pestIr));
-    ok(tabsH.join('|') === 'artistas|canciones|comparar|cuando|como|logros|podcast', 'móvil: el historial, en pestañas', tabsH);
+    ok(tabsH.join('|') === 'artistas|etapas|canciones|comparar|cuando|como|logros|podcast', 'móvil: el historial, en pestañas', tabsH);
     ok(await p.$eval('details.explica.plegada', (d) => !d.open && d.getBoundingClientRect().height < 50), 'móvil: «De dónde sale», plegado en una línea');
     ok(await p.isVisible('#cartel') && await p.isHidden('#logros-card') && await p.isVisible('#stats'), 'móvil: al entrar, los artistas (y las cifras siempre a la vista)');
     // Sin pódcast (lo normal), su pestaña se esconde; y con una pestaña escondida, antes se repintaba en bucle.

@@ -7,6 +7,7 @@ import './css/panel.css';
 import './css/app.css';
 import './css/wrapped.css';
 import './css/amigos.css';
+import './css/ideas.css';
 import './css/ancho.css';
 import './css/bordes.css';
 import { ApiError, getMe, soltarFreno, type User } from './api';

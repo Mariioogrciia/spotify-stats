@@ -1,0 +1,85 @@
+/* Historial: un día del calendario, la ficha de un artista, tus etapas y los que abandonaste (src/views/ideas.ts). */
+.abre-ficha { all: unset; cursor: pointer; color: var(--ink); font-weight: 700; overflow-wrap: anywhere; }
+.abre-ficha:hover { text-decoration: underline; text-underline-offset: 3px; }
+.abre-ficha:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
+.foto-de { display: block; flex: none; }
+.foto-de > * { width: 100%; height: 100%; border-radius: 4px; object-fit: cover; }
+
+/* Buscador de artistas */
+.busca-art { margin-top: 16px; max-width: 460px; }
+.busca-art input { width: 100%; min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); background: var(--surface); color: var(--text); font: var(--fs-3) var(--sans); }
+.busca-art input::placeholder { color: var(--text-2); opacity: 1; }
+.busca-art ul { list-style: none; padding: 0; margin-top: 8px; }
+.busca-art li.vacio { padding: 10px 16px; color: var(--text-2); font-size: var(--fs-2); }
+.busca-art li button { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 6px 16px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--ink); font: 600 var(--fs-3) var(--sans); text-align: left; cursor: pointer; }
+.busca-art li button:hover { background: var(--surface); }
+.busca-art li button > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.busca-art .d { flex: none; font-weight: 400; font-size: var(--fs-2); color: var(--text-2); }
+
+/* Un día: el calendario se pulsa entero, también los huecos entre cuadros */
+#cal rect[data-d] { cursor: pointer; pointer-events: all; stroke: transparent; stroke-width: 2; }
+#cal rect[data-d]:hover { stroke: var(--text-2); }
+#cal rect[data-d].sel { stroke: var(--red); stroke-width: 2.5; }
+.dia { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
+.dia-ir { display: flex; align-items: center; gap: 8px; }
+.dia-ir input, .dia-paso { height: 44px; border: 0; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); background: var(--surface); color: var(--ink); }
+.dia-ir input { padding: 0 16px; font: 600 var(--fs-3) var(--sans); }
+.dia-paso { width: 44px; display: grid; place-items: center; padding: 0; cursor: pointer; }
+.dia-paso:disabled { opacity: .4; cursor: default; }
+#dia-despues .ico { transform: rotate(180deg); }
+.dia h3 { margin-top: 18px; font: 800 var(--fs-5)/1.1 var(--display); color: var(--ink); }
+.dia-pista { margin-top: 12px; color: var(--text-2); font-size: var(--fs-2); }
+.dia-res { margin-top: 6px; color: var(--text-2); max-width: 70ch; }
+.dia-res b { color: var(--ink); }
+.lista-dia { list-style: none; padding: 0; margin-top: 12px; }
+.lista-dia li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 12px; align-items: baseline; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.lista-dia li[hidden] { display: none; }
+.lista-dia .t, .lista-dia .d { font-size: var(--fs-2); color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lista-dia .cual { min-width: 0; }
+.lista-dia a { display: block; color: var(--ink); font-weight: 600; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lista-dia a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.lista-dia .por .abre-ficha { font-weight: 400; font-size: var(--fs-2); color: var(--text-2); }
+
+/* Tus etapas y los que abandonaste */
+.etapas { list-style: none; padding: 0; margin-top: 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); column-gap: 32px; }
+.etapas li { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 16px; align-items: start; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.etapas li[hidden] { display: none; }
+.etapas .foto-de { width: 72px; height: 72px; }
+.etapas b { display: block; font: 800 var(--fs-5)/1.1 var(--display); }
+.etapas b .abre-ficha { font-weight: inherit; }
+.etapas div > span { display: block; font-size: var(--fs-2); color: var(--text-2); }
+.etapas .cuando { font-weight: 600; }
+.etapas .barra { height: 6px; margin: 6px 0; border-radius: 3px; background: var(--heat-0); }
+.etapas .barra i { display: block; height: 100%; min-width: 6px; border-radius: 3px; background: var(--mark); }
+
+/* La ficha */
+.ficha-dlg { width: min(640px, calc(100vw - 24px)); max-height: min(860px, calc(100dvh - 24px)); margin: auto; padding: 0; border: 0; border-radius: 16px; background: var(--bg); color: var(--text); overflow-y: auto; overscroll-behavior: contain; }
+.ficha-dlg::backdrop { background: rgb(12 12 40 / .55); }
+html:has(.ficha-dlg[open]) { overflow: hidden; }
+.ficha-in { position: relative; padding: 24px; }
+.ficha-x { position: absolute; top: 12px; right: 12px; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer; }
+.ficha-x:hover { background: var(--surface); }
+.ficha-dlg header { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 20px; align-items: center; padding-right: 40px; }
+.ficha-dlg header .foto-de { width: 112px; height: 112px; }
+.ficha-dlg h2 { font: 900 var(--fs-6)/1 var(--display); color: var(--ink); overflow-wrap: anywhere; }
+.ficha-dlg header p { margin-top: 6px; color: var(--text-2); }
+.ficha-dlg h3 { margin: 24px 0 10px; font: 800 var(--fs-4)/1.1 var(--display); color: var(--ink); }
+.ficha-datos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 22px; }
+.ficha-datos dt { font-size: var(--fs-2); color: var(--text-2); }
+.ficha-datos dd { margin: 2px 0 0; }
+.ficha-datos b { display: block; color: var(--ink); line-height: 1.25; }
+.ficha-datos span { display: block; margin-top: 2px; font-size: var(--fs-2); color: var(--text-2); overflow-wrap: anywhere; }
+.ficha-can { list-style: none; padding: 0; }
+.ficha-can li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.ficha-can a { min-width: 0; color: var(--ink); font-weight: 600; text-decoration: none; }
+.ficha-can a:hover, .ficha-datos a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ficha-datos a { text-decoration: none; }
+.ficha-can span { flex: none; font-size: var(--fs-2); color: var(--text-2); }
+#ficha-spotify { display: inline-block; margin-top: 22px; }
+@media (max-width: 560px) {
+  .ficha-in { padding: 18px 16px; }
+  .ficha-dlg header { grid-template-columns: 80px minmax(0, 1fr); gap: 14px; }
+  .ficha-dlg header .foto-de { width: 80px; height: 80px; }
+  .ficha-dlg h2 { font-size: var(--fs-5); }
+  .ficha-datos { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+}
