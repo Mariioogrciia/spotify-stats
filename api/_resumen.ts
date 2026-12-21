@@ -18,7 +18,7 @@ export interface Resumen {
   desde: number | null;
 }
 
-interface Base { t: Uint32Array; ms: Uint32Array; c: Uint32Array; artistaDe: Uint32Array; artistas: string[]; colab?: number[][] }
+export interface Base { t: Uint32Array; ms: Uint32Array; c: Uint32Array; artistaDe: Uint32Array; artistas: string[]; colab?: number[][]; nt?: Uint32Array; nms?: Uint32Array }
 
 const TIPOS = { Uint8Array, Uint16Array, Uint32Array } as const;
 

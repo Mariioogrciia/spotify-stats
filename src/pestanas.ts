@@ -6,6 +6,8 @@
 // Cada pieza de la página lleva data-pest="<clave>"; lo que no lo lleva (la portada, avisos…) se ve siempre.
 // Una pestaña cuyas piezas están todas escondidas (dentro de un [hidden], p. ej. sin datos) no sale en la barra.
 
+import { ajustarTextos } from './fit';
+
 /** [clave, nombre, cifra]: la cifra es un data-cn que la página rellena cuando la tiene. */
 export type Pestanas = readonly (readonly [string, string, string?])[];
 
@@ -39,12 +41,13 @@ export function activarPestanas(vista: HTMLElement, pagina: string, ps: Pestanas
   // también cuenta como cambio (era un bucle en cada fotograma que no dejaba deslizar la barra ni tocar las pestañas).
   const poner = (el: HTMLElement, oculto: boolean) => { if (el.hidden !== oculto) el.hidden = oculto; };
   let actual = '';
+  // Si la pestaña pedida aún no tiene piezas (los datos llegan después: #historial/podcast), se enseña la primera pero no
+  // se olvida la pedida: `elegida` solo cambia al tocar otra, y el vigilante de abajo abre la buena cuando aparece.
   const ir = (k: string, subir: boolean) => {
     const vs = visibles();
     if (!vs.some(([x]) => x === k)) k = vs[0]?.[0] ?? ps[0][0];
     const cambia = k !== actual;
     actual = k;
-    elegida.set(pagina, k);
     vista.querySelectorAll<HTMLElement>('[data-pest]').forEach((el) => {
       const fuera = el.dataset.pest !== k;
       if (el.classList.contains('pest-fuera') !== fuera) el.classList.toggle('pest-fuera', fuera);
@@ -60,6 +63,8 @@ export function activarPestanas(vista: HTMLElement, pagina: string, ps: Pestanas
     if (sig.dataset.html !== html) { sig.dataset.html = html; sig.innerHTML = html; }
     requestAnimationFrame(bordes);
     if (!cambia) return;
+    // Los nombres que estaban escondidos no se podían medir: se ajustan a su hueco al verse.
+    ajustarTextos(vista);
     // La pestaña elegida, a la vista en la barra (solo al cambiar: si no, no se podría deslizar); y si se había
     // bajado, al principio del apartado.
     const b = barra.querySelector<HTMLElement>(`[data-pest-ir="${k}"]`);
@@ -82,7 +87,9 @@ export function activarPestanas(vista: HTMLElement, pagina: string, ps: Pestanas
   // En la barra y en «Siguiente», que se crean con cada pintada (la vista se reutiliza: no debe acumular escuchas).
   for (const el of [barra, sig]) el.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-pest-ir]');
-    if (b) ir(b.dataset.pestIr!, true);
+    if (!b) return;
+    elegida.set(pagina, b.dataset.pestIr!);
+    ir(b.dataset.pestIr!, true);
   });
   // Si una pieza aparece o desaparece (llegan los datos), la barra se pone al día.
   vigilantes.get(vista)?.disconnect();

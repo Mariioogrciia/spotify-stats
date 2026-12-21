@@ -1,6 +1,7 @@
 // Compatibilidad: comparte tu tarjeta de gustos en un enlace y, al abrir la de un amigo, cuánto os parecéis.
 // #compatibilidad sin más: tu tarjeta y dónde pegar la suya. #compatibilidad/<código>: la comparación.
 import { claveNombre } from '../nombre';
+import { artistasOidos } from '../conocidos';
 import { acortar, codificar, comparar, decodificar, frase, hacerTarjeta, rellenarGeneros, tarjetaCorta, type Tarjeta } from '../compat';
 import { generosDe } from '../generos';
 import { esNativa } from '../nativo';
@@ -145,7 +146,9 @@ async function resultado(el: HTMLElement, codigo: string, mia: Promise<Tarjeta>,
   // Una tarjeta hecha antes de que llegaran los géneros: se le ponen aquí, de MusicBrainz, por id de artista.
   const sinG = suya.a.filter((x) => x[0] && !x[2].length).map((x) => x[0]);
   if (sinG.length) { suya = rellenarGeneros(suya, await generosDe(sinG)); if (!vigente()) return; }
-  const c = comparar(yo, suya), n = esc(suya.n);
+  const oidos = await artistasOidos();
+  if (!vigente()) return;
+  const c = comparar(yo, suya, oidos), n = esc(suya.n);
   const misma = JSON.stringify(yo.a) === JSON.stringify(suya.a);
   // Las fotos: las de tus artistas (los de 6 meses, ya pedidos). Los en común están en tu top, así que casi siempre hay.
   const tops = await topArtistas('medium_term').catch(() => null);
@@ -186,7 +189,7 @@ async function resultado(el: HTMLElement, codigo: string, mia: Promise<Tarjeta>,
       ${c.generos.length ? `<h3 class="compat-h3">Géneros que compartís</h3><p class="compat-gen">${c.generos.map((g) => `<span>${esc(g)}</span>`).join('')}</p>` : ''}
     </section>
     <section class="card">
-      <div class="sec-head"><div><h2>Para descubrir</h2><p>Lo que más escucha cada uno y el otro no tiene en su top.</p></div></div>
+      <div class="sec-head"><div><h2>Para descubrir</h2><p>Lo suyo que tú no has escuchado, y lo tuyo que no está en su top.</p></div></div>
       <div class="compat-dos"><div><h3 class="compat-h3">De ${n}, para ti</h3>${lista(c.paraTi)}</div><div><h3 class="compat-h3">Tuyo, para ${n}</h3>${lista(c.paraEl)}</div></div>
     </section>`;
   contar(el.querySelector<HTMLElement>('.cara .fig')!, c.pct);

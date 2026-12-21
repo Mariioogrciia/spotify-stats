@@ -12,7 +12,7 @@
 import { del } from '@vercel/blob';
 import { apuntarPerfil, esTarjeta, hashDe, json, quien, responder, type Yo, seguro } from './_comun.js';
 import {
-  borrarAmigos, cambiar, darCodigo, diarioDe, duenoDe, juntar, leerCuaderno, MAX_PENDIENTES, rutaCodigo, semanaDe,
+  borrarAmigos, cambiar, darCodigo, duenoDe, juntar, leerCuaderno, MAX_PENDIENTES, paqueteDe, rutaCodigo, semanaDe,
   separar, sonAmigos, type Cuaderno,
 } from './_amigos.js';
 
@@ -51,7 +51,7 @@ export const GET = seguro(async (req: Request) => {
   const tz = Math.max(-900, Math.min(900, Number(u.searchParams.get('tz')) || 0));
   const ahora = Date.now();
   const yo = await alDia(me, hash);
-  const semana = async (h: string) => { const d = await diarioDe(h); return d ? semanaDe(d, ahora, tz) : null; };
+  const semana = async (h: string) => { const p = await paqueteDe(h); return p ? semanaDe(p.diario, ahora, tz, p.historial) : null; };
   const [amigos, pendientes, miSemana] = await Promise.all([
     Promise.all(yo.amigos.map(async ({ h, desde }) => {
       const c = (await leerCuaderno(h))?.c;

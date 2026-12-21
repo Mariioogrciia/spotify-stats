@@ -4,6 +4,8 @@
 import { esc } from './ui';
 
 export const num = (n: number) => Math.round(n).toLocaleString('es-ES');
+/** Un año en corto, para los ejes: ’17. */
+export const anioCorto = (y: number) => `’${String(y).slice(-2)}`;
 
 // ---- Tooltip: el valor primero y la etiqueta después, con ratón y con teclado. ----
 // Es solo una ayuda visual: lo mismo está en el texto de cada barra y en la tabla de cada gráfico.
@@ -119,17 +121,18 @@ export interface Barra {
   url?: string;
 }
 
-/** `unidad(n)` da la cifra con su palabra («3 canciones»): para el tooltip y los lectores de pantalla. */
-export function barras(filas: Barra[], unidad: (n: number) => string): string {
+/** `unidad(n)` da la cifra con su palabra («3 canciones»): para el tooltip y los lectores de pantalla. Con `pct`, los
+ *  valores son porcentajes: cada barra se mide sobre 100 (no sobre la mayor) y va debajo de su nombre, a todo el ancho. */
+export function barras(filas: Barra[], unidad: (n: number) => string, pct = false): string {
   instalarTip();
-  const max = Math.max(1, ...filas.map((r) => r.valor));
-  return `<ol class="hb">${filas.map((r) => {
+  const max = pct ? 100 : Math.max(1, ...filas.map((r) => r.valor));
+  return `<ol class="hb${pct ? ' pct' : ''}">${filas.map((r) => {
     const foto = r.img === undefined ? ''
       : r.img ? `<img src="${esc(r.img)}" alt="" width="32" height="32" loading="lazy">` : '<span class="sin-foto" aria-hidden="true"></span>';
     const lab = `${foto}<span>${esc(r.nombre)}</span>`;
     return `<li${r.url ? '' : ' tabindex="0"'} data-tip="${esc(`${unidad(r.valor)}|${r.nombre}`)}">${
       r.url ? `<a class="lab" href="${esc(r.url)}" target="_blank" rel="noopener">${lab}</a>` : `<span class="lab">${lab}</span>`
-    }<span class="tr"><span class="bar" style="width:calc((100% - 40px) * ${(r.valor / max).toFixed(4)})"></span><span class="val" aria-hidden="true">${num(r.valor)}</span><span class="sr">${esc(unidad(r.valor))}</span></span></li>`;
+    }<span class="tr"><span class="bar" style="width:calc((100% - 40px) * ${(r.valor / max).toFixed(4)})"></span><span class="val" aria-hidden="true">${num(r.valor)}${pct ? ' %' : ''}</span><span class="sr">${esc(unidad(r.valor))}</span></span></li>`;
   }).join('')}</ol>`;
 }
 

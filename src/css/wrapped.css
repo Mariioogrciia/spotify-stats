@@ -179,8 +179,10 @@
 /* ---- Lo que llena las pantallas: barras pequeñas (meses, días de la semana), cifras en fila, la barra de cada puesto
    del top, la canción del día récord y un cuadrito por día de la racha. ---- */
 .wr-barritas { display: flex; align-items: stretch; gap: 5px; height: 176px; }
-.wr-barritas span { flex: 1 1 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; min-width: 0; }
-.wr-barritas i { display: block; height: calc(var(--v) * 100%); background: currentColor; opacity: .85; }
+/* La barra mide su % del hueco que deja el rótulo: antes lo medía del alto entero, no cabía y todo lo que pasaba de un
+   88 % se quedaba igual de alto. */
+.wr-barritas span { flex: 1 1 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 6px; min-width: 0; }
+.wr-barritas i { display: block; align-self: end; height: calc(var(--v) * 100%); background: currentColor; opacity: .85; }
 .wr-barritas i.pico { background: var(--acento); opacity: 1; }
 .wr-barritas b { font: 700 11px/1 var(--sans); text-align: center; opacity: .8; }
 .wr-semana { height: 150px; gap: 8px; margin-bottom: 4px; }

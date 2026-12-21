@@ -812,7 +812,8 @@ async function subir(p, rutas) {
 
 /** Espera al historial pintado: cifras, fotos (o su hueco sin foto) y nada cargando. */
 async function esperarHistorial(p) {
-  await p.waitForSelector('#hero .fig', { timeout: 30000 });
+  // Los minutos van en «Resumen»: si se está en otra pestaña, están pero no se ven.
+  await p.waitForSelector('#hero .fig', { state: 'attached', timeout: 30000 });
   await p.waitForFunction(() => !document.querySelector('#vista .sk'), null, { timeout: 20000 });
   await p.evaluate(() => document.fonts.ready);
   await cargarImagenes(p);
@@ -1029,7 +1030,7 @@ function comoEsperado(amp, anio = null) {
 async function comprobarComo(p, amp, anio, nom) {
   const c = comoEsperado(amp, anio);
   ok((await txt(p, '#como-p')) === c.texto, `${nom}: cómo escuchas, aleatorio y sin conexión`, [await txt(p, '#como-p'), c.texto]);
-  const leer = (i) => p.$$eval(`#como-dos > div:nth-child(${i}) .hb li`, (n) => n.map((li) => [li.querySelector('.lab').textContent, li.querySelector('.val').textContent]));
+  const leer = (i) => p.$$eval(`#como-dos > div:nth-child(${i}) .hb li`, (n) => n.map((li) => [li.querySelector('.lab').textContent, li.querySelector('.val').textContent.replace(/ %$/, '')]));
   const [fin, ini] = [await leer(1), await leer(2)];
   ok(JSON.stringify(fin) === JSON.stringify(c.fin) && JSON.stringify(ini) === JSON.stringify(c.inicio), `${nom}: cómo acaban y cómo empiezan`, [fin, c.fin, ini, c.inicio]);
 }
@@ -1042,6 +1043,7 @@ async function comprobarHistorial(p, e, anio, nom) {
   const seguidos = dias >= 2 ? ` Si los pusieras seguidos, serían ${n$(dias)} días.` : e.min >= 90 ? ` Si los pusieras seguidos, serían ${n$(e.min / 60)} horas.` : '';
   const pod = e.podMin >= 1 ? ` Aparte, ${n$(e.podMin)} ${Math.round(e.podMin) === 1 ? 'minuto' : 'minutos'} de pódcast.` : '';
   const frase = `Minutos de música ${anio === null ? `desde ${MESES_ES[ini.m]} de ${ini.y}` : `en ${anio}`}.${seguidos}${pod}`;
+  await pest(p, 'resumen');
   const hero = await txt(p, '#hero .hero-text p');
   ok(hero === frase, `${nom}: la frase de los minutos`, [hero, frase]);
   const filas = await p.$$eval('#hero details.tabla tbody tr', (n) => n.map((tr) => [tr.querySelector('th').textContent, tr.querySelector('td').textContent]));
@@ -1059,7 +1061,7 @@ async function comprobarHistorial(p, e, anio, nom) {
   const statsE = [n$(e.reproducciones), n$(e.canciones), n$(e.artistas), `${e.saltadas} %`];
   ok(JSON.stringify(stats) === JSON.stringify(statsE), `${nom}: reproducciones, canciones, artistas y saltadas`, [stats, statsE]);
   const arts = await p.$$eval('#t1 li, #t2 li', (n) => n.map((li) => `${li.querySelector('.nm')?.textContent} · ${li.querySelector('.by')?.textContent}`));
-  const artsE = e.topArt.slice(0, 9).map((x) => `${x.nombre} · ${n$(x.ms / 60000)} min`);
+  const artsE = e.topArt.slice(0, 9).map((x, i) => `${x.nombre} · ${n$(x.ms / 60000)}${i < 3 ? ' min' : ''}`);
   ok(JSON.stringify(arts) === JSON.stringify(artsE), `${nom}: el cartel, por minutos`, [arts, artsE]);
   await pest(p, 'cuando');
   const [pd, ph] = e.pico, dia = DIAS_ES[pd];
@@ -1633,6 +1635,7 @@ const ESCENARIOS = {
     const S = escenario({ recientes: 'sesiones', progreso: 5000 });
     const { ctx, p, errs } = await abrir(b, S, { hash: '#historial', reloj: AHORA_FIJO });
     await esperarHistorial(p);
+    await pest(p, 'artistas');
     const cartel = () => p.$$eval('#cartel li', (ls) => ls.map((l) => ({ n: l.querySelector('.nm, .cual a')?.textContent, m: parseInt((l.querySelector('.by, .d')?.textContent ?? '').replace(/\D/g, ''), 10) })));
     const c = await cartel();
     // Una pareja seguida (A encima de B) en la que una canción de B, puesta casi entera, hace que B pase a A.
@@ -1682,7 +1685,7 @@ const ESCENARIOS = {
       await p.screenshot({ path: path.join(OUT, "flecha-cartel.jpg"), quality: 80 });
     }
     // Con menos de una semana de datos, «A qué hora escuchas» espera: sale «Vuelve en X días».
-    if (await p.isVisible('#espera-card')) {
+    if (!(await p.$eval('#espera-card', (e) => e.hidden))) {
       ok(/^Vuelve en \d+ días?$/.test(await txt(p, '#espera-h')) && await p.$eval('#horas-card', (e) => e.hidden), 'pocos días: A qué hora escuchas espera', await txt(p, '#espera-h'));
     } else {
       await pest(p, 'cuando');
@@ -2644,6 +2647,7 @@ const ESCENARIOS = {
     // Los 100.
     const nArt = Math.min(100, e.topArt.length), nCan = Math.min(100, e.topCan.length);
     ok((await txt(p, '#ver-art')) === `Ver los ${nArt}` && (await txt(p, '#ver-can')) === `Ver las ${nCan}`, '«Ver los …» y «Ver las …» con cuántos hay', [await txt(p, '#ver-art'), await txt(p, '#ver-can')]);
+    await pest(p, 'artistas');
     await p.click('#ver-art');
     const filasArt = await p.$$eval('#art-100 li', (n) => n.map((li) => [li.querySelector('.n').textContent, li.querySelector('a').textContent, li.querySelector('a').href, li.querySelector('.d').textContent]));
     ok(filasArt.length === nArt - 9 && filasArt[0][0] === '10' && filasArt[0][1] === e.topArt[9].nombre && filasArt[0][3] === `${n$(e.topArt[9].ms / 60000)} min`
@@ -3134,6 +3138,29 @@ const ESCENARIOS = {
       ok(errs.length === 0, `${nom}: sin errores de consola`, errs);
       await ctx.close();
     }
+    // Un lunes con dos canciones: ni «todos los días» ni «100 % fiel».
+    {
+      const S = escenario({ recientes: 'vacio' });
+      S.amigos = base();
+      const uno = { nombre: 'Quevedo', parte: 1 };
+      S.amigos.semana = sem([3, 0, 0, 0, 0, 0, 0], { hoy: 0, uno, racha: 12 });
+      S.amigos.amigos[0].semana = sem([9, 0, 0, 0, 0, 0, 0], { hoy: 0, uno });
+      const { ctx, p, errs } = await abrir(b, S, { hash: '#historial' });
+      await p.waitForSelector('.subir');
+      await subir(p, hist().zipAmpliado);
+      await esperarHistorial(p);
+      // Lucía tiene en su tarjeta a alguien que ya está en tu historial (Billie Eilish) y a un desconocido.
+      await p.evaluate(() => { location.hash = '#amigos'; });
+      await p.waitForSelector('#am-pct b', { timeout: 15000 });
+      await p.waitForSelector('.am-desc');
+      ok((await txt(p, '.am-ley')).includes('Hoy va ganando Lucía'), 'lunes: «hoy va ganando», no «todos los días»', await txt(p, '.am-ley'));
+      const ds = await p.$$eval('.am-duelos b', (n) => n.map((x) => x.textContent));
+      ok(!ds.includes('Más fiel a su nº 1') && ds.includes('Más minutos'), 'lunes: con menos de una hora no se mide quién es más fiel', ds);
+      const paraTi = await txt(p, '.am-desc');
+      ok(!paraTi.includes('Billie Eilish') && paraTi.includes('Artista amigo 1'), 'para descubrir: nadie que ya esté en tu historial', paraTi);
+      ok(errs.length === 0, 'lunes: sin errores de consola', errs);
+      await ctx.close();
+    }
     // El enlace de otro.
     {
       const S = escenario({ recientes: 'vacio' });
@@ -3407,11 +3434,11 @@ const ESCENARIOS = {
     await p.waitForSelector('.subir');
     await subir(p, h.zipAmpliado);
     await esperarHistorial(p);
-    // En el móvil, en pestañas: al entrar, «Artistas»; el mapa de calor, en «Cuándo».
+    // En el móvil, en pestañas: al entrar, «Resumen»; el mapa de calor, en «Cuándo».
     const tabsH = await p.$$eval('#pestanas button:not([hidden])', (n) => n.map((x) => x.dataset.pestIr));
-    ok(tabsH.join('|') === 'artistas|canciones|comparar|cuando|como|logros|podcast', 'móvil: el historial, en pestañas', tabsH);
+    ok(tabsH.join('|') === 'resumen|artistas|canciones|comparar|cuando|como|logros|podcast', 'móvil: el historial, en pestañas', tabsH);
     ok(await p.$eval('details.explica.plegada', (d) => !d.open && d.getBoundingClientRect().height < 50), 'móvil: «De dónde sale», plegado en una línea');
-    ok(await p.isVisible('#cartel') && await p.isHidden('#logros-card') && await p.isVisible('#stats'), 'móvil: al entrar, los artistas (y las cifras siempre a la vista)');
+    ok(await p.isVisible('#hero') && await p.isVisible('#stats') && await p.isHidden('#logros-card') && await p.isHidden('#cartel'), 'móvil: al entrar, «Resumen»: los minutos y las cifras');
     // Sin pódcast (lo normal), su pestaña se esconde; y con una pestaña escondida, antes se repintaba en bucle.
     await p.evaluate(() => { document.querySelector('#pod-card').hidden = true; });
     await p.waitForTimeout(100);
@@ -3455,6 +3482,54 @@ const ESCENARIOS = {
     ok((await p.evaluate(() => location.hash)) !== '#historial' && await p.isVisible('#hero'), 'móvil: desde el historial, la barra de abajo lleva a otra pestaña');
     ok(errs.length === 0, 'sin errores de consola', errs);
     await ctx.close();
+  },
+
+  // La cuarta revisión (21-dic): enlaces a pestañas que tardan, pestañas a la vista, cartel sin cortar y zonas de toque.
+  async historialRevision4(b) {
+    const h = hist();
+    for (const [w, alto, movil, nom] of [[390, 844, true, 'movil'], [737, 900, false, '737'], [1440, 900, false, 'escritorio']]) {
+      const S = escenario({ recientes: 'vacio' });
+      const { ctx, p, errs } = await abrir(b, S, { hash: '#historial', w, h: alto, movil, dsf: 2 });
+      await p.waitForSelector('.subir');
+      await subir(p, h.zipAmpliado);
+      await esperarHistorial(p);
+      const y = await p.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); return { anios: r('#anios').bottom, pest: r('#pestanas').top, hero: r('#hero').top, wr: r('#wr-card').top, stats: r('#stats').bottom }; });
+      ok(y.pest - y.anios < 30 && y.pest < alto && y.hero > y.pest && y.wr > y.stats, `${nom}: las pestañas, justo debajo de los años, y el Wrapped al final`, y);
+      await captura(p, `rev4-resumen-${nom}`, { completa: true });
+      const ejes = await p.$$eval('#hero .xl', (n) => n.map((t) => t.textContent)), cifrasG = await p.$$eval('#hero .vl', (n) => n.length);
+      ok(ejes.every((t) => /^’\d\d$/.test(t)) && cifrasG === 1, `${nom}: años en corto y solo el máximo con su cifra`, [ejes, cifrasG]);
+      if (!movil) {
+        const b9 = await p.$eval('#pestanas', (el) => { const d = el.getBoundingClientRect(); return [...el.querySelectorAll('button:not([hidden])')].every((x) => { const r = x.getBoundingClientRect(); return r.left >= d.left - 1 && r.right <= d.right + 1; }) && el.scrollWidth <= el.clientWidth + 2; });
+        ok(b9, `${nom}: todas las pestañas caben, también Pódcast`);
+      }
+      await pest(p, 'artistas');
+      // Con minutos de cinco cifras (los de Fende: 18.490).
+      const corta = await p.$$eval('#t2 .by', (n) => { n[0].textContent = '18.490'; return n.map((x) => [x.textContent, x.scrollWidth > x.clientWidth + 1]); });
+      ok(corta.length === 6 && corta.every(([t, c]) => !c && !/min/.test(t)), `${nom}: los minutos del 4 al 9, sin cortar`, corta);
+      await captura(p, `rev4-artistas-${nom}`);
+      await pest(p, 'como');
+      const bar = await p.$$eval('#como-dos .hb li', (n) => n.map((li) => [li.querySelector('.bar').getBoundingClientRect().width / li.getBoundingClientRect().width, parseInt(li.querySelector('.val').textContent, 10)]));
+      ok(bar.length && bar.every(([r, v]) => Math.abs(r - v / 100) < 0.2), `${nom}: las barras de «Cómo» ocupan su porcentaje`, bar);
+      await captura(p, `rev4-como-${nom}`);
+      if (movil) {
+        await pest(p, 'cuando');
+        const bajos = await p.$$eval('#cmp-seg button, details.tabla summary, #pestanas button, #anios button', (n) => n.filter((x) => x.getClientRects().length && x.getBoundingClientRect().height < 44).map((x) => x.textContent));
+        await pest(p, 'comparar');
+        const seg = await p.$$eval('#cmp-seg button', (n) => n.map((x) => x.getBoundingClientRect().height));
+        ok(!bajos.length && seg.every((x) => x >= 44), `${nom}: lo que se toca mide 44 px o más`, [bajos, seg]);
+        await captura(p, `rev4-comparar-${nom}`);
+      }
+      const d = await desborde(p);
+      ok(d.scroll <= 0 && !d.fuera.length, `${nom}: sin desborde`, d);
+      // Abrir la app con el enlace a una pestaña cuyas piezas llegan después de pintar.
+      await p.goto('about:blank');
+      await p.goto(`${BASE}#historial/podcast`);
+      await p.waitForSelector('#pod-card:not([hidden])', { state: 'attached' });
+      await p.waitForTimeout(300);
+      ok(await p.isVisible('#pod-card') && await p.isHidden('#cartel'), `${nom}: #historial/podcast abre Pódcast`);
+      ok(errs.length === 0, `${nom}: sin errores de consola`, errs);
+      await ctx.close();
+    }
   },
 
   async historialSinCuenta(b) {
@@ -4177,6 +4252,7 @@ const ESCENARIOS = {
       await p.click('#cmp-seg button[data-u="semana"]');
       ok((await txt(p, '#cmp-h')) === 'Esta semana frente a la semana pasada', 'comparar: por semana', await txt(p, '#cmp-h'));
       await captura(p, 'mejoras-comparar');
+      await pest(p, 'resumen');
       ok(await p.isVisible('#espera-card') && /^Vuelve en \d+ días?$/.test(await txt(p, '#espera-h')), 'pocos días: «vuelve en X días»', await txt(p, '#espera-h'));
       ok(excepciones(errs).length === 0, 'comparar: sin excepciones', errs);
       await ctx.close();

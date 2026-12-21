@@ -3,6 +3,8 @@
 // quién gana en cada cosa y qué podéis descubrir el uno del otro. Abajo, cómo añadir a alguien (tu enlace y tu QR) y
 // qué ven tus amigos de ti. #amigo/<código> es el enlace de otro: pregunta si quieres pedirle ser su amigo.
 import { claveNombre } from '../nombre';
+import { artistasOidos } from '../conocidos';
+import { racha } from '../racha';
 import {
   aceptar, codigoNuevo, enlaceAmigo, misAmigos, pedirAmistad, quienEs, quitar, recordados, rechazar, SinNube, subirTarjeta,
   verMinutos, type Amigo, type MisAmigos, type Semana,
@@ -84,8 +86,14 @@ export function pintarAmigos(vista: HTMLElement, { alCaducar }: { alCaducar: () 
       q('am-reintentar').addEventListener('click', () => void repintar());
       return;
     }
+    // Tu racha, de tu historial entero (la misma de Logros): la nube puede no tener aún lo último de este dispositivo.
+    const r = await racha().catch(() => null);
+    if (d.semana && r) d.semana.racha = Math.max(d.semana.racha, r.actual);
     if (vigente()) pintarTodo(d, false);
   };
+  // Lo subido del zip llega de la nube después (un dispositivo nuevo): tu racha y lo que ya conoces cambian.
+  const alLlegar = () => { removeEventListener('historial-nube', alLlegar); if (vigente()) void repintar(); };
+  addEventListener('historial-nube', alLlegar);
 
   const pintarTodo = (d: MisAmigos, viejo: boolean) => {
     pintarAnadir(d);
@@ -213,6 +221,17 @@ function podio(personas: Persona[], yoEnsenio: boolean): string {
   </section>`;
 }
 
+/** Con menos días con música que estos, no se habla de «todos los días»; con menos minutos, no se mide quién es más fiel. */
+const DIAS_TODOS = 3, MIN_FIEL = 60;
+function marcadorDias(gana: number, pierde: number, jugados: number, hoy: number, n: string): string {
+  if (!jugados) return 'Aún no hay música esta semana.';
+  if (hoy === 0) return `${gana ? 'Hoy vas ganando tú' : pierde ? `Hoy va ganando ${n}` : 'Hoy vais empatados'}. La semana acaba de empezar.`;
+  if (jugados >= DIAS_TODOS && gana === jugados) return 'Le ganas todos los días de la semana.';
+  if (jugados >= DIAS_TODOS && pierde === jugados) return `${n} te gana todos los días. ¡Dale al play!`;
+  const de = `${jugados} ${jugados === 1 ? 'día' : 'días'} con música`;
+  return gana ? `Le ganas ${gana} ${gana === 1 ? 'día' : 'días'} de ${jugados}.` : pierde ? `${n} te gana ${pierde} de ${de}.` : 'Vais empatados.';
+}
+
 /** Tu cara a cara con un amigo. */
 async function duelo(el: HTMLElement, a: Amigo, el1: Persona, tu: Persona, d: MisAmigos, mia: Promise<Tarjeta>, vigente: () => boolean, alCaducar: () => void, repintar: () => void) {
   const n = esc(nombreCorto(a.nombre)), sa = a.semana, st = tu.semana;
@@ -221,14 +240,14 @@ async function duelo(el: HTMLElement, a: Amigo, el1: Persona, tu: Persona, d: Mi
     <small>${s ? `esta semana${s.uno ? ` · nº 1 ${esc(s.uno.nombre)}` : ''}` : lado === 'yo' ? (d.minutos ? 'aún sin escuchas en la nube' : 'tus minutos están escondidos') : a.minutos ? 'aún sin escuchas en la nube' : 'no enseña sus minutos'}</small></div></div>`;
   const barras = st && sa ? (() => {
     const mx = Math.max(1, ...st.dias, ...sa.dias);
-    let gana = 0, jugados = 0;
+    let gana = 0, pierde = 0, jugados = 0;
     const cols = 'LMXJVSD'.split('').map((dia, i) => {
       const futuro = i > st.hoy;
-      if (!futuro) { jugados++; if (st.dias[i] > sa.dias[i]) gana++; }
+      if (!futuro && (st.dias[i] || sa.dias[i])) { jugados++; if (st.dias[i] > sa.dias[i]) gana++; else if (st.dias[i] < sa.dias[i]) pierde++; }
       return `<li${futuro ? ' class="futuro"' : ''}><span class="am-b yo" style="--v:${st.dias[i] / mx}" title="Tú: ${fmtMin(st.dias[i])}"></span><span class="am-b el" style="--v:${sa.dias[i] / mx}" title="${n}: ${fmtMin(sa.dias[i])}"></span><small>${dia}</small></li>`;
     }).join('');
     return `<ol class="am-dias" aria-label="Minutos de cada día: tú y ${n}">${cols}</ol>
-      <p class="am-ley"><i class="yo"></i>Tú <i class="el"></i>${n} · ${gana === jugados ? `Le ganas todos los días de la semana.` : gana ? `Le ganas ${gana} ${gana === 1 ? 'día' : 'días'} de ${jugados}.` : `${n} te gana todos los días. ¡Dale al play!`}</p>`;
+      <p class="am-ley"><i class="yo"></i>Tú <i class="el"></i>${n} · ${marcadorDias(gana, pierde, jugados, st.hoy, n)}</p>`;
   })() : '';
   el.innerHTML = `<section class="am-duelo-hero" aria-label="Tú y ${n}">
       <div class="am-marcador">${fila(tu, st, 'yo')}<div class="am-pct" id="am-pct"><span class="sk sk-nm" aria-hidden="true"></span></div>${fila(el1, sa, 'el')}</div>
@@ -250,7 +269,9 @@ async function duelo(el: HTMLElement, a: Amigo, el1: Persona, tu: Persona, d: Mi
   if (!vigente() || !el.isConnected) return;
   const sinG = suya?.a.filter((x) => x[0] && !x[2].length).map((x) => x[0]) ?? [];
   if (suya && sinG.length) suya = rellenarGeneros(suya, await generosDe(sinG));
-  const c = yo && suya ? comparar(yo, suya) : null;
+  const oidos = await artistasOidos();
+  if (!vigente() || !el.isConnected) return;
+  const c = yo && suya ? comparar(yo, suya, oidos) : null;
   const pctEl = el.querySelector<HTMLElement>('#am-pct');
   if (!pctEl) return;
   pctEl.innerHTML = c ? `<b>${c.pct} %</b><span class="cara-sello">${esc(frase(c.pct))}</span>`
@@ -282,10 +303,12 @@ function duelos(st: Semana | null, sa: Semana | null, n: string): string {
   if (!st || !sa) return `<section class="card"><div class="sec-head"><div><h2>Duelos</h2><p>Quién gana en cada cosa esta semana.</p></div></div><p class="vacio">Hacen falta los minutos de los dos (en la nube, y que los dejéis ver).</p></section>`;
   type D = [string, number | null, number | null, (v: number) => string, boolean?];
   const desde5 = (m: number | null) => (m === null ? null : (m - 300 + 1440) % 1440);
+  const fiables = Math.min(st.min, sa.min) >= MIN_FIEL;
   const filas: D[] = [
     ['Más minutos', st.min, sa.min, fmtMin],
     ['Más artistas distintos', st.artistas, sa.artistas, (v) => String(v)],
-    ['Más fiel a su nº 1', st.uno ? Math.round(100 * st.uno.parte) : null, sa.uno ? Math.round(100 * sa.uno.parte) : null, (v) => `${v} %`],
+    // Con dos canciones, cualquiera es «100 % fiel»: hace falta al menos una hora de música de cada uno.
+    ['Más fiel a su nº 1', st.uno && fiables ? Math.round(100 * st.uno.parte) : null, sa.uno && fiables ? Math.round(100 * sa.uno.parte) : null, (v) => `${v} %`],
     ['Más días seguidos con música', st.racha, sa.racha, (v) => `${v} ${v === 1 ? 'día' : 'días'}`],
     ['Quién madruga más', desde5(st.madruga), desde5(sa.madruga), (v) => hora((v + 300) % 1440), true],
     ['Quién trasnocha más', desde5(st.trasnocha), desde5(sa.trasnocha), (v) => hora((v + 300) % 1440)],
@@ -300,7 +323,7 @@ function duelos(st: Semana | null, sa: Semana | null, n: string): string {
 
 function descubrir(c: Comparacion | null, n: string): string {
   const lista = (xs: { id: string; nombre: string }[]) => xs.length ? xs.slice(0, 4).map((x) => `<a href="${esc(x.id ? `${SPOTIFY}artist/${x.id}` : `${SPOTIFY}search/${encodeURIComponent(x.nombre)}`)}" ${FUERA}>${esc(x.nombre)}</a>`).join(' · ') : 'Nada: os lo sabéis todo.';
-  return `<section class="card"><div class="sec-head"><div><h2>Para descubrir</h2><p>Lo suyo que tú no escuchas, y al revés.</p></div></div>
+  return `<section class="card"><div class="sec-head"><div><h2>Para descubrir</h2><p>Lo suyo que tú no has escuchado, y lo tuyo que no está en su top.</p></div></div>
     ${c ? `<h3 class="compat-h3">De ${n}, para ti</h3><p class="am-desc">${lista(c.paraTi)}</p><h3 class="compat-h3">Tuyo, para ${n}</h3><p class="am-desc">${lista(c.paraEl)}</p>
       ${botonCrear('am-crear', 'CREAR PLAYLIST DE LOS DOS')}` : '<p class="vacio">Sale cuando tengáis los dos la tarjeta de gustos.</p>'}</section>`;
 }

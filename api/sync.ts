@@ -18,11 +18,16 @@ export const GET = seguro(async (req: Request) => {
   const me = await quien(req);
   if (!me) return responder(req, 401);
   const hash = await hashDe(me.id);
-  const [b] = await Promise.all([get(rutaHistorial(hash), { access: 'private', useCache: false }), tocarPerfil(me, hash).catch(() => {})]);
-  if (!b || b.statusCode !== 200) return responder(req, 204);
-  // Se lee entero antes de contestar: pasar el stream del almacén tal cual fallaba a ratos con «Response body object
-  // should not be disturbed or locked». Son unos pocos MB como mucho.
-  return responder(req, 200, await new Response(b.stream).arrayBuffer(), { 'Content-Type': 'application/octet-stream' });
+  // El fichero se lee en cuanto llega, sin esperar a la ficha: get() solo devuelve el stream y suelta su Response, y si
+  // el recolector de basura pasa antes de leerlo, Node cancela el stream («Response body object should not be disturbed
+  // or locked»). Por eso fallaba a ratos, también leyéndolo entero después de la ficha (16-dic).
+  const leer = async () => {
+    const b = await get(rutaHistorial(hash), { access: 'private', useCache: false });
+    return b && b.statusCode === 200 ? new Response(b.stream).arrayBuffer() : null;
+  };
+  const [datos] = await Promise.all([leer(), tocarPerfil(me, hash).catch(() => {})]);
+  if (!datos) return responder(req, 204);
+  return responder(req, 200, datos, { 'Content-Type': 'application/octet-stream' });
 });
 
 export const PUT = seguro(async (req: Request) => {

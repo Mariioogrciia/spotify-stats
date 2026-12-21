@@ -662,3 +662,25 @@ details.explica.plegada { display: block; padding: 0; background: none; margin-t
   .adm-u-min b { font-size: var(--fs-3); }
   .adm-ficha { flex-direction: column; align-items: flex-start; }
 }
+
+/* Barras de porcentajes (Historial → Cómo): el nombre encima y la barra a todo el ancho, medida sobre 100. */
+.hb.pct { gap: 12px; }
+.hb.pct li { grid-template-columns: minmax(0, 1fr); gap: 5px; min-height: 0; }
+.hb.pct .bar { height: 14px; }
+
+/* En el móvil (o con el dedo), lo que se toca mide al menos 44 px de alto. */
+@media (max-width: 720px), (pointer: coarse) {
+  .seg.seg-mini button { min-height: 44px; padding: 5px 16px; font-size: var(--fs-2); }
+  /* Los márgenes negativos dejan la fila donde estaba: crece lo que se toca, no el hueco. */
+  details.tabla { margin-block: -8px -10px; }
+  details.tabla summary { min-height: 44px; line-height: 44px; }
+  .chips button { min-height: 44px; }
+}
+
+/* Una barra con muchas pestañas (Historial): en tabletas y ventanas medianas van más juntas y, si aun así no caben, pasan
+   a otra línea. Con el ratón no se ve que se pueda deslizar, y la última (Pódcast) quedaba fuera de la vista. */
+@media (min-width: 721px) { .pestanas.siempre { flex-wrap: wrap; } }
+@media (min-width: 721px) and (max-width: 1400px) {
+  .pestanas.siempre:has(> :nth-child(8)) { gap: 3px; }
+  .pestanas.siempre:has(> :nth-child(8)) button { padding-inline: 7px; }
+}

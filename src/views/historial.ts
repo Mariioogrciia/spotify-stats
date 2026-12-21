@@ -13,7 +13,7 @@ import { conFlip, reponerFlechas } from '../flip';
 import { logros } from '../logros';
 import { rachaDe } from '../racha';
 import { abrirWrapped } from '../wrapped';
-import { barras, calendario, carrera, COLORES_SERIE, columnas, DIAS, leyendaCalor, mapaDeCalor, minutos, num, tabla } from '../graficos';
+import { anioCorto, barras, calendario, carrera, COLORES_SERIE, columnas, DIAS, leyendaCalor, mapaDeCalor, minutos, num, tabla } from '../graficos';
 import {
   borrarHistorial, cargarHistorial, FIN, INICIO, guardarHistorial, juntar, leerSubida, preparar, resumir, talDiaComoHoy, type Guardado, type Historial,
   type Apunte, type Lectura, type Resumen,
@@ -68,7 +68,7 @@ const EXPLICA = explicacion('De dónde sale tu historial', [
   'Si entre una vez y otra escuchas <strong>más de 50 canciones</strong>, las de en medio no llegan al diario. Para recuperarlas (y poner al día «Cómo escuchas», que solo sale de la descarga), vuelve a pedir tu descarga de datos y súbela con «Actualizar datos».',
   'El diario y tu descarga se guardan <strong>en este navegador y en la nube de Escuchas</strong>, para verlos igual en todos tus dispositivos. El dueño de la app puede ver lo que hay en la nube. «Borrar mi historial» lo quita de los dos sitios. Más en <a href="privacidad.html">Privacidad</a>.',
   'Lo que suena ahora <strong>se suma en directo</strong> a tus minutos, sin recargar la página.',
-  '<strong>Saltadas</strong> son las que pasas antes de 30 segundos. Spotify no las da en tus últimas escuchas, así que el diario solo cuenta las que saltas <strong>con la app abierta</strong> (si pasas varias muy seguidas, alguna se puede escapar). La descarga de datos sí las trae todas.',
+  '<strong>Menos de 30 s</strong> son las que no llegan a sonar 30 segundos, las quites tú o no; en «Cómo», <strong>Las pasas</strong> son las que cortas con el botón de siguiente, suenen lo que suenen. Spotify no las da en tus últimas escuchas, así que el diario solo cuenta las cortas que pasas <strong>con la app abierta</strong> (si pasas varias muy seguidas, alguna se puede escapar). La descarga de datos sí las trae todas.',
 ], true);
 
 // ---- Fechas en cristiano ----
@@ -259,7 +259,7 @@ async function procesar(vista: HTMLElement, cuenta: string, ficheros: File[]) {
 
 // ---------- Con historial ----------
 
-const PESTANAS: Pestanas = [['artistas', 'Artistas'], ['canciones', 'Canciones'], ['comparar', 'Comparar'], ['cuando', 'Cuándo'], ['como', 'Cómo escuchas'], ['logros', 'Logros'], ['podcast', 'Pódcast']];
+const PESTANAS: Pestanas = [['resumen', 'Resumen'], ['artistas', 'Artistas'], ['canciones', 'Canciones'], ['comparar', 'Comparar'], ['cuando', 'Cuándo'], ['como', 'Cómo'], ['logros', 'Logros'], ['podcast', 'Pódcast']];
 
 function pintarDatos(vista: HTMLElement, cuenta: string, h: Historial, mensaje: string) {
   if (anioElegido !== null && !h.anios.includes(anioElegido)) anioElegido = null;
@@ -277,14 +277,14 @@ function pintarDatos(vista: HTMLElement, cuenta: string, h: Historial, mensaje: 
     ${EXPLICA}
     ${h.anios.length > 1 ? `<div class="chips anios" role="group" aria-label="Año" id="anios">${[null, ...h.anios].map((y) =>
       `<button type="button" data-anio="${y ?? 'todo'}" aria-pressed="${y === anioElegido}">${y ?? 'Todo'}</button>`).join('')}</div>` : ''}
-    <section class="card hero hero-num hero-ligero" id="hero" aria-label="Tus minutos"></section>
-    <section class="card wr-entrada" id="wr-card" aria-labelledby="wr-h"><div><h2 id="wr-h"></h2><p>En historias, una cifra por pantalla, y al final un cartel para guardar y compartir.</p></div>
-      <button class="btn btn-ink" type="button" id="wr-abrir">VER TU WRAPPED</button></section>
-    <div class="stats" id="stats"></div>
-    <section class="card espera" id="espera-card" hidden aria-labelledby="espera-h"><div><h2 id="espera-h"></h2><p id="espera-p"></p></div></section>
     ${htmlPestanas('historial', PESTANAS, 'Qué parte de tu historial', true)}
+    <section class="card hero hero-num hero-ligero" id="hero" data-pest="resumen" aria-label="Tus minutos"></section>
+    <div class="stats" id="stats" data-pest="resumen"></div>
+    <section class="card espera" id="espera-card" data-pest="resumen" hidden aria-labelledby="espera-h"><div><h2 id="espera-h"></h2><p id="espera-p"></p></div></section>
+    <section class="card wr-entrada" id="wr-card" data-pest="resumen" aria-labelledby="wr-h"><div><h2 id="wr-h"></h2><p>En historias, una cifra por pantalla, y al final un cartel para guardar y compartir.</p></div>
+      <button class="btn btn-ink" type="button" id="wr-abrir">VER TU WRAPPED</button></section>
     <section class="card" id="cartel" data-pest="artistas">
-      <div class="sec-head"><div><h2 id="cartel-h">Tu cartel histórico</h2><p>Los artistas a los que más minutos has dado.</p></div><button class="more" type="button" id="ver-art" aria-controls="art-100" aria-expanded="false" hidden></button></div>
+      <div class="sec-head"><div><h2 id="cartel-h">Tu cartel histórico</h2><p>Los artistas a los que más minutos has dado, con sus minutos.</p></div><button class="more" type="button" id="ver-art" aria-controls="art-100" aria-expanded="false" hidden></button></div>
       <ol class="tiles big" id="t1"></ol>
       <ol class="tiles small" id="t2"></ol>
       <ol class="lista100" id="art-100" hidden></ol>
@@ -476,7 +476,7 @@ function diasDeDatos(r: Resumen) {
 
 /**
  * Con menos de una semana de datos (p. ej. solo el diario de estos días), las tarjetas que comparan horas, días o
- * costumbres dicen poco («Saltadas 1 %»): no salen, y en su lugar se dice cuándo volver.
+ * costumbres dicen poco («Menos de 30 s, 1 %»): no salen, y en su lugar se dice cuándo volver.
  */
 const POCOS_IDS = ['calor-card', 'horas-card', 'carrera-card', 'como', 'facts-card', 'rec-card', 'desc-card', 'edad-card'];
 function pintarEspera(vista: HTMLElement, dias: number) {
@@ -532,7 +532,7 @@ function pintarHero(el: HTMLElement, r: Resumen, h: Historial) {
   // Por día: el primero, el último y uno por semana en medio (como mucho).
   const etiqueta = (i: number) => {
     const k = cols[i].clave;
-    if (ch.unidad === 'anio') return n <= 10 || k % (n <= 20 ? 2 : 5) === 0 ? String(k) : '';
+    if (ch.unidad === 'anio') return n <= 14 || k % (n <= 28 ? 2 : 5) === 0 ? anioCorto(k) : '';
     if (ch.unidad === 'dia') return i === 0 || i === n - 1 || (n > 14 && i % 7 === 0 && n - 1 - i >= 4) || n <= 7 ? fechaDia(k, false).replace(/ de /, ' ').replace(/^(\d+ \S{3})\S*/, '$1') : '';
     return n <= 13 || (k % 12) % 3 === 0 ? MESES[k % 12].slice(0, 3) : '';
   };
@@ -545,15 +545,15 @@ function pintarHero(el: HTMLElement, r: Resumen, h: Historial) {
       ${tabla(titulo, [ch.cab, 'Minutos'], cols.map((p) => [p.nombre, num(p.ms / 60000)]))}</figure>`;
   const max = cols.reduce((m, p, i, a) => (p.ms > a[m].ms ? i : m), 0);
   columnas(el.querySelector<HTMLElement>('.columnas')!, cols.map((p) => ({ valor: p.ms / 60000, tip: `${minutos(p.ms / 60000)}|${p.nombre}` })), {
-    alto: 190, titulo, etiqueta, cifras: new Set([max, n - 1]), formato: num,
+    alto: 190, titulo, etiqueta, cifras: new Set([max]), formato: num,
     marca: 'var(--on-paper)', eje: 'var(--on-paper-2)', valor: 'var(--on-paper)', linea: 'color-mix(in srgb, var(--on-paper) 35%, transparent)',
   });
 }
 
-/** Reproducciones, canciones y artistas distintos y el % de saltadas. */
+/** Reproducciones, canciones y artistas distintos y el % que no llega a 30 s (no son «Las pasas»: esas las quitas tú). */
 const cifras = (r: Resumen, pocos = false) => ([
   ['Reproducciones', num(r.reproducciones)], ['Canciones distintas', num(r.canciones)], ['Artistas distintos', num(r.artistas)],
-  ...(pocos ? [] : [['Saltadas', `${r.entradas ? Math.round((r.saltadas / r.entradas) * 100) : 0} %`]]),
+  ...(pocos ? [] : [['Menos de 30 s', `${r.entradas ? Math.round((r.saltadas / r.entradas) * 100) : 0} %`]]),
 ] as const).map(([l, v]) => `<div class="stat"><span class="l">${l}</span><span class="v">${v}</span></div>`).join('');
 
 /** El diario ha apuntado algo con la pestaña abierta: se vuelve a leer y se repinta solo la cifra de minutos. */
@@ -733,10 +733,12 @@ function pintarCartel(vista: HTMLElement, r: Resumen, h: Historial, vigente: () 
   q('cartel-h').textContent = r.anio === null ? 'Tu cartel histórico' : `Tu cartel de ${r.anio}`;
   type A = (typeof arts)[number];
   const mins = (x: A) => `${num(x.ms / 60000)} min`;
+  // Del 4 al 9 las fotos son pequeñas y «18.490 min» no cabía: solo la cifra (lo de arriba ya dice que son minutos).
+  const corto = (x: A) => num(x.ms / 60000);
   const html = (desde: number) => (x: A, k: number, f?: Ficha) => {
-    const nombre = g.artistas[x.a], i = desde + k, tam = i < 3 ? 'big' : 'small';
-    if (f) return tile({ url: f.url, imgs: f.imgs, nombre, por: mins(x), icono: 'mic' }, i, tam).replace('<li>', `<li data-k="a${x.a}">`);
-    return `<li data-k="a${x.a}"><a href="${esc(enlaceBusqueda(nombre))}" ${FUERA} title="${esc(nombre)}"><span class="sk sk-tile" aria-hidden="true"></span><span class="cap"><span class="rk">${rk(i)}</span><span><span class="nm">${esc(nombre)}</span><span class="by">${mins(x)}</span></span></span></a></li>`;
+    const nombre = g.artistas[x.a], i = desde + k, tam = i < 3 ? 'big' : 'small', por = i < 3 ? mins(x) : corto(x);
+    if (f) return tile({ url: f.url, imgs: f.imgs, nombre, por, icono: 'mic' }, i, tam).replace('<li>', `<li data-k="a${x.a}">`);
+    return `<li data-k="a${x.a}"><a href="${esc(enlaceBusqueda(nombre))}" ${FUERA} title="${esc(nombre)}"><span class="sk sk-tile" aria-hidden="true"></span><span class="cap"><span class="rk">${rk(i)}</span><span><span class="nm">${esc(nombre)}</span><span class="by">${por}</span></span></span></a></li>`;
   };
   const ficha = (x: A) => fichaArtista(g.artistas[x.a], x.c >= 0 ? g.ids[x.c] : undefined);
   progresivo(q('t1'), arts.slice(0, 3), html(0), ficha, vigente);
@@ -780,8 +782,8 @@ function pintarComo(vista: HTMLElement, r: Resumen, h: Historial) {
   p.textContent = `En aleatorio, el ${pct(c.aleatorio, c.n)} % de las veces.${off ? ` Sin conexión, el ${off} % de los minutos.` : ' Siempre con conexión.'}`;
   const filas = (nombres: readonly string[], xs: number[]) => nombres.map((nombre, i) => ({ nombre, valor: pct(xs[i], c.n) })).filter((x) => x.valor > 0);
   const unidad = (n: number) => `${n} % de las veces`;
-  dos.innerHTML = `<div><h3 class="como-t">Cómo acaban <span>% de las veces</span></h3>${barras(filas(FIN, c.fin), unidad)}</div>
-    <div><h3 class="como-t">Cómo empiezan <span>% de las veces</span></h3>${barras(filas(INICIO, c.inicio), unidad)}</div>`;
+  dos.innerHTML = `<div><h3 class="como-t">Cómo acaban <span>% de las veces</span></h3>${barras(filas(FIN, c.fin), unidad, true)}</div>
+    <div><h3 class="como-t">Cómo empiezan <span>% de las veces</span></h3>${barras(filas(INICIO, c.inicio), unidad, true)}</div>`;
 }
 
 function pintarHimnos(vista: HTMLElement, r: Resumen, h: Historial, vigente: () => boolean, ver: Ver['can']) {
@@ -957,7 +959,7 @@ function pintarDescubrimientos(vista: HTMLElement, r: Resumen, h: Historial) {
     alto: 160, titulo, cifras: new Set([max]), formato: num,
     etiqueta: (i) => {
       const k = d.porPeriodo[i].clave;
-      if (porAnio) return n <= 8 || k % (n <= 16 ? 2 : 5) === 0 ? String(k) : '';
+      if (porAnio) return n <= 14 || k % (n <= 28 ? 2 : 5) === 0 ? anioCorto(k) : '';
       return n <= 13 ? MESES[k % 12].charAt(0).toUpperCase() : (k % 12) % 3 === 0 ? MESES[k % 12].slice(0, 3) : '';
     },
     marca: 'var(--mark)', eje: 'var(--text-2)', valor: 'var(--text)', linea: 'var(--line)',

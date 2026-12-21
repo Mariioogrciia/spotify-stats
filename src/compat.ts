@@ -113,7 +113,7 @@ export interface Comparacion {
   generos: string[];
   /** La que tenéis los dos en el top, o si no hay, la que más pone el otro de un artista que compartís. */
   puente: { id: string; nombre: string; artista: string; deLosDos: boolean } | null;
-  /** Suyos que no están en tu top: para que los descubras. Y al revés. */
+  /** Suyos que no están en tu top ni has escuchado antes: para que los descubras. Y tuyos que no están en el suyo. */
   paraTi: { id: string; nombre: string }[];
   paraEl: { id: string; nombre: string }[];
 }
@@ -185,8 +185,8 @@ export function compatibilidad(a: Tarjeta, b: Tarjeta): number {
   return Math.round(100 * Math.min(1, bruto ** 0.6));
 }
 
-/** Tú (`yo`) frente a tu amigo (`otro`). */
-export function comparar(yo: Tarjeta, otro: Tarjeta): Comparacion {
+/** Tú (`yo`) frente a tu amigo (`otro`). `oidos`: los artistas de tu historial (src/conocidos.ts), que no se te recomiendan. */
+export function comparar(yo: Tarjeta, otro: Tarjeta, oidos: ReadonlySet<string> = new Set()): Comparacion {
   const misA = yo.a.map((x) => clave(x[1])), susA = otro.a.map((x) => clave(x[1]));
   const misT = yo.t.map((x) => clave(`${x[1]}|${x[2]}`)), susT = otro.t.map((x) => clave(`${x[1]}|${x[2]}`));
   const gy = generos(yo), go = generos(otro);
@@ -210,7 +210,7 @@ export function comparar(yo: Tarjeta, otro: Tarjeta): Comparacion {
     if (suya) puente = { id: suya[0], nombre: suya[1], artista: suya[2], deLosDos: false };
   }
   const mios = new Set(misA), suyos = new Set(susA);
-  const paraTi = otro.a.filter((x) => !mios.has(clave(x[1]))).slice(0, 5).map((x) => ({ id: x[0], nombre: x[1] }));
+  const paraTi = otro.a.filter((x) => !mios.has(clave(x[1])) && !oidos.has(clave(x[1]))).slice(0, 5).map((x) => ({ id: x[0], nombre: x[1] }));
   const paraEl = yo.a.filter((x) => !suyos.has(clave(x[1]))).slice(0, 5).map((x) => ({ id: x[0], nombre: x[1] }));
   return { pct, artistas, generos: comunesG, puente, paraTi, paraEl };
 }

@@ -88,7 +88,7 @@ function entrar(error?: unknown) {
     ajustarTextos(app);
     return;
   }
-  if (!error && h === 'historial') { soloZip(); return; }
+  if (!error && h === 'historial') { if (resto[0]) elegirPestana(h, resto[0]); soloZip(); return; }
   // Si la sesión sigue guardada, el fallo fue pasajero: se ofrece volver a probar en vez de entrar otra vez.
   pintarEntrar(app, { conClientId: hasClientId(), error, reintentar: !!error && haySesion() });
   ajustarTextos(app);

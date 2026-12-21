@@ -134,7 +134,7 @@ function historias(r: Resumen, h: Historial): Historia[] {
       fichas: [{ sel: '.wr-rec', f: fc(c) }] });
   }
   if (r.racha) {
-    xs.push({ tono: 'fondo', tipo: 'cifra', html: `<h2 class="wr-frase">Tu racha</h2>
+    xs.push({ tono: 'fondo', tipo: 'cifra', html: `<h2 class="wr-frase">Tu racha más larga</h2>
       ${cifra(num(r.racha.dias))}<p class="wr-u">días seguidos con música</p>
       <div class="wr-dias wr-dias-racha" aria-hidden="true">${Array.from({ length: Math.min(366, r.racha.dias) }, (_, k) => `<i style="--k:${Math.floor(k / 4)}"></i>`).join('')}</div>
       <p class="wr-t">Del ${esc(fechaDia(r.racha.desde))} al ${esc(fechaDia(r.racha.hasta))}.</p>` });

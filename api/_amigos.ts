@@ -4,10 +4,10 @@
 // cuenta con un fichero aparte (amigos/codigos/<código>.txt). La amistad va siempre en los dos cuadernos a la vez.
 // Los minutos de la semana no se guardan: se sacan al momento del diario de la nube (el mismo de api/sync.ts, que el
 // segundo plano rellena cada hora), así que están al día aunque tu amigo no abra la app.
-import { gunzipSync } from 'node:zlib';
 import { BlobNotFoundError, BlobPreconditionFailedError, del, get, head, put } from '@vercel/blob';
 import { rutaHistorial } from './_comun.js';
 import type { Apunte } from './_fondo.js';
+import { abrirPaquete, type Base } from './_resumen.js';
 
 export const rutaCuaderno = (hash: string) => `amigos/${hash}.json`;
 export const rutaCodigo = (codigo: string) => `amigos/codigos/${codigo}.txt`;
@@ -170,14 +170,17 @@ export interface Semana {
   /** La hora (minutos desde las 0:00) de su primera escucha más temprana y de la más tardía de la noche. */
   madruga: number | null;
   trasnocha: number | null;
-  /** Días seguidos con música hasta hoy (o hasta ayer, si hoy aún no ha puesto nada). */
+  /** Días seguidos con música hasta hoy (o hasta ayer, si hoy aún no ha puesto nada), con el diario y lo subido del zip. */
   racha: number;
 }
 
 const DIA = 864e5;
 
-/** Lo que diario dice de la semana en curso. `tz`: getTimezoneOffset() de quien mira (minutos, UTC menos local). */
-export function semanaDe(diario: Apunte[], ahora: number, tz: number): Semana {
+/**
+ * Lo que el diario dice de la semana en curso. `tz`: getTimezoneOffset() de quien mira (minutos, UTC menos local).
+ * `base`: lo subido del zip, solo para la racha (si no, empezaba el día en que empieza el diario).
+ */
+export function semanaDe(diario: Apunte[], ahora: number, tz: number, base: Base | null = null): Semana {
   const local = (t: number) => t - tz * 60_000;
   const hoyLocal = local(ahora);
   const diaHoy = Math.floor(hoyLocal / DIA);
@@ -208,6 +211,9 @@ export function semanaDe(diario: Apunte[], ahora: number, tz: number): Semana {
     if (madruga === null || desde5 < (madruga - 300 + 1440) % 1440) madruga = m;
     if (trasnocha === null || desde5 > (trasnocha - 300 + 1440) % 1440) trasnocha = m;
   }
+  const sumar = (t?: Uint32Array, ms?: Uint32Array) => t?.forEach((s, i) => { if (ms?.[i]) conMusica.add(Math.floor(local(s * 1000) / DIA)); });
+  sumar(base?.t, base?.ms);
+  sumar(base?.nt, base?.nms);
   const uno = [...porArtista.values()].sort((p, q) => q.n - p.n)[0];
   const cancion = [...porCancion.values()].sort((p, q) => q.veces - p.veces)[0] ?? null;
   let racha = 0;
@@ -219,14 +225,9 @@ export function semanaDe(diario: Apunte[], ahora: number, tz: number): Semana {
   };
 }
 
-/** El diario de la nube de una cuenta (vacío si no tiene). */
-export async function diarioDe(hash: string): Promise<Apunte[] | null> {
+/** El diario de la nube de una cuenta y lo subido de su zip (null si no tiene nada). */
+export async function paqueteDe(hash: string): Promise<{ diario: Apunte[]; historial: Base | null } | null> {
   const b = await get(rutaHistorial(hash), { access: 'private', useCache: false }).catch(() => null);
   if (!b || b.statusCode !== 200) return null;
-  try {
-    const p = JSON.parse(gunzipSync(Buffer.from(await new Response(b.stream).arrayBuffer())).toString('utf8'));
-    return p?.v === 1 && Array.isArray(p.diario) ? (p.diario as Apunte[]) : null;
-  } catch {
-    return null;
-  }
+  return abrirPaquete(Buffer.from(await new Response(b.stream).arrayBuffer()));
 }
