@@ -28,9 +28,9 @@ enum Formato: String, CaseIterable, Identifiable {
 enum Tinte: String, CaseIterable, Identifiable {
   case cartel = "Amarillo", noche = "Noche", rosa = "Rosa", azul = "Azul"
   var id: Self { self }
-  var fondo: Color { [.cartel: Color.marca, .noche: .noche, .rosa: .rosa, .azul: .azul][self]! }
+  var fondo: Color { [.cartel: Color.amarillo, .noche: .noche, .rosa: .rosa, .azul: .azul][self]! }
   var letra: Color { claro ? .noche : .white }
-  var detalle: Color { claro ? .rojo : .marca }
+  var detalle: Color { claro ? .rojo : .amarillo }
   var claro: Bool { self == .cartel || self == .rosa }
 }
 

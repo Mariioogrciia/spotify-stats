@@ -41,13 +41,15 @@ struct MinutosWidget: Widget {
 
 private struct MinutosVista: View {
   @Environment(\.widgetFamily) private var familia
+  /// Se lee cada vez: la app puede haberla cambiado desde otro proceso.
+  private var paleta: Paleta { .guardada }
   let datos: Instantanea?
 
   var body: some View {
     Group {
       if let datos { contenido(datos) } else { Text("Abre Escuchas para empezar").font(.caption).multilineTextAlignment(.center) }
     }
-    .containerBackground(Color.marca, for: .widget)
+    .containerBackground(paleta.marca, for: .widget)
     .widgetURL(URL(string: "com.mariioogrciia.escuchas://ir/inicio"))
   }
 
@@ -74,9 +76,9 @@ private struct MinutosVista: View {
           Text([x.artista, "\(x.semana.enHoras) esta semana"].compactMap(\.self).joined(separator: " · ")).font(.caption.weight(.semibold)).lineLimit(2)
         }
       }
-      .foregroundStyle(Color.sobreMarca)
+      .foregroundStyle(paleta.sobreMarca)
     default:
-      hoy(x).foregroundStyle(Color.sobreMarca)
+      hoy(x).foregroundStyle(paleta.sobreMarca)
     }
   }
 

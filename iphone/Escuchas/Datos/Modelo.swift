@@ -310,6 +310,7 @@ enum Demo {
       default: nil
       }
     static let compartir = entorno["DEMO_COMPARTIR"] != nil
+    static let ajustes = entorno["DEMO_AJUSTES"] != nil
     static var camino: [Ruta] {
       switch entorno["DEMO_RUTA"] {
       case "artista": [.artista(0)]
@@ -327,6 +328,7 @@ enum Demo {
     static let pagina = 0
     static let repaso: Repaso? = nil
     static let compartir = false
+    static let ajustes = false
     static let camino: [Ruta] = []
   #endif
   static var activa: Bool { paquete != nil }

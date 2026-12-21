@@ -20,12 +20,12 @@ extension Repaso {
 
   var color: Color {
     switch self {
-    case .mes(let k): [Color.azul, .rosa, .marca, .rojo][k % 4]
+    case .mes(let k): [Color.azul, .rosa, .amarillo, .rojo][k % 4]
     case .anio: .noche
     }
   }
 
-  var sobreColor: Color { [Color.marca, .rosa].contains(color) ? .noche : .white }
+  var sobreColor: Color { [Color.amarillo, .rosa].contains(color) ? .noche : .white }
 }
 
 /// La portada de un Wrapped, como la funda de un disco.
@@ -111,7 +111,7 @@ struct CaraCromo: View {
     .padding(12)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .background(LinearGradient(colors: [color, .noche], startPoint: .topLeading, endPoint: .bottomTrailing))
-    .overlay { RoundedRectangle(cornerRadius: 15).strokeBorder(Color.marca, lineWidth: 5) }
+    .overlay { RoundedRectangle(cornerRadius: 15).strokeBorder(Color.amarillo, lineWidth: 5) }
     .dynamicTypeSize(.large)
   }
 }
@@ -120,7 +120,7 @@ struct DorsoCromo: View {
   var body: some View {
     ZStack {
       Color.noche
-      ForEach([1.2, 0.9, 0.6, 0.3], id: \.self) { Circle().stroke(Color.marca, lineWidth: 16).scaleEffect($0) }
+      ForEach([1.2, 0.9, 0.6, 0.3], id: \.self) { Circle().stroke(Color.amarillo, lineWidth: 16).scaleEffect($0) }
       Text("ESCUCHAS.").font(.system(size: 58, weight: .black)).fontWidth(.compressed).foregroundStyle(.white).padding(8).background(Color.rojo)
     }
     .clipped()
@@ -133,7 +133,7 @@ struct Retrato: View {
   let foto: UIImage?, inicial: String
 
   var body: some View {
-    Color.marca.overlay {
+    Color.amarillo.overlay {
       if let foto {
         Image(uiImage: foto).resizable().scaledToFill()
       } else {

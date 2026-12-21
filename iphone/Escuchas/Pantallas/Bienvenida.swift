@@ -20,15 +20,15 @@ struct Bienvenida: View {
         // La letra del resto de la pantalla es del mismo color que este botón.
         .font(.headline).foregroundStyle(.white).frame(maxWidth: .infinity).padding(.vertical, 8)
       }
-      .buttonStyle(.glassProminent).tint(.sobreMarca).disabled(entrando)
+      .buttonStyle(.glassProminent).tint(.noche).disabled(entrando)
       Text("Escuchas solo lee tu cuenta: no cambia nada en ella.").font(.footnote)
       }
-    .foregroundStyle(Color.sobreMarca)
+    .foregroundStyle(Color.noche)
     .padding(24)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     // El disco va de fondo: es más ancho que la pantalla y, dentro de la pila, la ensanchaba.
     .background {
-      Color.marca
+      Color.amarillo
         .overlay(alignment: .topTrailing) { Vinilo(gira: !quieto).frame(width: 520, height: 520).offset(x: 190, y: -110) }
         .clipped().ignoresSafeArea().accessibilityHidden(true)
     }
@@ -65,7 +65,7 @@ private struct Vinilo: View {
     ZStack {
       Circle().fill(Color(claro: 0x2D2958, oscuro: 0x2D2958))
       ForEach([0.84, 0.65, 0.46], id: \.self) { r in
-        Circle().trim(from: 0, to: 0.72).stroke(Color.marca, style: .init(lineWidth: 26, lineCap: .round))
+        Circle().trim(from: 0, to: 0.72).stroke(Color.amarillo, style: .init(lineWidth: 26, lineCap: .round))
           .rotationEffect(.degrees(r * 300)).scaleEffect(r)
       }
       Circle().fill(Color(claro: 0xD42A24, oscuro: 0xD42A24)).scaleEffect(0.17)

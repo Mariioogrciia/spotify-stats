@@ -63,6 +63,8 @@ jobs:
             for r in artista etapas logros ranking; do foto "$r-$modo" ${D}_PANTALLA=historial ${D}_RUTA=$r; done
             foto "coleccion-$modo" ${D}_PANTALLA=wrapped
           done
+          for p in riso cobalto; do foto "paleta-$p" ${D}_PANTALLA=inicio ${D}_PALETA=$p; done
+          foto ajustes ${D}_PANTALLA=inicio ${D}_AJUSTES=1
           # El Wrapped lleva sus propios colores: es igual en claro y en oscuro.
           for n in 0 1 2 3 4 5 6; do foto "mes$n" ${D}_PANTALLA=wrapped ${D}_REPASO=mes ${D}_PAGINA=$n; done
           for n in 0 2; do foto "anio$n" ${D}_PANTALLA=wrapped ${D}_REPASO=anio ${D}_PAGINA=$n; done

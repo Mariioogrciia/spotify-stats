@@ -1,19 +1,85 @@
+import Observation
 import SwiftUI
 
-/// Los colores de Escuchas: «Cartel» en claro y «Noche» en oscuro.
+/// Las paletas de la web (src/css/panel.css), con los mismos colores.
+enum Paleta: String, CaseIterable, Identifiable, Sendable {
+  case sistema, cartel, riso, cobalto, noche
+
+  var id: Self { self }
+
+  var nombre: LocalizedStringResource {
+    switch self {
+    case .sistema: "Como el iPhone"
+    case .cartel: "Cartel"
+    case .riso: "Riso"
+    case .cobalto: "Cobalto"
+    case .noche: "Noche"
+    }
+  }
+
+  var esquema: ColorScheme? {
+    switch self {
+    case .sistema: nil
+    case .noche: .dark
+    case .cartel, .riso, .cobalto: .light
+    }
+  }
+
+  var fondo: Color { uno(0xFFF0C2, 0xFFDCEB, 0xD9E1FF, 0x0E0C22) }
+  var tarjeta: Color { uno(0xFFFFFF, 0xFFFCF7, 0xFFFFFF, 0x1A1738) }
+  /// Lo alto de cada pantalla: la marca, suavizada. En «Noche», violeta: el amarillo, oscurecido, sale verdoso.
+  var resplandor: Color { uno(0xFFDB7A, 0xFFB3D3, 0xA9BBFF, 0x3D2F86) }
+  var marca: Color { uno(0xFFC72C, 0xFF7AB6, 0x2443FF, 0xFFC72C) }
+  var sobreMarca: Color { uno(0x17154A, 0x172C7E, 0xFFFFFF, 0x17154A) }
+  var tinta: Color { uno(0x17154A, 0x172C7E, 0x0D1A63, 0xF6F4FF) }
+  var acento: Color { uno(0xC4213F, 0xC8125F, 0x2443FF, 0xFF6BAE) }
+
+  private func uno(_ cartel: UInt32, _ riso: UInt32, _ cobalto: UInt32, _ noche: UInt32) -> Color {
+    switch self {
+    case .sistema: Color(claro: cartel, oscuro: noche)
+    case .cartel: Color(claro: cartel, oscuro: cartel)
+    case .riso: Color(claro: riso, oscuro: riso)
+    case .cobalto: Color(claro: cobalto, oscuro: cobalto)
+    case .noche: Color(claro: noche, oscuro: noche)
+    }
+  }
+
+  // En la carpeta compartida, para que los widgets la sigan.
+  private static let clave = "paleta"
+  private static var cajon: UserDefaults { UserDefaults(suiteName: "group.com.mariioogrciia.escuchas") ?? .standard }
+
+  static var guardada: Paleta {
+    #if DEBUG
+      if let p = ProcessInfo.processInfo.environment["DEMO_PALETA"].flatMap(Paleta.init) { return p }
+    #endif
+    return cajon.string(forKey: clave).flatMap(Paleta.init) ?? .sistema
+  }
+
+  func guardar() { Self.cajon.set(rawValue, forKey: Self.clave) }
+}
+
+/// La paleta elegida. Los colores de abajo la leen, así que al cambiarla se repinta todo solo.
+@MainActor @Observable
+final class Colores {
+  static let comun = Colores()
+  var paleta = Paleta.guardada { didSet { paleta.guardar() } }
+}
+
 extension Color {
-  static let fondo = Color(claro: 0xFFF0C2, oscuro: 0x0E0C22)
-  static let tarjeta = Color(claro: 0xFFFFFF, oscuro: 0x1A1738)
-  static let marca = Color(claro: 0xFFC72C, oscuro: 0xFFC72C)
-  /// Lo alto de cada pantalla: amarillo en claro y violeta en oscuro (el amarillo, oscurecido, sale verdoso).
-  static let resplandor = Color(claro: 0xFFDB7A, oscuro: 0x3D2F86)
-  static let sobreMarca = Color(claro: 0x17154A, oscuro: 0x17154A)
+  @MainActor static var fondo: Color { Colores.comun.paleta.fondo }
+  @MainActor static var tarjeta: Color { Colores.comun.paleta.tarjeta }
+  @MainActor static var resplandor: Color { Colores.comun.paleta.resplandor }
+  @MainActor static var marca: Color { Colores.comun.paleta.marca }
+  @MainActor static var sobreMarca: Color { Colores.comun.paleta.sobreMarca }
+  @MainActor static var tinta: Color { Colores.comun.paleta.tinta }
+  @MainActor static var acento: Color { Colores.comun.paleta.acento }
+
+  /// Los de la marca, que no cambian: entrada, Wrapped y carteles.
+  static let amarillo = Color(claro: 0xFFC72C, oscuro: 0xFFC72C)
   static let noche = Color(claro: 0x17154A, oscuro: 0x17154A)
   static let rosa = Color(claro: 0xFF7AB6, oscuro: 0xFF7AB6)
   static let azul = Color(claro: 0x2443FF, oscuro: 0x2443FF)
   static let rojo = Color(claro: 0xD42A24, oscuro: 0xD42A24)
-  static let tinta = Color(claro: 0x17154A, oscuro: 0xF6F4FF)
-  static let acento = Color(claro: 0xC4213F, oscuro: 0xFF6BAE)
 
   init(claro: UInt32, oscuro: UInt32) {
     self.init(uiColor: UIColor { UIColor(hex: $0.userInterfaceStyle == .dark ? oscuro : claro) })

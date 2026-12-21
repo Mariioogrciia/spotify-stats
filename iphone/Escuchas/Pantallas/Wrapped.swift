@@ -199,7 +199,7 @@ private struct HistoriaWrapped: View {
     if datos != nil, (0..<paginas).contains(nueva) { withAnimation(.smooth(duration: 0.45)) { pagina = nueva } }
   }
 
-  private var fondo: Color { [Color.marca, .noche, .azul, .rosa, .rojo, .noche, .marca][pagina] }
+  private var fondo: Color { [Color.amarillo, .noche, .azul, .rosa, .rojo, .noche, .amarillo][pagina] }
   private var clara: Bool { [0, 3, 6].contains(pagina) }
 
   private var mandos: some View {
@@ -225,7 +225,7 @@ private struct HistoriaWrapped: View {
       }
     case 1:
       VStack(alignment: .leading) {
-        Escena(ancho: 1.3) { Pieza.numero(r.minutos.formatted(), color: .marca, ancho: 1.12, en: $0) }.accessibilityHidden(true)
+        Escena(ancho: 1.3) { Pieza.numero(r.minutos.formatted(), color: .amarillo, ancho: 1.12, en: $0) }.accessibilityHidden(true)
         VStack(alignment: .leading, spacing: 8) {
           Text("minutos de música").cartel()
           Text(frase(d)).font(.title3.weight(.medium))
@@ -234,7 +234,7 @@ private struct HistoriaWrapped: View {
       }
     case 2:
       VStack(alignment: .leading) {
-        Escena(ancho: 1.36, picado: 0.62, giro: 0.35) { Pieza.corona(d.porDia, color: .white, destaca: .marca, base: .noche, en: $0) }
+        Escena(ancho: 1.36, picado: 0.62, giro: 0.35) { Pieza.corona(d.porDia, color: .white, destaca: .amarillo, base: .noche, en: $0) }
         if let x = r.diaRecord {
           texto("Tu día más alto", x.ms.minutos.enHoras, "Fue el \(nombreDia(x.dia)). Cada torre es un día\(r.horaPunta.map { " y tu hora punta, las \($0):00" } ?? "").")
         }

@@ -192,7 +192,7 @@ enum Pieza {
   static func cromo(_ nombre: String, _ detalle: String, foto: UIImage?, color: Color, en raiz: Entity) {
     let cromo = Entity(), tamano = CGSize(width: 260, height: 364)
     let ancho: Float = 0.86, alto = ancho * 1.4
-    cromo.addChild(ModelEntity(mesh: .generateBox(width: ancho, height: alto, depth: 0.024, cornerRadius: 0.01), materials: [material(.marca, brillo: 1)]))
+    cromo.addChild(ModelEntity(mesh: .generateBox(width: ancho, height: alto, depth: 0.024, cornerRadius: 0.01), materials: [material(.amarillo, brillo: 1)]))
     let delante = lamina(CaraCromo(nombre: nombre, detalle: detalle, foto: foto, color: color), puntos: tamano, ancho: ancho, esquina: 0.05, reserva: color)
     delante.position.z = 0.013
     let detras = lamina(DorsoCromo(), puntos: tamano, ancho: ancho, esquina: 0.05, reserva: .noche)

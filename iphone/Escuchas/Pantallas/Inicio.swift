@@ -1,13 +1,14 @@
 import Charts
 import Nucleo
 import SwiftUI
+import WidgetKit
 
 struct Inicio: View {
   @Environment(Modelo.self) private var modelo
   @Environment(Navegador.self) private var navegador
   @Namespace private var espacio
   @State private var plazo = Plazo.corto
-  @State private var ajustes = false
+  @State private var ajustes = Demo.ajustes
   @State private var compartiendo: Compartible?
   /// El último Wrapped abierto: mientras haya uno más nuevo, se anuncia aquí.
   @AppStorage("wrappedVisto") private var visto = ""
@@ -231,6 +232,7 @@ private struct Ajustes: View {
             Text(modelo.usuario?.display_name ?? "Tu cuenta de Spotify").font(.headline)
           }
         }
+        Section("Colores") { SelectorPaleta() }
         Section("Pídeselo a Siri") {
           Label("«¿Cuánto he escuchado hoy en Escuchas?»", systemImage: "clock")
           Label("«¿Cómo va mi racha en Escuchas?»", systemImage: "flame")
@@ -251,5 +253,44 @@ private struct Ajustes: View {
       .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Hecho", systemImage: "checkmark") { cerrar() } } }
     }
     .presentationDetents([.medium, .large])
+    .preferredColorScheme(Colores.comun.paleta.esquema)
+  }
+}
+
+/// Las cinco paletas, cada una con sus colores.
+private struct SelectorPaleta: View {
+  var body: some View {
+    HStack(alignment: .top, spacing: 4) {
+      ForEach(Paleta.allCases) { p in
+        let elegida = p == Colores.comun.paleta
+        Button {
+          withAnimation(.smooth) { Colores.comun.paleta = p }
+          WidgetCenter.shared.reloadAllTimelines()
+        } label: {
+          VStack(spacing: 6) {
+            ZStack {
+              // «Como el iPhone» enseña las dos que usa.
+              if p == .sistema {
+                HStack(spacing: 0) { muestra(.cartel); muestra(.noche) }
+              } else { muestra(p) }
+            }
+            .frame(width: 44, height: 44).clipShape(.circle)
+            .overlay { Circle().strokeBorder(.quaternary, lineWidth: 1) }
+            .padding(4)
+            .overlay { if elegida { Circle().strokeBorder(Color.acento, lineWidth: 3) } }
+            Text(p.nombre).font(.caption2.weight(elegida ? .bold : .regular)).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
+          }
+          .foregroundStyle(Color.tinta)
+          .frame(maxWidth: .infinity).contentShape(.rect)
+        }
+        .buttonStyle(.plain).accessibilityAddTraits(elegida ? .isSelected : [])
+      }
+    }
+    .padding(.vertical, 6)
+    .sensoryFeedback(.selection, trigger: Colores.comun.paleta)
+  }
+
+  private func muestra(_ p: Paleta) -> some View {
+    ZStack { p.fondo; Rectangle().fill(p.marca).frame(height: 15); Circle().fill(p.acento).frame(width: 11) }
   }
 }

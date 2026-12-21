@@ -14,6 +14,7 @@ struct EscuchasApp: App {
       .environment(modelo)
       .environment(navegador)
       .tint(.acento)
+      .preferredColorScheme(Colores.comun.paleta.esquema)
       .onOpenURL { navegador.abrir($0) }
       .task { if let p = Demo.pantalla { navegador.ir(a: p) } }
     }
