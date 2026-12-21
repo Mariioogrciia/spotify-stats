@@ -146,14 +146,31 @@ struct Inicio: View {
 
 /// Los minutos de hoy, los últimos siete días y la racha.
 private struct Hoy: View {
+  @Environment(Modelo.self) private var modelo
   let cuentas: Cuentas
 
   var body: some View {
-    let x = cuentas.instantanea, media = x.ultimos.reduce(0, +) / 7
-    VStack(alignment: .leading, spacing: 14) {
+    // Mientras suena música, los minutos avanzan solos.
+    TimelineView(.periodic(from: .now, by: 5)) { t in tarjeta(ahora(t.date)).animation(.smooth, value: ahora(t.date).hoy) }
+  }
+
+  private func ahora(_ fecha: Date) -> Instantanea {
+    var x = cuentas.instantanea
+    x.hoy = (cuentas.deHoy.ms + modelo.vivo.ms(fecha)).minutos
+    x.ultimos[6] = x.hoy
+    return x
+  }
+
+  private func tarjeta(_ x: Instantanea) -> some View {
+    let media = x.ultimos.reduce(0, +) / 7
+    return VStack(alignment: .leading, spacing: 14) {
       HStack(alignment: .top) {
         VStack(alignment: .leading, spacing: 0) {
-          Text("Hoy").font(.headline)
+          HStack(spacing: 6) {
+            Text("Hoy")
+            if modelo.sonando?.is_playing == true { Image(systemName: "waveform").symbolEffect(.variableColor.iterative).foregroundStyle(Color.acento).accessibilityLabel("Contando") }
+          }
+          .font(.headline)
           Text(x.hoy, format: .number).font(.system(size: 84, weight: .black)).fontWidth(.compressed)
             .contentTransition(.numericText(value: Double(x.hoy))).minimumScaleFactor(0.5).lineLimit(1)
           Text(x.hoy == 1 ? "minuto de música" : "minutos de música").font(.subheadline).foregroundStyle(.secondary)

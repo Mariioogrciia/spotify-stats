@@ -77,6 +77,8 @@ final class Modelo {
   private(set) var cuentas: Cuentas?
   private(set) var usuario: Usuario?
   private(set) var sonando: Sonando?
+  /// Lo que suena ahora y aún no está en `cuentas`.
+  private(set) var vivo = EnVivo()
   private(set) var artistas: [Plazo: [ArtistaTop]] = [:]
   private(set) var canciones: [Plazo: [Tema]] = [:]
   private(set) var amigos: MisAmigos?
@@ -85,6 +87,7 @@ final class Modelo {
 
   @ObservationIgnored private var refresco: Task<Void, Never>?
   @ObservationIgnored private var alDia = Date.distantPast
+  @ObservationIgnored private var ultimaApuntada = 0.0
 
   // MARK: Sesión
 
@@ -102,6 +105,7 @@ final class Modelo {
     WidgetCenter.shared.reloadAllTimelines()
     (cuentas, usuario, sonando, amigos, aviso, avisoAmigos) = (nil, nil, nil, nil, nil, nil)
     (artistas, canciones, alDia, dentro) = ([:], [:], .distantPast, false)
+    (vivo, ultimaApuntada) = (EnVivo(), 0)
   }
 
   private func revisarSesion() { if !Sesion.comun.abierta, !Demo.activa, dentro { salir() } }
@@ -154,7 +158,10 @@ final class Modelo {
     do {
       let c = try await Cuentas.hacer(nube: nube, recientes: recientes, ahora: Demo.ahora)
       guard dentro, !Task.isCancelled else { return false }
-      withAnimation(.smooth) { cuentas = c }
+      withAnimation(.smooth) {
+        if let antes = cuentas, c.todo.ms > antes.todo.ms { vivo.apuntadas() }
+        cuentas = c
+      }
       try? c.instantanea.guardar()
       WidgetCenter.shared.reloadAllTimelines()
       Atajos.updateAppShortcutParameters()
@@ -164,6 +171,16 @@ final class Modelo {
       aviso = "No se ha podido leer tu historial."
       return false
     }
+  }
+
+  /// Suma lo último que ha apuntado Spotify, sin volver a bajar todo el historial.
+  private func sumarUltimas() async {
+    // Spotify tarda unos segundos en apuntar una canción acabada.
+    try? await Task.sleep(for: .seconds(3))
+    guard cuentas != nil, refresco == nil else { return }
+    if alDia < .now - 900 { return await refrescar() }
+    guard let xs = try? await Spotify.recientes(), let ultima = xs.map(\.f).max(), ultima != ultimaApuntada, refresco == nil else { return }
+    if await calcular(nube: Copia.leer(), recientes: xs) { ultimaApuntada = ultima }
   }
 
   // MARK: Spotify
@@ -188,8 +205,8 @@ final class Modelo {
   /// Mira qué suena mientras la app está delante, sin gastar cuota de más.
   func seguirSonando() async {
     guard !Demo.activa else { return }
+    var primera = true
     while dentro, !Task.isCancelled {
-      let antes = sonando?.item?.id
       var espera = 30.0
       do {
         sonando = try await Spotify.sonando()
@@ -197,7 +214,14 @@ final class Modelo {
           // Al acabar la canción se vuelve a mirar, sin bajar de 10 s.
           espera = min(30, max(10, Double(t.duration_ms - (s.progress_ms ?? 0)) / 1000 + 2))
         }
-        if let antes, antes != sonando?.item?.id { Task { await refrescar() } }
+        // Los pódcast no llevan artistas y no cuentan como música.
+        let t = sonando?.item.flatMap { $0.artists?.isEmpty == false ? $0 : nil }
+        // Al volver a la app, lo que sonó mientras tanto ya viene en el historial: contarlo aquí lo doblaría.
+        if primera { vivo = EnVivo() }
+        let acaba = vivo.mira(
+          id: t.map { $0.id ?? $0.name }, suena: sonando?.is_playing == true, progreso: sonando?.progress_ms ?? 0, duracion: t?.duration_ms ?? 0, ahora: .now)
+        if primera || acaba || vivo.pendiente(.now) > 0 || alDia < .now - 900 { Task { await sumarUltimas() } }
+        primera = false
       } catch Spotify.Fallo.frenado(let hasta) {
         espera = max(30, hasta.timeIntervalSinceNow)
       } catch {

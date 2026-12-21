@@ -119,6 +119,42 @@ struct IgualQueLaWebTests {
   }
 }
 
+struct EnVivoTests {
+  private let cero = Date(timeIntervalSince1970: 1_000_000)
+
+  @Test func `los minutos avanzan solos y no bajan al cambiar de canción`() {
+    var v = EnVivo()
+    #expect(!v.mira(id: "a", suena: true, progreso: 60_000, duracion: 180_000, ahora: cero))
+    #expect(v.ms(cero + 30) == 90_000)
+    #expect(v.ms(cero + 500) == 180_000)
+    let acaba = v.mira(id: "b", suena: true, progreso: 1000, duracion: 200_000, ahora: cero + 121)
+    #expect(acaba)
+    #expect(v.ms(cero + 121) == 181_000)
+    v.apuntadas()
+    #expect(v.ms(cero + 121) == 1000)
+  }
+
+  @Test func `en pausa no avanza y lo que ya estaba parado no cuenta`() {
+    var v = EnVivo()
+    _ = v.mira(id: "a", suena: false, progreso: 60_000, duracion: 180_000, ahora: cero)
+    #expect(v.ms(cero + 60) == 0)
+    _ = v.mira(id: "a", suena: true, progreso: 60_000, duracion: 180_000, ahora: cero)
+    _ = v.mira(id: "a", suena: false, progreso: 70_000, duracion: 180_000, ahora: cero + 10)
+    #expect(v.ms(cero + 60) == 70_000)
+  }
+
+  @Test func `una saltada no cuenta, el bucle sí y lo que no se apunta caduca`() {
+    var v = EnVivo()
+    _ = v.mira(id: "a", suena: true, progreso: 0, duracion: 180_000, ahora: cero)
+    let saltada = v.mira(id: "b", suena: true, progreso: 0, duracion: 100_000, ahora: cero + 10)
+    #expect(!saltada)
+    let bucle = v.mira(id: "b", suena: true, progreso: 2000, duracion: 100_000, ahora: cero + 112)
+    #expect(bucle)
+    #expect(v.pendiente(cero + 112) == 100_000)
+    #expect(v.pendiente(cero + 500) == 0)
+  }
+}
+
 struct PiezasTests {
   @Test(arguments: [[-1, 1969, 12, 31], [0, 1970, 1, 1], [11_016, 2000, 2, 29], [20_808, 2026, 12, 21]])
   func `el día desde 1970 y la fecha van y vuelven`(x: [Int]) {

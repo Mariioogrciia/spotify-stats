@@ -48,10 +48,14 @@ struct HistorialPantalla: View {
       ContentUnavailableView("Sin música en este periodo", systemImage: "moon.zzz", description: Text("Elige otro arriba a la derecha."))
     } else {
       VStack(alignment: .leading, spacing: 30) {
-        VStack(alignment: .leading, spacing: 0) {
-          Text(r.minutos, format: .number).font(.system(size: 92, weight: .black)).fontWidth(.compressed)
-            .lineLimit(1).minimumScaleFactor(0.4).contentTransition(.numericText(value: Double(r.minutos)))
-          Text("minutos de música: \((Double(r.minutos) / 1440).formatted(.number.precision(.fractionLength(1)))) días enteros").font(.headline)
+        TimelineView(.periodic(from: .now, by: 5)) { t in
+          let minutos = (r.ms + (llegaAHoy(c) ? modelo.vivo.ms(t.date) : 0)).minutos
+          VStack(alignment: .leading, spacing: 0) {
+            Text(minutos, format: .number).font(.system(size: 92, weight: .black)).fontWidth(.compressed)
+              .lineLimit(1).minimumScaleFactor(0.4).contentTransition(.numericText(value: Double(minutos)))
+            Text("minutos de música: \((Double(minutos) / 1440).formatted(.number.precision(.fractionLength(1)))) días enteros").font(.headline)
+          }
+          .animation(.smooth, value: minutos)
         }
         .foregroundStyle(Color.tinta).accessibilityElement(children: .combine)
 
@@ -85,6 +89,9 @@ struct HistorialPantalla: View {
       .padding(.horizontal, 18).padding(.bottom, 24)
     }
   }
+
+  /// Lo que suena ahora solo se suma a los periodos que incluyen hoy.
+  private func llegaAHoy(_ c: Cuentas) -> Bool { periodo.dias(hoy: c.hoy)?.contains(c.hoy.dia) ?? true }
 
   private func lista(_ titulo: LocalizedStringKey, _ ruta: Ruta, @ViewBuilder _ filas: () -> some View) -> some View {
     VStack(spacing: 6) {
