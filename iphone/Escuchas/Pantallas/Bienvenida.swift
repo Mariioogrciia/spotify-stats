@@ -9,28 +9,30 @@ struct Bienvenida: View {
   @State private var fallo: String?
 
   var body: some View {
-    ZStack {
-      Color.marca.ignoresSafeArea()
-      Vinilo(gira: !quieto)
-        .frame(width: 520, height: 520)
-        .offset(x: 130, y: -190)
-        .accessibilityHidden(true)
-      VStack(alignment: .leading, spacing: 16) {
-        Spacer()
-        Text("Tu música,\nen un cartel.").font(.system(size: 64, weight: .black)).fontWidth(.compressed)
-        Text("Tus minutos, tus artistas y tus etapas, con todo lo que has escuchado en Spotify.").font(.title3)
-        Button(action: entrar) {
-          Group {
-            if entrando { ProgressView() } else { Text("Entrar con Spotify") }
-          }
-          .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 8)
+    VStack(alignment: .leading, spacing: 16) {
+      Spacer()
+      Text("Tu música,\nen un cartel.").font(.system(size: 64, weight: .black)).fontWidth(.compressed).minimumScaleFactor(0.6)
+      Text("Tus minutos, tus artistas y tus etapas, con todo lo que has escuchado en Spotify.").font(.title3)
+      Button(action: entrar) {
+        Group {
+          if entrando { ProgressView() } else { Text("Entrar con Spotify") }
         }
-        .buttonStyle(.glassProminent).tint(.sobreMarca).disabled(entrando)
-        Text("Escuchas solo lee tu cuenta: no cambia nada en ella.").font(.footnote)
+        // La letra del resto de la pantalla es del mismo color que este botón.
+        .font(.headline).foregroundStyle(.white).frame(maxWidth: .infinity).padding(.vertical, 8)
       }
-      .foregroundStyle(Color.sobreMarca)
-      .padding(24)
+      .buttonStyle(.glassProminent).tint(.sobreMarca).disabled(entrando)
+      Text("Escuchas solo lee tu cuenta: no cambia nada en ella.").font(.footnote)
+      }
+    .foregroundStyle(Color.sobreMarca)
+    .padding(24)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    // El disco va de fondo: es más ancho que la pantalla y, dentro de la pila, la ensanchaba.
+    .background {
+      Color.marca
+        .overlay(alignment: .topTrailing) { Vinilo(gira: !quieto).frame(width: 520, height: 520).offset(x: 190, y: -110) }
+        .clipped().ignoresSafeArea().accessibilityHidden(true)
     }
+    .environment(\.colorScheme, .light)
     .alert("No se ha podido entrar", isPresented: .constant(fallo != nil), presenting: fallo) { _ in
       Button("Vale") { fallo = nil }
     } message: { Text($0) }

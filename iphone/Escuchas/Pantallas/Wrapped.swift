@@ -173,7 +173,7 @@ private struct Compartir: View {
     Group {
       if let imagen {
         ShareLink(item: imagen, preview: SharePreview("Mi Wrapped de Escuchas", image: imagen)) {
-          Label("Compartir o guardar", systemImage: "square.and.arrow.up").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 8)
+          Label("Compartir o guardar", systemImage: "square.and.arrow.up").font(.headline).foregroundStyle(.white).frame(maxWidth: .infinity).padding(.vertical, 8)
         }
       } else {
         ProgressView()
