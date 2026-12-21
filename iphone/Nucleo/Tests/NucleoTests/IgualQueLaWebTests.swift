@@ -52,15 +52,18 @@ struct IgualQueLaWebTests {
       #expect(r.saltadas == e.saltadas)
       #expect(r.artistas == e.artistas)
       #expect(r.canciones == e.canciones)
-      #expect(r.tramos.map { [$0.clave, $0.ms] } == e.tramos)
+      let tramos: [[Int]] = r.tramos.map { [$0.clave, $0.ms] }
+      #expect(tramos == e.tramos)
       #expect(r.calor == e.calor)
       #expect(r.todosLosArtistas.prefix(5).map { nombre($0.indice) } == e.topArtistas.map(\.nombre))
       #expect(r.todosLosArtistas.prefix(5).map(\.ms) == e.topArtistas.map(\.ms))
       #expect(r.todasLasCanciones.prefix(5).map(\.veces) == e.topCanciones.map(\.v))
       #expect(r.todasLasCanciones.prefix(5).map(\.ms) == e.topCanciones.map(\.ms))
       #expect(r.racha?.dias == e.racha)
-      #expect([r.diaRecord?.dia, r.diaRecord?.ms].compactMap(\.self) == e.diaRecord)
-      #expect([r.maraton?.ms, r.maraton?.canciones].compactMap(\.self) == e.maraton)
+      let diaRecord: [Int] = r.diaRecord.map { [$0.dia, $0.ms] } ?? []
+      #expect(diaRecord == e.diaRecord)
+      let maraton: [Int] = r.maraton.map { [$0.ms, $0.canciones] } ?? []
+      #expect(maraton == e.maraton)
       #expect(r.bucle?.veces ?? 0 == e.bucle)
     }
   }
@@ -78,10 +81,14 @@ struct IgualQueLaWebTests {
   @Test func `las etapas y la ficha de un artista dan lo mismo que en la web`() throws {
     let xs = h.etapas()
     #expect(xs.map { nombre($0.artista) } == esperado.etapas.map(\.artista))
-    #expect(xs.map { [$0.desde, $0.hasta, $0.ms, $0.totalMs, $0.veces] } == esperado.etapas.map { [$0.desde, $0.hasta, $0.ms, $0.totalMs, $0.veces] })
+    let mias: [[Int]] = xs.map { [$0.desde, $0.hasta, $0.ms, $0.totalMs, $0.veces] }
+    let suyas: [[Int]] = esperado.etapas.map { [$0.desde, $0.hasta, $0.ms, $0.totalMs, $0.veces] }
+    #expect(mias == suyas)
     let quevedo = try #require(h.buscarArtistas("quevedo").first)
     let f = try #require(h.ficha(de: quevedo.indice))
-    #expect([f.ms, f.veces, f.puesto] == [esperado.ficha.ms, esperado.ficha.veces, esperado.ficha.puesto])
+    #expect(f.ms == esperado.ficha.ms)
+    #expect(f.veces == esperado.ficha.veces)
+    #expect(f.puesto == esperado.ficha.puesto)
     #expect(f.canciones.prefix(5).map(\.veces) == esperado.ficha.canciones)
   }
 
@@ -95,7 +102,8 @@ struct PiezasTests {
   @Test(arguments: [[-1, 1969, 12, 31], [0, 1970, 1, 1], [11_016, 2000, 2, 29], [20_808, 2026, 12, 21]])
   func `el día desde 1970 y la fecha van y vuelven`(x: [Int]) {
     let f = fechaCivil(x[0])
-    #expect([f.anio, f.mes, f.dia] == Array(x.dropFirst()))
+    let partes: [Int] = [x[0], f.anio, f.mes, f.dia]
+    #expect(partes == x)
     #expect(diaCivil(x[1], x[2], x[3]) == x[0])
   }
 

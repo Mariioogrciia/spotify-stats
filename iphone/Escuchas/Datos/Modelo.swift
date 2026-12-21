@@ -110,7 +110,10 @@ final class Modelo {
   }
 
   private func ponerAlDia() async {
-    if let demo = Demo.paquete { return await calcular(nube: demo, recientes: []) }
+    if let demo = Demo.paquete {
+      await calcular(nube: demo, recientes: [])
+      return
+    }
     if cuentas == nil, let copia = Copia.leer() { await calcular(nube: copia, recientes: []) }
 
     let nube = Task { try await Nube.historial() }, recientes = Task { try await Spotify.recientes() }
