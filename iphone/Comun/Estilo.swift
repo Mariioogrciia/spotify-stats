@@ -5,6 +5,8 @@ extension Color {
   static let fondo = Color(claro: 0xFFF0C2, oscuro: 0x0E0C22)
   static let tarjeta = Color(claro: 0xFFFFFF, oscuro: 0x1A1738)
   static let marca = Color(claro: 0xFFC72C, oscuro: 0xFFC72C)
+  /// Lo alto de cada pantalla: amarillo en claro y violeta en oscuro (el amarillo, oscurecido, sale verdoso).
+  static let resplandor = Color(claro: 0xFFDB7A, oscuro: 0x3D2F86)
   static let sobreMarca = Color(claro: 0x17154A, oscuro: 0x17154A)
   static let tinta = Color(claro: 0x17154A, oscuro: 0xF6F4FF)
   static let acento = Color(claro: 0xC4213F, oscuro: 0xFF6BAE)

@@ -51,14 +51,21 @@ jobs:
           mkdir -p "$RUNNER_TEMP/salida"
           export SIMCTL_CHILD_DEMO_PAQUETE="$PWD/Nucleo/Tests/NucleoTests/Datos/paquete.json"
           export SIMCTL_CHILD_DEMO_AHORA=$(jq -r .ahora Nucleo/Tests/NucleoTests/Datos/esperado.json)
+          foto() {  # nombre, y lo que tenga que ver la app
+            env "${@:2}" xcrun simctl launch --terminate-running-process "$ID" com.mariioogrciia.escuchas -AppleLanguages "(es)" -AppleLocale es_ES
+            sleep 5
+            xcrun simctl io "$ID" screenshot "$RUNNER_TEMP/salida/$1.png"
+          }
+          D=SIMCTL_CHILD_DEMO
           for modo in light dark; do
             xcrun simctl ui "$ID" appearance $modo
-            for pantalla in inicio historial buscar wrapped; do
-              SIMCTL_CHILD_DEMO_PANTALLA=$pantalla xcrun simctl launch --terminate-running-process "$ID" com.mariioogrciia.escuchas
-              sleep 7
-              xcrun simctl io "$ID" screenshot "$RUNNER_TEMP/salida/$pantalla-$modo.png"
-            done
+            for p in inicio historial buscar; do foto "$p-$modo" ${D}_PANTALLA=$p; done
+            for r in artista etapas logros ranking; do foto "$r-$modo" ${D}_PANTALLA=historial ${D}_RUTA=$r; done
+            for n in 0 1 2 3 4 5; do foto "wrapped$n-$modo" ${D}_PANTALLA=wrapped ${D}_PAGINA=$n; done
           done
+          env -u ${D}_PAQUETE bash -c 'xcrun simctl launch --terminate-running-process "$0" com.mariioogrciia.escuchas -AppleLanguages "(es)" -AppleLocale es_ES' "$ID"
+          sleep 5
+          xcrun simctl io "$ID" screenshot "$RUNNER_TEMP/salida/entrar.png"
       - name: IPA sin firmar
         run: |
           bash compilar.sh xcodebuild -project Escuchas.xcodeproj -scheme Escuchas -configuration Release -destination 'generic/platform=iOS' \

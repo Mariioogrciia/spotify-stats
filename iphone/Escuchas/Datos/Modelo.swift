@@ -256,11 +256,23 @@ enum Demo {
     private static let entorno = ProcessInfo.processInfo.environment
     static let paquete = entorno["DEMO_PAQUETE"].flatMap { try? Data(contentsOf: URL(filePath: $0)) }
     static var ahora: Date { entorno["DEMO_AHORA"].flatMap(Double.init).map { Date(timeIntervalSince1970: $0 / 1000) } ?? .now }
+    static let pagina = entorno["DEMO_PAGINA"].flatMap(Int.init) ?? 0
+    static var camino: [Ruta] {
+      switch entorno["DEMO_RUTA"] {
+      case "artista": [.artista(0)]
+      case "etapas": [.etapas]
+      case "logros": [.logros]
+      case "ranking": [.ranking(.todo, deArtistas: false)]
+      default: []
+      }
+    }
     static let pantalla = entorno["DEMO_PANTALLA"].flatMap(Pantalla.init(rawValue:))
   #else
     static let paquete: Data? = nil
     static var ahora: Date { .now }
     static let pantalla: Pantalla? = nil
+    static let pagina = 0
+    static let camino: [Ruta] = []
   #endif
   static var activa: Bool { paquete != nil }
 }

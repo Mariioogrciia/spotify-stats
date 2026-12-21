@@ -10,7 +10,7 @@ extension View {
   /// El fondo de todas las pantallas: el amarillo de la marca, que se cuela por el cristal de las barras.
   func fondoEscuchas() -> some View {
     background {
-      LinearGradient(colors: [.marca.opacity(0.55), .fondo, .fondo], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+      LinearGradient(colors: [.resplandor, .fondo, .fondo], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
     }
   }
 
@@ -52,6 +52,8 @@ extension Titulo where Extra == EmptyView {
 struct Foto: View {
   let url: URL?
   var simbolo = "music.note"
+  /// Con ella, el hueco sin foto lleva la inicial, como un cartel.
+  var inicial: String?
 
   var body: some View {
     // El hueco manda en el tamaño; la foto lo rellena sin deformarse.
@@ -59,6 +61,11 @@ struct Foto: View {
       AsyncImage(url: url, transaction: .init(animation: .smooth)) { fase in
         if let imagen = fase.image {
           imagen.resizable().scaledToFill()
+        } else if let inicial {
+          GeometryReader { g in
+            Text(inicial).font(.system(size: g.size.height * 0.8, weight: .black)).fontWidth(.compressed)
+              .foregroundStyle(Color.sobreMarca).frame(maxWidth: .infinity, maxHeight: .infinity)
+          }
         } else {
           Image(systemName: simbolo).font(.title2).foregroundStyle(Color.sobreMarca.opacity(0.6))
         }
@@ -76,7 +83,7 @@ struct FotoArtista: View {
 
   var body: some View {
     let nombre = cuentas.historial.artistas[indice], foto = Fotos.comun.artista(nombre)
-    Foto(url: foto ?? portada, simbolo: "music.microphone")
+    Foto(url: foto ?? portada, inicial: nombre.first.map { String($0).uppercased() })
       .task(id: nombre) {
         if foto == nil, let c = cuentas.cancion(de: indice) { portada = await Fotos.comun.portada(c) }
       }

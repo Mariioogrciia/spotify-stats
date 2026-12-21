@@ -152,7 +152,7 @@ struct Buscar: View {
       .navigationTitle("Buscar")
       .rutas(espacio)
     }
-    .searchable(text: $texto, prompt: "Artistas y canciones de tu historia")
+    .searchable(text: $texto, prompt: "Artistas y canciones")
   }
 
   @ViewBuilder private func resultados(_ c: Cuentas) -> some View {

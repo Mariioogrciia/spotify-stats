@@ -6,7 +6,7 @@ struct WrappedPantalla: View {
   @Environment(Modelo.self) private var modelo
   @Environment(\.dismiss) private var cerrar
   @State private var periodo = Periodo.esteAnio
-  @State private var pagina = 0
+  @State private var pagina = Demo.pagina
 
   private let paginas = 6
 
@@ -31,6 +31,7 @@ struct WrappedPantalla: View {
       }
     }
     .foregroundStyle(color)
+    .environment(\.colorScheme, clara ? .light : .dark)
     .sensoryFeedback(.impact(weight: .light), trigger: pagina)
     .statusBarHidden()
   }
@@ -44,7 +45,9 @@ struct WrappedPantalla: View {
     [Color.marca, Color(claro: 0x17154A, oscuro: 0x17154A), Color(claro: 0xFF7AB6, oscuro: 0xFF7AB6), Color(claro: 0x2443FF, oscuro: 0x2443FF), Color(claro: 0xD42A24, oscuro: 0xB01F1A), Color.marca][pagina]
   }
 
-  private var color: Color { [0, 2, 5].contains(pagina) ? .sobreMarca : .white }
+  /// Las páginas claras llevan letra y cristal claros aunque el iPhone esté en oscuro, y al revés.
+  private var clara: Bool { [0, 2, 5].contains(pagina) }
+  private var color: Color { clara ? .sobreMarca : .white }
 
   private var botonCerrar: some View {
     Button("Cerrar", systemImage: "xmark") { cerrar() }.labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)

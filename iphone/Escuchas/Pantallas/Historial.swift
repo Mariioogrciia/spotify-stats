@@ -6,9 +6,10 @@ struct HistorialPantalla: View {
   @Environment(Modelo.self) private var modelo
   @Namespace private var espacio
   @State private var periodo = Periodo.todo
+  @State private var camino = Demo.camino
 
   var body: some View {
-    NavigationStack {
+    NavigationStack(path: $camino) {
       ScrollView {
         if let c = modelo.cuentas, !c.historial.estaVacio {
           contenido(c, c.resumen(periodo))
@@ -28,7 +29,11 @@ struct HistorialPantalla: View {
               ForEach(modelo.cuentas?.historial.anios ?? [], id: \.self) { Text(String($0)).tag(Periodo.anio($0)) }
             }
           } label: {
-            Label(nombre(periodo), systemImage: "calendar").labelStyle(.titleAndIcon)
+            HStack(spacing: 6) {
+              Text(nombre(periodo))
+              Image(systemName: "chevron.down").font(.caption.weight(.bold))
+            }
+            .accessibilityLabel("Periodo: \(nombre(periodo))")
           }
         }
       }
@@ -132,7 +137,7 @@ private struct Dato: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
-      Image(systemName: simbolo).foregroundStyle(Color.acento)
+      Image(systemName: simbolo).foregroundStyle(Color.acento).frame(height: 24)
       Text(valor).cartel(.title).foregroundStyle(Color.tinta).contentTransition(.numericText())
       Text(nombre).font(.subheadline).foregroundStyle(.secondary)
     }

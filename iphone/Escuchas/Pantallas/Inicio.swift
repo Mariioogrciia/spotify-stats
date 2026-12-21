@@ -168,6 +168,7 @@ private struct Hoy: View {
       }
       .chartXScale(domain: (0..<7).map { inicial(cuentas.hoy.dia - 6 + $0) })
       .chartYAxis(.hidden)
+      .chartXAxis { AxisMarks { _ in AxisValueLabel() } }
       .frame(height: 96)
       Text(media == 0 ? "Sin música en los últimos siete días." : "Media de los últimos siete días: \(media.enHoras).").font(.footnote).foregroundStyle(.secondary)
     }
