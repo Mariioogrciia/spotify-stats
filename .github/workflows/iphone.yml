@@ -26,18 +26,22 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Pruebas del núcleo
-        run: swift test --package-path Nucleo
+        run: bash compilar.sh swift test --package-path Nucleo
       - name: Proyecto de Xcode
+        id: proyecto
+        if: always()
         run: |
           test -n "$SPOTIFY_CLIENT_ID" || echo "::warning::Falta VITE_SPOTIFY_CLIENT_ID: la app no podrá entrar con Spotify"
           brew install xcodegen
           xcodegen
       - name: Compilar para el simulador
+        id: simulador
+        if: always() && steps.proyecto.outcome == 'success'
         run: |
-          set -o pipefail
-          xcodebuild -project Escuchas.xcodeproj -scheme Escuchas -configuration Debug -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath "$RUNNER_TEMP/sim" CODE_SIGNING_ALLOWED=NO build | grep -E '(error|warning):|BUILD' | sort -u
+          bash compilar.sh xcodebuild -project Escuchas.xcodeproj -scheme Escuchas -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/sim" CODE_SIGNING_ALLOWED=NO build
       - name: Capturas
+        if: always() && steps.simulador.outcome == 'success'
         run: |
           ID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | test("^iPhone [0-9]+ Pro$"))][0].udid')
           xcrun simctl boot "$ID"
@@ -57,10 +61,9 @@ jobs:
           done
       - name: IPA sin firmar
         run: |
-          set -o pipefail
-          xcodebuild -project Escuchas.xcodeproj -scheme Escuchas -configuration Release -destination 'generic/platform=iOS' \
+          bash compilar.sh xcodebuild -project Escuchas.xcodeproj -scheme Escuchas -configuration Release -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/Escuchas.xcarchive" CODE_SIGNING_ALLOWED=NO \
-            SPOTIFY_CLIENT_ID="$SPOTIFY_CLIENT_ID" CURRENT_PROJECT_VERSION="${{ github.run_number }}" archive | grep -E 'error:|ARCHIVE'
+            SPOTIFY_CLIENT_ID="$SPOTIFY_CLIENT_ID" CURRENT_PROJECT_VERSION="${{ github.run_number }}" archive
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           cp -R "$RUNNER_TEMP/Escuchas.xcarchive/Products/Applications/Escuchas.app" "$RUNNER_TEMP/ipa/Payload/"
           cd "$RUNNER_TEMP/ipa" && zip -qr "$RUNNER_TEMP/salida/escuchas-iphone-sin-firmar.ipa" Payload
