@@ -1,0 +1,63 @@
+# El proyecto de Xcode sale de aquí con XcodeGen (`cd iphone && xcodegen`): no se guarda en el repositorio.
+name: Escuchas
+options:
+  developmentLanguage: es
+  deploymentTarget: { iOS: "26.0" }
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_APPROACHABLE_CONCURRENCY: YES
+    MARKETING_VERSION: "2.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+    # Se pone al compilar: xcodebuild SPOTIFY_CLIENT_ID=…
+    SPOTIFY_CLIENT_ID: ""
+packages:
+  Nucleo: { path: Nucleo }
+targets:
+  Escuchas:
+    type: application
+    platform: iOS
+    sources: [Escuchas, Comun]
+    dependencies:
+      - package: Nucleo
+      - target: EscuchasWidgets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mariioogrciia.escuchas
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_ENTITLEMENTS: Comun/Escuchas.entitlements
+    info:
+      path: Escuchas/Info.plist
+      properties:
+        CFBundleDisplayName: Escuchas
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ClienteSpotify: $(SPOTIFY_CLIENT_ID)
+        ITSAppUsesNonExemptEncryption: false
+        NSPhotoLibraryAddUsageDescription: Para guardar en Fotos el cartel de tu Wrapped.
+        UILaunchScreen: { UIColorName: Fondo }
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+  EscuchasWidgets:
+    type: app-extension
+    platform: iOS
+    sources: [Widgets, Comun]
+    dependencies:
+      - package: Nucleo
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mariioogrciia.escuchas.widgets
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_ENTITLEMENTS: Comun/Escuchas.entitlements
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: Escuchas
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension: { NSExtensionPointIdentifier: com.apple.widgetkit-extension }
+schemes:
+  Escuchas:
+    build: { targets: { Escuchas: all } }

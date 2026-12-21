@@ -1,0 +1,110 @@
+import Foundation
+import Nucleo
+
+struct Imagen: Codable, Sendable, Hashable { let url: URL }
+
+struct Usuario: Codable, Sendable { let id: String, display_name: String?, images: [Imagen]? }
+
+struct ArtistaTop: Codable, Sendable, Identifiable, Hashable { let id: String, name: String, images: [Imagen]? }
+
+struct Tema: Codable, Sendable, Hashable {
+  struct Autor: Codable, Sendable, Hashable { let name: String }
+  struct Album: Codable, Sendable, Hashable { let name: String, images: [Imagen]? }
+
+  let id: String?, name: String, duration_ms: Int, artists: [Autor]?, album: Album?
+  let external_urls: [String: URL]?
+
+  var autores: String { (artists ?? []).map(\.name).joined(separator: ", ") }
+  var portada: URL? { album?.images?.first?.url }
+  var enlace: URL? { external_urls?["spotify"] }
+}
+
+struct Sonando: Codable, Sendable { let is_playing: Bool, progress_ms: Int?, item: Tema? }
+
+enum Plazo: String, CaseIterable, Identifiable, Sendable {
+  case corto = "short_term", medio = "medium_term", largo = "long_term"
+  var id: Self { self }
+  var nombre: LocalizedStringResource {
+    switch self {
+    case .corto: "4 semanas"
+    case .medio: "6 meses"
+    case .largo: "1 año"
+    }
+  }
+}
+
+/// La Web API de Spotify, con lo justo que usa la app.
+@MainActor
+enum Spotify {
+  enum Fallo: LocalizedError {
+    case frenado(hasta: Date), codigo(Int)
+
+    var errorDescription: String? {
+      switch self {
+      case .frenado(let hasta): "Spotify pide esperar hasta las \(hasta.formatted(date: .omitted, time: .shortened))."
+      case .codigo(403): "Esta cuenta no tiene permiso para usar Escuchas."
+      case .codigo(let n): "Spotify no responde bien (\(n))."
+      }
+    }
+  }
+
+  private struct Lista<T: Decodable>: Decodable { let items: [T] }
+  private struct Reciente: Decodable { let track: Tema, played_at: String }
+
+  /// Con un 429 se deja de preguntar por esa ruta hasta la hora que diga Spotify: insistir alarga el castigo.
+  private static var freno: [String: Date] = [:]
+
+  static func yo() async throws -> Usuario { try await pedir("me") }
+
+  static func artistas(_ p: Plazo) async throws -> [ArtistaTop] {
+    let l: Lista<ArtistaTop> = try await pedir("me/top/artists", ["time_range": p.rawValue, "limit": "50"])
+    return l.items
+  }
+
+  static func canciones(_ p: Plazo) async throws -> [Tema] {
+    let l: Lista<Tema> = try await pedir("me/top/tracks", ["time_range": p.rawValue, "limit": "50"])
+    return l.items
+  }
+
+  static func sonando() async throws -> Sonando? {
+    try await datos("me/player/currently-playing", ["additional_types": "episode"]).map { try JSONDecoder().decode(Sonando.self, from: $0) }
+  }
+
+  /// Las 50 últimas, como apuntes del diario.
+  static func recientes() async throws -> [Apunte] {
+    let l: Lista<Reciente> = try await pedir("me/player/recently-played", ["limit": "50"])
+    let conMilesimas = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+    return l.items.compactMap { x in
+      guard let fin = (try? conMilesimas.parse(x.played_at)) ?? (try? Date.ISO8601FormatStyle().parse(x.played_at)),
+        let autores = x.track.artists?.map(\.name), let primero = autores.first
+      else { return nil }
+      return Apunte(
+        f: (fin.timeIntervalSince1970 * 1000).rounded(), d: Double(x.track.duration_ms), n: x.track.name, a: primero, id: x.track.id ?? "",
+        o: autores.count > 1 ? Array(autores.dropFirst()) : nil)
+    }
+  }
+
+  private static func pedir<T: Decodable>(_ ruta: String, _ q: [String: String] = [:]) async throws -> T {
+    guard let d = try await datos(ruta, q) else { throw Fallo.codigo(204) }
+    return try JSONDecoder().decode(T.self, from: d)
+  }
+
+  private static func datos(_ ruta: String, _ q: [String: String]) async throws -> Data? {
+    if let hasta = freno[ruta], hasta > .now { throw Fallo.frenado(hasta: hasta) }
+    let url = URL(string: "https://api.spotify.com/v1/\(ruta)")!.appending(queryItems: q.map { .init(name: $0, value: $1) })
+    var p = URLRequest(url: url)
+    p.setValue("Bearer \(try await Sesion.comun.token())", forHTTPHeaderField: "Authorization")
+    let (d, r) = try await URLSession.shared.data(for: p)
+    let http = r as? HTTPURLResponse
+    switch http?.statusCode ?? 0 {
+    case 200: return d
+    case 204: return nil
+    case 429:
+      let espera = http?.value(forHTTPHeaderField: "Retry-After").flatMap(Double.init) ?? 60
+      let hasta = Date.now + espera
+      freno[ruta] = hasta
+      throw Fallo.frenado(hasta: hasta)
+    case let n: throw Fallo.codigo(n)
+    }
+  }
+}

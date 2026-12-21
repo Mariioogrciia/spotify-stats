@@ -1,0 +1,85 @@
+import Foundation
+import Nucleo
+
+struct Semana: Decodable, Sendable {
+  struct Uno: Decodable, Sendable { let nombre: String }
+  let dias: [Double], min: Double, racha: Int, uno: Uno?
+  var minutos: Int { Int(min.rounded()) }
+}
+
+struct Amigo: Decodable, Sendable, Identifiable { let id: String, nombre: String, foto: String, minutos: Bool, semana: Semana? }
+
+struct Peticion: Decodable, Sendable, Identifiable { let id: String, nombre: String, foto: String }
+
+struct MisAmigos: Decodable, Sendable { let codigo: String, semana: Semana?, amigos: [Amigo], pendientes: [Peticion] }
+
+/// La nube de Escuchas (la misma de la web). El historial solo se lee: la app nunca lo sube ni lo borra.
+@MainActor
+enum Nube {
+  struct Fallo: LocalizedError {
+    let codigo: Int
+    var errorDescription: String? { "La nube de Escuchas no responde bien (\(codigo))." }
+  }
+
+  private static let raiz = URL(string: "https://escuchas-nube.vercel.app/api")!
+
+  /// El fichero tal cual, o `nil` si esta cuenta aún no tiene nada guardado.
+  static func historial() async throws -> Data? {
+    let (d, codigo) = try await pedir("sync")
+    return codigo == 204 ? nil : d
+  }
+
+  static func amigos() async throws -> MisAmigos {
+    // La nube espera el huso como lo da JavaScript: minutos que hay que sumar para llegar a UTC.
+    let tz = -TimeZone.current.secondsFromGMT() / 60
+    let (d, _) = try await pedir("amigos", ["tz": "\(tz)"])
+    return try JSONDecoder().decode(MisAmigos.self, from: d)
+  }
+
+  static func responder(_ p: Peticion, aceptar: Bool) async throws {
+    _ = try await pedir("amigos", ["accion": aceptar ? "aceptar" : "rechazar"], metodo: "PUT", cuerpo: ["id": p.id])
+  }
+
+  private static func pedir(_ ruta: String, _ q: [String: String] = [:], metodo: String = "GET", cuerpo: [String: String]? = nil) async throws -> (Data, Int) {
+    var url = raiz.appending(path: ruta)
+    if !q.isEmpty { url.append(queryItems: q.map { .init(name: $0, value: $1) }) }
+    var p = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+    p.httpMethod = metodo
+    p.setValue("Bearer \(try await Sesion.comun.token())", forHTTPHeaderField: "Authorization")
+    if let cuerpo {
+      p.setValue("application/json", forHTTPHeaderField: "Content-Type")
+      p.httpBody = try JSONEncoder().encode(cuerpo)
+    }
+    let (d, r) = try await URLSession.shared.data(for: p)
+    let codigo = (r as? HTTPURLResponse)?.statusCode ?? 0
+    guard 200..<300 ~= codigo else { throw Fallo(codigo: codigo) }
+    return (d, codigo)
+  }
+}
+
+/// La última copia de la nube en este iPhone, para abrir al momento y sin conexión.
+enum Copia {
+  private static var fichero: URL { .cachesDirectory.appending(path: "historial.gz") }
+
+  static func leer() -> Data? { try? Data(contentsOf: fichero) }
+  static func guardar(_ d: Data) { try? d.write(to: fichero, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
+  static func borrar() { try? FileManager.default.removeItem(at: fichero) }
+}
+
+extension Data {
+  /// Deshace un gzip (RFC 1952). Si no lo es, se devuelve igual: a veces ya lo ha deshecho el sistema.
+  func sinGzip() throws -> Data {
+    let b = [UInt8](self)
+    guard b.count > 18, b[0] == 0x1F, b[1] == 0x8B else { return self }
+    let marcas = b[3]
+    var i = 10
+    if marcas & 4 != 0 { i += 2 + Int(b[10]) + Int(b[11]) << 8 }
+    for marca in [8, 16] as [UInt8] where marcas & marca != 0 {
+      while i < b.count, b[i] != 0 { i += 1 }
+      i += 1
+    }
+    if marcas & 2 != 0 { i += 2 }
+    guard i < b.count - 8 else { throw CocoaError(.fileReadCorruptFile) }
+    return try (Data(b[i..<(b.count - 8)]) as NSData).decompressed(using: .zlib) as Data
+  }
+}

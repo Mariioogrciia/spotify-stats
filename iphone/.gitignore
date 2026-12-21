@@ -1,0 +1,5 @@
+*.xcodeproj
+Escuchas/Info.plist
+Widgets/Info.plist
+.build
+.swiftpm

@@ -1,0 +1,45 @@
+import AppIntents
+import Observation
+
+/// A dónde se puede ir desde Siri, un widget o el Centro de control.
+enum Pantalla: String, AppEnum {
+  case inicio, historial, amigos, buscar, wrapped
+
+  static let typeDisplayRepresentation: TypeDisplayRepresentation = "Pantalla"
+  static let caseDisplayRepresentations: [Pantalla: DisplayRepresentation] = [
+    .inicio: "Inicio", .historial: "Historial", .amigos: "Amigos", .buscar: "Buscar", .wrapped: "Wrapped",
+  ]
+}
+
+@MainActor @Observable
+final class Navegador {
+  static let comun = Navegador()
+
+  var pestana = Pantalla.inicio
+  var wrapped = false
+
+  func ir(a pantalla: Pantalla) {
+    wrapped = pantalla == .wrapped
+    if pantalla != .wrapped { pestana = pantalla }
+  }
+
+  /// `com.mariioogrciia.escuchas://ir/historial`, desde los widgets.
+  func abrir(_ url: URL) {
+    if url.host() == "ir", let p = Pantalla(rawValue: url.lastPathComponent) { ir(a: p) }
+  }
+}
+
+struct AbrirPantalla: AppIntent {
+  static let title: LocalizedStringResource = "Abrir una pantalla"
+  static let supportedModes: IntentModes = .foreground
+
+  @Parameter(title: "Pantalla") var pantalla: Pantalla
+
+  init() {}
+  init(_ pantalla: Pantalla) { self.pantalla = pantalla }
+
+  @MainActor func perform() async throws -> some IntentResult {
+    Navegador.comun.ir(a: pantalla)
+    return .result()
+  }
+}

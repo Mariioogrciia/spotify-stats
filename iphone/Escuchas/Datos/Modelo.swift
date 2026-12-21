@@ -1,0 +1,263 @@
+import AppIntents
+import Nucleo
+import OSLog
+import SwiftUI
+import WidgetKit
+
+private let registro = Logger(subsystem: "com.mariioogrciia.escuchas", category: "datos")
+
+/// Todo lo que sale del historial, ya calculado.
+struct Cuentas: Sendable {
+  let historial: Historial, hoy: Momento
+  let deHoy: Resumen, semana: Resumen, mes: Resumen, esteAnio: Resumen, todo: Resumen
+  let racha: RachaActual, logros: [Logro], etapas: [Etapa], talDia: TalDia?
+
+  init(_ h: Historial, ahora: Date) {
+    historial = h
+    hoy = Reloj.hoy(ahora)
+    deHoy = h.resumen(.hoy, hoy: hoy)
+    semana = h.resumen(.semana, hoy: hoy)
+    mes = h.resumen(.mes, hoy: hoy)
+    esteAnio = h.resumen(.esteAnio, hoy: hoy)
+    todo = h.resumen(.todo, hoy: hoy)
+    racha = todo.rachaActual(hoy: hoy.dia)
+    logros = todo.logros
+    etapas = h.etapas()
+    talDia = h.talDiaComoHoy(hoy)
+  }
+
+  func resumen(_ p: Periodo) -> Resumen {
+    switch p {
+    case .hoy: deHoy
+    case .semana: semana
+    case .mes: mes
+    case .esteAnio: esteAnio
+    case .todo: todo
+    case .anio: historial.resumen(p, hoy: hoy)
+    }
+  }
+
+  func artista(_ p: Puesto) -> String { historial.artistas[p.indice] }
+  func titulo(_ c: Int) -> String { historial.canciones[c].titulo }
+  func autor(_ c: Int) -> String { historial.artistas[historial.canciones[c].artista] }
+
+  /// Una canción suya con id de Spotify, para enseñar su portada si no hay foto.
+  func cancion(de artista: Int) -> String? {
+    todo.todasLasCanciones.lazy.map { historial.canciones[$0.indice] }.first { $0.artista == artista && !$0.id.isEmpty }?.id
+  }
+
+  var instantanea: Instantanea {
+    Instantanea(
+      dia: hoy.dia, hoy: deHoy.minutos, semana: semana.minutos, esteAnio: esteAnio.minutos,
+      ultimos: (-6...0).map { (todo.porDia[hoy.dia + $0] ?? 0).minutos }, racha: racha,
+      artista: semana.todosLosArtistas.first.map(artista))
+  }
+
+  /// Lee lo de la nube, le suma lo último de Spotify y hace las cuentas, fuera del hilo principal.
+  @concurrent static func hacer(nube: Data?, recientes: [Apunte], ahora: Date) async throws -> Cuentas {
+    let paquete = try nube.map { try Paquete(json: $0.sinGzip()) }
+    return Cuentas(Historial(diario: (paquete?.diario ?? []).juntando(recientes), paquete: paquete), ahora: ahora)
+  }
+}
+
+@MainActor @Observable
+final class Modelo {
+  static let comun = Modelo()
+
+  private(set) var dentro = Sesion.comun.abierta || Demo.activa
+  private(set) var cuentas: Cuentas?
+  private(set) var usuario: Usuario?
+  private(set) var sonando: Sonando?
+  private(set) var artistas: [Plazo: [ArtistaTop]] = [:]
+  private(set) var canciones: [Plazo: [Tema]] = [:]
+  private(set) var amigos: MisAmigos?
+  private(set) var aviso: String?
+  private(set) var avisoAmigos: String?
+
+  @ObservationIgnored private var refresco: Task<Void, Never>?
+  @ObservationIgnored private var alDia = Date.distantPast
+
+  // MARK: Sesión
+
+  func entrar(_ entrada: Sesion.Entrada, vuelta: URL) async throws {
+    try await Sesion.comun.acabar(entrada, vuelta: vuelta)
+    dentro = true
+  }
+
+  func salir() {
+    refresco?.cancel()
+    refresco = nil
+    Sesion.comun.cerrar()
+    Copia.borrar()
+    Instantanea.borrar()
+    WidgetCenter.shared.reloadAllTimelines()
+    (cuentas, usuario, sonando, amigos, aviso, avisoAmigos) = (nil, nil, nil, nil, nil, nil)
+    (artistas, canciones, alDia, dentro) = ([:], [:], .distantPast, false)
+  }
+
+  private func revisarSesion() { if !Sesion.comun.abierta, !Demo.activa, dentro { salir() } }
+
+  // MARK: Historial
+
+  /// Pone todo al día. Si ya se está haciendo, espera a ese; si se hizo hace menos de un minuto, no repite.
+  func refrescar(forzar: Bool = false) async {
+    if let refresco { return await refresco.value }
+    guard dentro, forzar || alDia < .now - 60 else { return }
+    let tarea = Task { await ponerAlDia() }
+    refresco = tarea
+    await tarea.value
+    refresco = nil
+  }
+
+  private func ponerAlDia() async {
+    if let demo = Demo.paquete { return await calcular(nube: demo, recientes: []) }
+    if cuentas == nil, let copia = Copia.leer() { await calcular(nube: copia, recientes: []) }
+
+    let nube = Task { try await Nube.historial() }, recientes = Task { try await Spotify.recientes() }
+    let n = await nube.result, r = await recientes.result
+    revisarSesion()
+    guard dentro, !Task.isCancelled else { return }
+
+    let datos: Data?
+    switch n {
+    case .success(let d): datos = d
+    // Sin la nube no se enseñan solo las 50 últimas como si fueran todo: se sigue con la copia.
+    case .failure(let e):
+      aviso = e.localizedDescription
+      registro.error("Nube: \(e)")
+      datos = Copia.leer()
+      if datos == nil { return }
+    }
+    if await calcular(nube: datos, recientes: (try? r.get()) ?? []) {
+      if case .success(let d) = n {
+        if let d { Copia.guardar(d) }
+        aviso = nil
+        alDia = .now
+      }
+    }
+  }
+
+  @discardableResult
+  private func calcular(nube: Data?, recientes: [Apunte]) async -> Bool {
+    do {
+      let c = try await Cuentas.hacer(nube: nube, recientes: recientes, ahora: Demo.ahora)
+      guard dentro, !Task.isCancelled else { return false }
+      withAnimation(.smooth) { cuentas = c }
+      try? c.instantanea.guardar()
+      WidgetCenter.shared.reloadAllTimelines()
+      Atajos.updateAppShortcutParameters()
+      return true
+    } catch {
+      registro.error("Cuentas: \(error)")
+      aviso = "No se ha podido leer tu historial."
+      return false
+    }
+  }
+
+  // MARK: Spotify
+
+  func cargarTops(_ p: Plazo) async {
+    guard dentro, !Demo.activa else { return }
+    if usuario == nil { usuario = try? await Spotify.yo() }
+    guard artistas[p] == nil || canciones[p] == nil else { return }
+    do {
+      async let a = Spotify.artistas(p)
+      async let c = Spotify.canciones(p)
+      (artistas[p], canciones[p]) = try await (a, c)
+      Fotos.comun.anotar(artistas[p] ?? [])
+    } catch is CancellationError {
+    } catch let e as URLError where e.code == .cancelled {
+    } catch {
+      aviso = error.localizedDescription
+    }
+    revisarSesion()
+  }
+
+  /// Mira qué suena mientras la app está delante, sin gastar cuota de más.
+  func seguirSonando() async {
+    guard !Demo.activa else { return }
+    while dentro, !Task.isCancelled {
+      let antes = sonando?.item?.id
+      var espera = 30.0
+      do {
+        sonando = try await Spotify.sonando()
+        if let s = sonando, s.is_playing, let t = s.item {
+          // Al acabar la canción se vuelve a mirar, sin bajar de 10 s.
+          espera = min(30, max(10, Double(t.duration_ms - (s.progress_ms ?? 0)) / 1000 + 2))
+        }
+        if let antes, antes != sonando?.item?.id { Task { await refrescar() } }
+      } catch Spotify.Fallo.frenado(let hasta) {
+        espera = max(30, hasta.timeIntervalSinceNow)
+      } catch {
+        revisarSesion()
+      }
+      try? await Task.sleep(for: .seconds(espera))
+    }
+  }
+
+  // MARK: Amigos
+
+  func cargarAmigos() async {
+    guard dentro, !Demo.activa else { return }
+    do {
+      amigos = try await Nube.amigos()
+      avisoAmigos = nil
+    } catch let e as URLError where e.code == .cancelled {
+    } catch {
+      avisoAmigos = error.localizedDescription
+      revisarSesion()
+    }
+  }
+
+  func responder(_ p: Peticion, aceptar: Bool) async {
+    do {
+      try await Nube.responder(p, aceptar: aceptar)
+      await cargarAmigos()
+    } catch {
+      avisoAmigos = error.localizedDescription
+    }
+  }
+}
+
+/// Las fotos de los artistas: las de tus tops y, si no hay, la portada de una canción suya.
+@MainActor @Observable
+final class Fotos {
+  static let comun = Fotos()
+
+  private var artistas: [String: URL] = [:]
+  @ObservationIgnored private var portadas: [String: URL?] = [:]
+
+  func anotar(_ xs: [ArtistaTop]) {
+    for x in xs { if let u = x.images?.first?.url { artistas[claveNombre(x.name)] = u } }
+  }
+
+  func artista(_ nombre: String) -> URL? { artistas[claveNombre(nombre)] }
+
+  /// oEmbed no pide sesión ni gasta la cuota de la Web API.
+  func portada(_ id: String) async -> URL? {
+    if let ya = portadas[id] { return ya }
+    guard id.count == 22, !Demo.activa,
+      let url = URL(string: "https://open.spotify.com/oembed?url=spotify:track:\(id)"),
+      let (d, _) = try? await URLSession.shared.data(from: url)
+    else { return nil }
+    struct Ficha: Decodable { let thumbnail_url: URL? }
+    let foto = (try? JSONDecoder().decode(Ficha.self, from: d))?.thumbnail_url
+    portadas[id] = foto
+    return foto
+  }
+}
+
+/// Para las capturas del simulador: `DEMO_PAQUETE` (un fichero) y `DEMO_AHORA` (ms desde 1970). Solo al depurar.
+enum Demo {
+  #if DEBUG
+    private static let entorno = ProcessInfo.processInfo.environment
+    static let paquete = entorno["DEMO_PAQUETE"].flatMap { try? Data(contentsOf: URL(filePath: $0)) }
+    static var ahora: Date { entorno["DEMO_AHORA"].flatMap(Double.init).map { Date(timeIntervalSince1970: $0 / 1000) } ?? .now }
+    static let pantalla = entorno["DEMO_PANTALLA"].flatMap(Pantalla.init(rawValue:))
+  #else
+    static let paquete: Data? = nil
+    static var ahora: Date { .now }
+    static let pantalla: Pantalla? = nil
+  #endif
+  static var activa: Bool { paquete != nil }
+}

@@ -1,0 +1,112 @@
+import Foundation
+import Testing
+
+@testable import Nucleo
+
+/// Lo que da la web con los mismos datos (Datos-origen/generar.mjs).
+private struct Esperado: Decodable {
+  struct Cifras: Decodable {
+    struct Tema: Decodable { let n: String, v: Int, ms: Int }
+    struct Meta: Decodable { let titulo: String, hecho: Double, llevas: String }
+    struct Par: Decodable {
+      let nombre: String, ms: Int
+      init(from d: any Decoder) throws {
+        var c = try d.unkeyedContainer()
+        nombre = try c.decode(String.self)
+        ms = try c.decode(Int.self)
+      }
+    }
+    let anio: Int?, ms: Int, sinNombreMs: Int, entradas: Int, reproducciones: Int, saltadas: Int, artistas: Int, canciones: Int
+    let tramos: [[Int]], calor: [[Int]], topArtistas: [Par], topCanciones: [Tema]
+    let racha: Int, diaRecord: [Int], maraton: [Int], bucle: Int, logros: [Meta]
+  }
+  struct Epoca: Decodable { let artista: String, desde: Int, hasta: Int, ms: Int, totalMs: Int, veces: Int }
+  struct DeArtista: Decodable { let ms: Int, veces: Int, puesto: Int, canciones: [Int] }
+  let ahora: Double, resumenes: [Cifras], racha: RachaActual, etapas: [Epoca], ficha: DeArtista
+}
+
+struct IgualQueLaWebTests {
+  private let h: Historial, esperado: Esperado, hoy: Momento
+
+  init() throws {
+    let madrid = try #require(TimeZone(identifier: "Europe/Madrid"))
+    func datos(_ nombre: String) throws -> Data {
+      try Data(contentsOf: #require(Bundle.module.url(forResource: nombre, withExtension: "json", subdirectory: "Datos")))
+    }
+    h = Historial(try Paquete(json: datos("paquete")), zona: madrid)
+    esperado = try JSONDecoder().decode(Esperado.self, from: datos("esperado"))
+    hoy = Reloj.hoy(Date(timeIntervalSince1970: esperado.ahora / 1000), zona: madrid)
+  }
+
+  private func nombre(_ a: Int) -> String {
+    h.artistas[a].trimmingCharacters(in: .whitespaces).precomposedStringWithCanonicalMapping
+  }
+
+  @Test func `el resumen de todo y de cada año da lo mismo que en la web`() {
+    for e in esperado.resumenes {
+      let r = h.resumen(e.anio.map(Periodo.anio) ?? .todo, hoy: hoy)
+      #expect(r.ms == e.ms)
+      #expect(r.sinNombreMs == e.sinNombreMs)
+      #expect(r.entradas == e.entradas)
+      #expect(r.reproducciones == e.reproducciones)
+      #expect(r.saltadas == e.saltadas)
+      #expect(r.artistas == e.artistas)
+      #expect(r.canciones == e.canciones)
+      #expect(r.tramos.map { [$0.clave, $0.ms] } == e.tramos)
+      #expect(r.calor == e.calor)
+      #expect(r.todosLosArtistas.prefix(5).map { nombre($0.indice) } == e.topArtistas.map(\.nombre))
+      #expect(r.todosLosArtistas.prefix(5).map(\.ms) == e.topArtistas.map(\.ms))
+      #expect(r.todasLasCanciones.prefix(5).map(\.veces) == e.topCanciones.map(\.v))
+      #expect(r.todasLasCanciones.prefix(5).map(\.ms) == e.topCanciones.map(\.ms))
+      #expect(r.racha?.dias == e.racha)
+      #expect([r.diaRecord?.dia, r.diaRecord?.ms].compactMap(\.self) == e.diaRecord)
+      #expect([r.maraton?.ms, r.maraton?.canciones].compactMap(\.self) == e.maraton)
+      #expect(r.bucle?.veces ?? 0 == e.bucle)
+    }
+  }
+
+  @Test func `los logros y la racha dan lo mismo que en la web`() {
+    let r = h.resumen(.todo, hoy: hoy)
+    #expect(r.rachaActual(hoy: hoy.dia) == esperado.racha)
+    for (mio, suyo) in zip(r.logros, esperado.resumenes[0].logros) {
+      #expect(mio.titulo == suyo.titulo)
+      #expect(abs(mio.hecho - suyo.hecho) < 1e-9)
+      #expect(mio.llevas == suyo.llevas)
+    }
+  }
+
+  @Test func `las etapas y la ficha de un artista dan lo mismo que en la web`() throws {
+    let xs = h.etapas()
+    #expect(xs.map { nombre($0.artista) } == esperado.etapas.map(\.artista))
+    #expect(xs.map { [$0.desde, $0.hasta, $0.ms, $0.totalMs, $0.veces] } == esperado.etapas.map { [$0.desde, $0.hasta, $0.ms, $0.totalMs, $0.veces] })
+    let quevedo = try #require(h.buscarArtistas("quevedo").first)
+    let f = try #require(h.ficha(de: quevedo.indice))
+    #expect([f.ms, f.veces, f.puesto] == [esperado.ficha.ms, esperado.ficha.veces, esperado.ficha.puesto])
+    #expect(f.canciones.prefix(5).map(\.veces) == esperado.ficha.canciones)
+  }
+
+  @Test func `se encuentra a un artista sin poner tildes`() {
+    #expect(h.buscarArtistas("rosalia").map { nombre($0.indice) } == ["ROSALÍA"])
+    #expect(h.buscarArtistas("bjork").count == 1)
+  }
+}
+
+struct PiezasTests {
+  @Test(arguments: [[-1, 1969, 12, 31], [0, 1970, 1, 1], [11_016, 2000, 2, 29], [20_808, 2026, 12, 21]])
+  func `el día desde 1970 y la fecha van y vuelven`(x: [Int]) {
+    let f = fechaCivil(x[0])
+    #expect([f.anio, f.mes, f.dia] == Array(x.dropFirst()))
+    #expect(diaCivil(x[1], x[2], x[3]) == x[0])
+  }
+
+  @Test func `lo último de Spotify no se repite en el diario`() {
+    let ya = [Apunte(f: 1000, d: 5, n: "A", a: "B", id: "1"), Apunte(f: 200_000, d: 5, n: "C", a: "B", id: "2", m: 3)]
+    let nuevo = [ya[0], Apunte(f: 220_000, d: 5, n: "C", a: "B", id: "2"), Apunte(f: 900_000, d: 5, n: "D", a: "B", id: "3")]
+    #expect(ya.juntando(nuevo).map(\.f) == [1000, 200_000, 900_000])
+  }
+
+  @Test func `un paquete que no cuadra se rechaza`() {
+    let json = #"{"v":1,"diario":[],"historial":{"canciones":["a"],"artistaDe":{"$t":"Uint32Array","b":"BQAAAA=="},"ids":[""],"artistas":["x"],"t":{"$t":"Uint32Array","b":""},"ms":{"$t":"Uint32Array","b":""},"c":{"$t":"Uint32Array","b":""},"pt":{"$t":"Uint32Array","b":""},"pms":{"$t":"Uint32Array","b":""}}}"#
+    #expect(throws: Paquete.Fallo.self) { try Paquete(json: Data(json.utf8)) }
+  }
+}

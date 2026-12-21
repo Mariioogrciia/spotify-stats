@@ -1,0 +1,72 @@
+# La app nativa de iPhone (iphone/): pruebas, capturas en el simulador e IPA sin firmar.
+name: iPhone (nativa)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [app-iphone-nativa]
+    paths: ['iphone/**', '.github/workflows/iphone.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  iphone:
+    runs-on: macos-26
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: iphone
+    env:
+      SPOTIFY_CLIENT_ID: ${{ vars.VITE_SPOTIFY_CLIENT_ID || secrets.VITE_SPOTIFY_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Pruebas del núcleo
+        run: swift test --package-path Nucleo
+      - name: Proyecto de Xcode
+        run: |
+          test -n "$SPOTIFY_CLIENT_ID" || echo "::warning::Falta VITE_SPOTIFY_CLIENT_ID: la app no podrá entrar con Spotify"
+          brew install xcodegen
+          xcodegen
+      - name: Compilar para el simulador
+        run: |
+          set -o pipefail
+          xcodebuild -project Escuchas.xcodeproj -scheme Escuchas -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/sim" CODE_SIGNING_ALLOWED=NO build | grep -E '(error|warning):|BUILD' | sort -u
+      - name: Capturas
+        run: |
+          ID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | test("^iPhone [0-9]+ Pro$"))][0].udid')
+          xcrun simctl boot "$ID"
+          xcrun simctl bootstatus "$ID" -b
+          xcrun simctl status_bar "$ID" override --time 9:41 --batteryState charged --batteryLevel 100
+          xcrun simctl install "$ID" "$RUNNER_TEMP"/sim/Build/Products/Debug-iphonesimulator/Escuchas.app
+          mkdir -p "$RUNNER_TEMP/salida"
+          export SIMCTL_CHILD_DEMO_PAQUETE="$PWD/Nucleo/Tests/NucleoTests/Datos/paquete.json"
+          export SIMCTL_CHILD_DEMO_AHORA=$(jq -r .ahora Nucleo/Tests/NucleoTests/Datos/esperado.json)
+          for modo in light dark; do
+            xcrun simctl ui "$ID" appearance $modo
+            for pantalla in inicio historial buscar wrapped; do
+              SIMCTL_CHILD_DEMO_PANTALLA=$pantalla xcrun simctl launch --terminate-running-process "$ID" com.mariioogrciia.escuchas
+              sleep 7
+              xcrun simctl io "$ID" screenshot "$RUNNER_TEMP/salida/$pantalla-$modo.png"
+            done
+          done
+      - name: IPA sin firmar
+        run: |
+          set -o pipefail
+          xcodebuild -project Escuchas.xcodeproj -scheme Escuchas -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Escuchas.xcarchive" CODE_SIGNING_ALLOWED=NO \
+            SPOTIFY_CLIENT_ID="$SPOTIFY_CLIENT_ID" CURRENT_PROJECT_VERSION="${{ github.run_number }}" archive | grep -E 'error:|ARCHIVE'
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$RUNNER_TEMP/Escuchas.xcarchive/Products/Applications/Escuchas.app" "$RUNNER_TEMP/ipa/Payload/"
+          cd "$RUNNER_TEMP/ipa" && zip -qr "$RUNNER_TEMP/salida/escuchas-iphone-sin-firmar.ipa" Payload
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: escuchas-iphone
+          path: ${{ runner.temp }}/salida/
+          if-no-files-found: warn
