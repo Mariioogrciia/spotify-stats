@@ -22,6 +22,7 @@ import { state } from '../store';
 import { conPunto, cuantos, esc, icon } from '../ui';
 import { credito, esperarNube, explicacion, foto, FUERA, movimiento, mv, rk, tile, verTodo } from './piezas';
 import { comparar, type Unidad } from '../comparar';
+import { activarIdeas, elDia, htmlBuscador, htmlDia, htmlEtapas, olvidarDia, pintarDia, pintarEtapas } from './ideas';
 
 const PRIVACIDAD = 'https://www.spotify.com/es/account/privacy/';
 const ACEPTA = '.zip,.json,application/zip,application/json';
@@ -259,7 +260,7 @@ async function procesar(vista: HTMLElement, cuenta: string, ficheros: File[]) {
 
 // ---------- Con historial ----------
 
-const PESTANAS: Pestanas = [['resumen', 'Resumen'], ['artistas', 'Artistas'], ['canciones', 'Canciones'], ['comparar', 'Comparar'], ['cuando', 'Cuándo'], ['como', 'Cómo'], ['logros', 'Logros'], ['podcast', 'Pódcast']];
+const PESTANAS: Pestanas = [['resumen', 'Resumen'], ['artistas', 'Artistas'], ['etapas', 'Etapas'], ['canciones', 'Canciones'], ['comparar', 'Comparar'], ['cuando', 'Cuándo'], ['como', 'Cómo'], ['logros', 'Logros'], ['podcast', 'Pódcast']];
 
 function pintarDatos(vista: HTMLElement, cuenta: string, h: Historial, mensaje: string) {
   if (anioElegido !== null && !h.anios.includes(anioElegido)) anioElegido = null;
@@ -285,10 +286,12 @@ function pintarDatos(vista: HTMLElement, cuenta: string, h: Historial, mensaje: 
       <button class="btn btn-ink" type="button" id="wr-abrir">VER TU WRAPPED</button></section>
     <section class="card" id="cartel" data-pest="artistas">
       <div class="sec-head"><div><h2 id="cartel-h">Tu cartel histórico</h2><p>Los artistas a los que más minutos has dado, con sus minutos.</p></div><button class="more" type="button" id="ver-art" aria-controls="art-100" aria-expanded="false" hidden></button></div>
+      ${htmlBuscador()}
       <ol class="tiles big" id="t1"></ol>
       <ol class="tiles small" id="t2"></ol>
       <ol class="lista100" id="art-100" hidden></ol>
     </section>
+    ${htmlEtapas()}
     <section class="card" id="cmp-card" data-pest="comparar" aria-labelledby="cmp-h">
       <div class="sec-head"><div><h2 id="cmp-h">Este mes frente al anterior</h2><p id="cmp-p"></p></div>
         <div class="seg seg-mini" role="group" aria-label="Comparar" id="cmp-seg">${([['semana', 'Semana'], ['mes', 'Mes'], ['anio', 'Año']] as const).map(([k, l]) =>
@@ -307,6 +310,7 @@ function pintarDatos(vista: HTMLElement, cuenta: string, h: Historial, mensaje: 
     <section class="card" id="cal-card" data-pest="cuando">
       <div class="sec-head"><div><h2 id="cal-h"></h2><p id="cal-p"></p></div></div>
       <figure class="chart cal"><div id="cal"></div>${leyendaCalor()}<figcaption id="cal-cap"></figcaption><div id="cal-tabla"></div></figure>
+      ${htmlDia()}
     </section>
     <section class="card" id="carrera-card" data-pest="artistas" hidden>
       <div class="sec-head"><div><h2>La carrera de tus artistas</h2><p id="carrera-p"></p></div></div>
@@ -358,6 +362,7 @@ function pintarDatos(vista: HTMLElement, cuenta: string, h: Historial, mensaje: 
     <div class="borrar" id="borrar-zona"></div>
     ${credito()}`;
   activarPestanas(vista, 'historial', PESTANAS);
+  activarIdeas(vista, () => (cargado?.cuenta === cuenta ? cargado.h : h));
 
   const q = (id: string) => vista.querySelector<HTMLElement>(`#${id}`)!;
   const input = q('fichero') as HTMLInputElement;
@@ -457,7 +462,8 @@ function pintarAnio(vista: HTMLElement, h: Historial, ver: Ver) {
   pintarComo(vista, r, h);
   pintarHimnos(vista, r, h, vigente, ver.can);
   pintarCuriosidades(q('facts'), r, h, vigente);
-  pintarCalendario(vista, r);
+  pintarDias(vista, r, h);
+  pintarEtapas(vista, h, r.anio);
   pintarCarrera(vista, r, h);
   pintarDescubrimientos(vista, r, h);
   pintarRecords(q('records'), r, h, vigente);
@@ -883,11 +889,27 @@ const duracion = (ms: number) => {
   return hh ? `${cuantos(hh, 'hora', 'horas')}${mm ? ` y ${mm} min` : ''}` : minutos(m);
 };
 
-/** El año día a día: el elegido o, en «Todo», el más reciente. */
-function pintarCalendario(vista: HTMLElement, r: Resumen) {
+/** El calendario y, debajo, qué sonó el día que se pulse. En «Todo», elegir un día de otro año trae su calendario. */
+function pintarDias(vista: HTMLElement, r: Resumen, h: Historial) {
+  const anioDe = (dia: number) => new Date(dia * 864e5).getUTCFullYear();
+  const dias = [...r.porDia].filter(([, ms]) => ms > 0).map(([d]) => d).sort((a, b) => a - b);
+  let visto: number | undefined;
+  const marcar = (dia: number) => {
+    if (anioDe(dia) !== visto) { visto = anioDe(dia); pintarCalendario(vista, r, visto); }
+    const cal = vista.querySelector<HTMLElement>('#cal')!;
+    cal.dataset.sel = String(dia);
+    cal.querySelectorAll<SVGElement>('[data-d]').forEach((c) => c.classList.toggle('sel', c.dataset.d === String(dia)));
+  };
+  pintarDia(vista, h, dias, marcar);
+  const dia = elDia();
+  if (dia === null) pintarCalendario(vista, r); else marcar(dia);
+}
+
+/** El año día a día: el elegido o, en «Todo», el más reciente (o `otro`). */
+function pintarCalendario(vista: HTMLElement, r: Resumen, otro?: number) {
   const q = (id: string) => vista.querySelector<HTMLElement>(`#${id}`)!;
   const claves = [...r.porDia.keys()], d0 = Math.min(...claves), d1 = Math.max(...claves);
-  const anio = r.anio ?? new Date(d1 * 864e5).getUTCFullYear();
+  const anio = r.anio ?? otro ?? new Date(d1 * 864e5).getUTCFullYear();
   const ini = Date.UTC(anio, 0, 1) / 864e5, fin = Date.UTC(anio + 1, 0, 1) / 864e5;
   // Si el año está a medias (el primero o el de ahora), se cuentan solo los días que cubre el historial.
   const primero = Math.max(ini, d0), ultimo = Math.min(fin - 1, d1);
@@ -1089,6 +1111,7 @@ function pintarBorrar(vista: HTMLElement, cuenta: string) {
     }
     cargado = montar(cuenta, null, [], versionDiario());
     anioElegido = null;
+    olvidarDia();
     if (!enHistorial(vista)) return;
     pintar(vista, cuenta, hecho(hayNube() ? 'Borrado: tu historial ya no está ni en este dispositivo ni en la nube.' : 'Borrado: tu historial ya no está en este navegador.'));
     window.scrollTo({ top: 0 });

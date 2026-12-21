@@ -100,7 +100,11 @@ export function columnas(el: HTMLElement, items: Columna[], o: OpcionesColumnas)
       s += `<g class="col" data-tip="${esc(d.tip)}"><rect class="hit" x="${banda * i + 1}" y="0" width="${Math.max(0, banda - 2)}" height="${base}" rx="4" fill="transparent"/>`;
       if (hh > 0.5) s += `<path class="m" fill="${o.marca}" d="M${x} ${base}V${y + r}Q${x} ${y} ${x + r} ${y}H${x + bw - r}Q${x + bw} ${y} ${x + bw} ${y + r}V${base}Z"/>`;
       s += '</g>';
-      if (o.cifras.has(i)) s += `<text class="vl" x="${cx}" y="${y - 7}" text-anchor="middle" fill="${o.valor}">${esc(o.formato(d.valor))}</text>`;
+      if (o.cifras.has(i)) {
+        // En la primera o la última columna, la cifra se corre lo justo para no salirse del gráfico (unos 8 px por letra).
+        const txt = o.formato(d.valor), medio = Math.min(W / 2, txt.length * 4);
+        s += `<text class="vl" x="${Math.min(W - medio, Math.max(medio, cx))}" y="${y - 7}" text-anchor="middle" fill="${o.valor}">${esc(txt)}</text>`;
+      }
       const lab = o.etiqueta(i);
       if (lab) s += `<text class="xl" x="${cx}" y="${H - 6}" text-anchor="middle" fill="${o.eje}">${esc(lab)}</text>`;
     });
@@ -191,6 +195,7 @@ export const leyendaCalor = () =>
 const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
 /** `porDia`: ms de cada día (días desde 1970, en hora local). Pinta el año `anio` en `el`. */
+/** Con `el.dataset.sel` (un día) se marca ese cuadro; cada uno lleva su día en data-d. */
 /** `cubre`: los días (primero y último) que cubre el historial; los de fuera van sin rellenar. */
 export function calendario(el: HTMLElement, porDia: Map<number, number>, anio: number, titulo: string, fechaDe: (dia: number) => string, cubre: [number, number]) {
   instalarTip();
@@ -228,7 +233,7 @@ export function calendario(el: HTMLElement, porDia: Map<number, number>, anio: n
         s += `<rect x="${x + 1.5}" y="${y + 1.5}" width="${Math.max(0, cw - 3)}" height="${Math.max(0, cw - 3)}" rx="2" fill="none" stroke="var(--line)"/>`;
         continue;
       }
-      s += `<rect class="c" data-tip="${esc(`${minutos(v / 60000)}|${fechaDe(d)}`)}" x="${x + 1}" y="${y + 1}" width="${Math.max(0, cw - 2)}" height="${Math.max(0, cw - 2)}" rx="2" fill="var(--heat-${nivel(v)})"/>`;
+      s += `<rect class="c${el.dataset.sel === String(d) ? ' sel' : ''}" data-d="${d}" data-tip="${esc(`${minutos(v / 60000)}|${fechaDe(d)}`)}" x="${x + 1}" y="${y + 1}" width="${Math.max(0, cw - 2)}" height="${Math.max(0, cw - 2)}" rx="2" fill="var(--heat-${nivel(v)})"/>`;
     }
     el.innerHTML = `${s}</svg>`;
   };
