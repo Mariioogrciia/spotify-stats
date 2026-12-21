@@ -139,6 +139,12 @@ private struct Minutos: View {
   let resumen: Resumen
   @State private var elegido: String?
 
+  /// Como mucho cinco, para que no se pisen, y siempre la última: con nombres, Charts las pone todas.
+  private var etiquetas: [String] {
+    let claves = resumen.tramos.map(\.clave), salto = max(1, (claves.count + 4) / 5)
+    return claves.reversed().enumerated().filter { $0.offset % salto == 0 }.map { nombre($0.element) }
+  }
+
   private func nombre(_ clave: Int) -> String { resumen.unidad == .anio ? String(clave) : nombreMes(clave, corto: true) }
 
   var body: some View {
@@ -148,12 +154,18 @@ private struct Minutos: View {
         if let visto { Text("\(nombre(visto.clave)): \(visto.ms.minutos.enHoras)").foregroundStyle(.secondary).monospacedDigit() }
       }
       Chart(resumen.tramos) { t in
-        BarMark(x: .value("Periodo", nombre(t.clave)), y: .value("Minutos", t.ms.minutos))
+        BarMark(x: .value("Periodo", nombre(t.clave)), y: .value("Horas", Double(t.ms) / 3_600_000))
           .foregroundStyle(t.clave == visto?.clave ? Color.acento : Color.tinta.opacity(0.3))
           .cornerRadius(5)
       }
       .chartXSelection(value: $elegido)
-      .chartXAxis { AxisMarks(values: .automatic(desiredCount: 5)) { _ in AxisValueLabel() } }
+      .chartXAxis { AxisMarks(values: etiquetas) { _ in AxisValueLabel() } }
+      .chartYAxis {
+        AxisMarks(values: .automatic(desiredCount: 4)) { v in
+          AxisGridLine()
+          AxisValueLabel { if let h = v.as(Double.self) { Text("\(h.formatted()) h") } }
+        }
+      }
       .frame(height: 190)
       .sensoryFeedback(.selection, trigger: elegido)
     }
