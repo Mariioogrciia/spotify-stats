@@ -61,17 +61,41 @@ jobs:
             xcrun simctl ui "$ID" appearance $modo
             for p in inicio historial buscar; do foto "$p-$modo" ${D}_PANTALLA=$p; done
             for r in artista etapas logros ranking; do foto "$r-$modo" ${D}_PANTALLA=historial ${D}_RUTA=$r; done
-            for n in 0 1 2 3 4 5; do foto "wrapped$n-$modo" ${D}_PANTALLA=wrapped ${D}_PAGINA=$n; done
+            foto "coleccion-$modo" ${D}_PANTALLA=wrapped
           done
+          # El Wrapped lleva sus propios colores: es igual en claro y en oscuro.
+          for n in 0 1 2 3 4 5 6; do foto "mes$n" ${D}_PANTALLA=wrapped ${D}_REPASO=mes ${D}_PAGINA=$n; done
+          for n in 0 2; do foto "anio$n" ${D}_PANTALLA=wrapped ${D}_REPASO=anio ${D}_PAGINA=$n; done
+          foto compartir ${D}_PANTALLA=wrapped ${D}_REPASO=mes ${D}_PAGINA=6 ${D}_COMPARTIR=1
           env -u ${D}_PAQUETE bash -c 'xcrun simctl launch --terminate-running-process "$0" com.mariioogrciia.escuchas -AppleLanguages "(es)" -AppleLocale es_ES' "$ID"
           sleep 5
           xcrun simctl io "$ID" screenshot "$RUNNER_TEMP/salida/entrar.png"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: escuchas-capturas
+          path: ${{ runner.temp }}/salida/
+          if-no-files-found: warn
+
+  # Aparte y a la vez, para no esperar a las capturas.
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: iphone
+    env:
+      SPOTIFY_CLIENT_ID: ${{ vars.VITE_SPOTIFY_CLIENT_ID || secrets.VITE_SPOTIFY_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Proyecto de Xcode
+        run: brew install xcodegen && xcodegen
       - name: IPA sin firmar
         run: |
           bash compilar.sh xcodebuild -project Escuchas.xcodeproj -scheme Escuchas -configuration Release -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/Escuchas.xcarchive" CODE_SIGNING_ALLOWED=NO \
             SPOTIFY_CLIENT_ID="$SPOTIFY_CLIENT_ID" CURRENT_PROJECT_VERSION="${{ github.run_number }}" archive
-          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          mkdir -p "$RUNNER_TEMP/ipa/Payload" "$RUNNER_TEMP/salida"
           cp -R "$RUNNER_TEMP/Escuchas.xcarchive/Products/Applications/Escuchas.app" "$RUNNER_TEMP/ipa/Payload/"
           cd "$RUNNER_TEMP/ipa" && zip -qr "$RUNNER_TEMP/salida/escuchas-iphone-sin-firmar.ipa" Payload
       - uses: actions/upload-artifact@v4

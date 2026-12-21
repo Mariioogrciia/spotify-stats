@@ -96,6 +96,27 @@ struct IgualQueLaWebTests {
     #expect(h.buscarArtistas("rosalia").map { nombre($0.indice) } == ["ROSALÍA"])
     #expect(h.buscarArtistas("bjork").count == 1)
   }
+
+  @Test func `el Wrapped de un mes sale al acabar y el del año en diciembre`() {
+    let noviembre = Reloj.hoy(Date(timeIntervalSince1970: 1_795_000_000), zona: .gmt)
+    let xs = h.repasos(hoy: noviembre)
+    #expect(xs.first == .mes(2026 * 12 + 9))
+    #expect(!xs.contains(.anio(2026)))
+    #expect(xs.contains(.anio(2025)))
+    #expect(h.repasos(hoy: Reloj.hoy(Date(timeIntervalSince1970: 1_796_700_000), zona: .gmt)).first == .anio(2026))
+  }
+
+  @Test func `los doce meses de un año suman lo mismo que el año`() {
+    let meses = (0..<12).map { h.resumen(.unMes(2025 * 12 + $0), hoy: hoy).ms }
+    #expect(meses.reduce(0, +) == h.resumen(.anio(2025), hoy: hoy).ms)
+  }
+
+  @Test func `cada artista es novedad en un solo año, y en el primero no hay novedades`() {
+    let anios = h.anios.sorted()
+    #expect(h.novedades(.anio(anios[0]), hoy: hoy).isEmpty)
+    let nuevos = anios.flatMap { h.novedades(.anio($0), hoy: hoy).map(\.indice) }
+    #expect(Set(nuevos).count == nuevos.count)
+  }
 }
 
 struct PiezasTests {

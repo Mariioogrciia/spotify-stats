@@ -4,7 +4,17 @@ import SwiftUI
 
 struct ArtistaPantalla: View {
   @Environment(Modelo.self) private var modelo
-  let indice: Int
+  @State private var compartiendo: Compartible?
+  /// El nombre con el que se abrió: al recalcular el historial, los índices pueden cambiar.
+  @State private var clave: String?
+  private let alAbrir: Int
+
+  init(indice: Int) { alAbrir = indice }
+
+  private var indice: Int {
+    guard let clave, let xs = modelo.cuentas?.historial.artistas, !(xs.indices.contains(alAbrir) && xs[alAbrir] == clave) else { return alAbrir }
+    return xs.firstIndex(of: clave) ?? -1
+  }
 
   var body: some View {
     if let c = modelo.cuentas, c.historial.artistas.indices.contains(indice), let f = c.historial.ficha(de: indice) {
@@ -60,8 +70,10 @@ struct ArtistaPantalla: View {
       .fondoEscuchas()
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
-        ShareLink(item: "Llevo \(f.ms.minutos.enHoras) escuchando a \(nombre). Es mi nº \(f.puesto) en Escuchas.")
+        Button("Compartir", systemImage: "square.and.arrow.up") { compartiendo = .artista(indice) }
       }
+      .sheet(item: $compartiendo) { CompartirHoja(que: $0) }
+      .onAppear { if clave == nil { clave = nombre } }
     } else {
       ContentUnavailableView("Este artista ya no está en tu historial", systemImage: "music.microphone")
     }
@@ -157,8 +169,8 @@ struct Buscar: View {
 
   @ViewBuilder private func resultados(_ c: Cuentas) -> some View {
     let vacio = texto.trimmingCharacters(in: .whitespaces).isEmpty
-    let artistas = vacio ? Array(c.esteAnio.todosLosArtistas.prefix(12)) : c.historial.buscarArtistas(texto)
-    let canciones = vacio ? [] : c.historial.buscarCanciones(texto)
+    let artistas = vacio ? Array(c.esteAnio.todosLosArtistas.prefix(12)) : c.historial.buscarArtistas(texto, entre: c.todo.todosLosArtistas)
+    let canciones = vacio ? [] : c.historial.buscarCanciones(texto, entre: c.todo.todasLasCanciones)
     if !vacio, artistas.isEmpty, canciones.isEmpty {
       ContentUnavailableView.search(text: texto)
     } else {

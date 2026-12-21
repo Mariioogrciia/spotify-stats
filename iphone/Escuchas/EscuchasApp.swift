@@ -37,7 +37,7 @@ struct Principal: View {
     .tabBarMinimizeBehavior(.onScrollDown)
     .tabViewBottomAccessory { BarraSonando() }
     .sensoryFeedback(.selection, trigger: navegador.pestana)
-    .fullScreenCover(isPresented: $navegador.wrapped) { WrappedPantalla() }
+    .fullScreenCover(isPresented: $navegador.wrapped) { Coleccion() }
     // Al volver a la app se pone al día; al salir, se deja de mirar qué suena.
     .task(id: fase) {
       guard fase == .active else { return }

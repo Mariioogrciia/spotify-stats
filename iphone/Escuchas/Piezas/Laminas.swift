@@ -1,0 +1,148 @@
+import Nucleo
+import SwiftUI
+
+extension Repaso {
+  /// Para recordar cuál se ha visto.
+  var clave: String {
+    switch self {
+    case .mes(let k): "m\(k)"
+    case .anio(let a): "a\(a)"
+    }
+  }
+
+  /// «noviembre de 2026» o «2026».
+  var nombre: String {
+    switch self {
+    case .mes(let k): nombreMes(k)
+    case .anio(let a): String(a)
+    }
+  }
+
+  var color: Color {
+    switch self {
+    case .mes(let k): [Color.azul, .rosa, .marca, .rojo][k % 4]
+    case .anio: .noche
+    }
+  }
+
+  var sobreColor: Color { [Color.marca, .rosa].contains(color) ? .noche : .white }
+}
+
+/// La portada de un Wrapped, como la funda de un disco.
+struct Funda: View {
+  let repaso: Repaso
+  var detras = false
+
+  var body: some View {
+    GeometryReader { g in
+      let l = g.size.width
+      ZStack(alignment: .topLeading) {
+        repaso.color
+        ForEach([1.3, 1.0, 0.7], id: \.self) { r in
+          Circle().stroke(repaso.sobreColor.opacity(0.16), lineWidth: l * 0.07).frame(width: l * r, height: l * r).position(x: l * 0.85, y: l * 0.2)
+        }
+        VStack(alignment: .leading, spacing: -l * 0.03) {
+          Text("ESCUCHAS.").font(.system(size: l * 0.07, weight: .black)).fontWidth(.compressed)
+          Spacer(minLength: 0)
+          switch repaso {
+          case _ where detras: grande("MI MÚSICA", l * 0.2)
+          case .mes(let k):
+            grande(soloMes(k).uppercased(), l * 0.36)
+            grande(String(k / 12), l * 0.17)
+          case .anio(let a):
+            grande("MI AÑO", l * 0.17)
+            grande(String(a), l * 0.5)
+          }
+        }
+        .foregroundStyle(repaso.sobreColor)
+        .padding(l * 0.07)
+      }
+    }
+    .aspectRatio(1, contentMode: .fit)
+    .clipped()
+    .dynamicTypeSize(.large)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel("Wrapped de \(repaso.nombre)")
+  }
+
+  private func grande(_ texto: String, _ cuerpo: CGFloat) -> some View {
+    Text(texto).font(.system(size: cuerpo, weight: .black)).fontWidth(.compressed).lineLimit(1).minimumScaleFactor(0.3)
+  }
+}
+
+/// La cara de un vinilo, con la foto en la galleta.
+struct CaraDisco: View {
+  let color: Color, foto: UIImage?
+
+  var body: some View {
+    GeometryReader { g in
+      let l = g.size.width
+      ZStack {
+        Color(claro: 0x0D0D10, oscuro: 0x0D0D10)
+        ForEach(0..<14, id: \.self) { i in
+          Circle().stroke(.white.opacity(i % 4 == 0 ? 0.16 : 0.07), lineWidth: 1).padding(l * (0.03 + 0.021 * Double(i)))
+        }
+        // El brillo de los surcos, que delata que gira.
+        AngularGradient(colors: [.clear, .white.opacity(0.28), .clear, .clear, .white.opacity(0.2), .clear, .clear], center: .center)
+        Group {
+          if let foto { Image(uiImage: foto).resizable().scaledToFill() } else { color }
+        }
+        .frame(width: l * 0.36, height: l * 0.36).clipShape(.circle)
+        Circle().fill(Color(claro: 0x0D0D10, oscuro: 0x0D0D10)).frame(width: l * 0.035)
+      }
+      .frame(width: l, height: l)
+      .clipShape(.circle)
+    }
+    .aspectRatio(1, contentMode: .fit)
+  }
+}
+
+struct CaraCromo: View {
+  let nombre: String, detalle: String, foto: UIImage?, color: Color
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Retrato(foto: foto, inicial: nombre).frame(width: 236, height: 236).clipShape(.rect(cornerRadius: 12))
+      Text(nombre).font(.system(size: 54, weight: .black)).fontWidth(.compressed).lineLimit(1).minimumScaleFactor(0.4)
+      Text(detalle).font(.system(size: 15, weight: .semibold))
+      Spacer(minLength: 0)
+    }
+    .foregroundStyle(.white)
+    .padding(12)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    .background(LinearGradient(colors: [color, .noche], startPoint: .topLeading, endPoint: .bottomTrailing))
+    .overlay { RoundedRectangle(cornerRadius: 15).strokeBorder(Color.marca, lineWidth: 5) }
+    .dynamicTypeSize(.large)
+  }
+}
+
+struct DorsoCromo: View {
+  var body: some View {
+    ZStack {
+      Color.noche
+      ForEach([1.2, 0.9, 0.6, 0.3], id: \.self) { Circle().stroke(Color.marca, lineWidth: 16).scaleEffect($0) }
+      Text("ESCUCHAS.").font(.system(size: 58, weight: .black)).fontWidth(.compressed).foregroundStyle(.white).padding(8).background(Color.rojo)
+    }
+    .clipped()
+    .dynamicTypeSize(.large)
+  }
+}
+
+/// Una foto ya descargada o, si no la hay, la inicial.
+struct Retrato: View {
+  let foto: UIImage?, inicial: String
+
+  var body: some View {
+    Color.marca.overlay {
+      if let foto {
+        Image(uiImage: foto).resizable().scaledToFill()
+      } else {
+        GeometryReader { g in
+          Text(inicial.prefix(1).uppercased()).font(.system(size: g.size.height * 0.85, weight: .black)).fontWidth(.compressed)
+            .foregroundStyle(Color.noche).frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+      }
+    }
+    .clipped()
+  }
+}

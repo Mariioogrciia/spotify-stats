@@ -42,15 +42,10 @@ struct BarraSonando: View {
 struct SonandoPantalla: View {
   @Environment(Modelo.self) private var modelo
   let tema: Tema
+  @State private var compartiendo: Compartible?
 
   /// Cuántas veces la has puesto tú, según tu historial.
-  private var veces: Int? {
-    guard let c = modelo.cuentas else { return nil }
-    let titulo = claveNombre(tema.name), autor = claveNombre(tema.artists?.first?.name ?? "")
-    return c.todo.todasLasCanciones.first {
-      claveNombre(c.titulo($0.indice)) == titulo && claveNombre(c.autor($0.indice)) == autor
-    }?.veces
-  }
+  private var veces: Int? { modelo.cuentas?.puesto(de: tema)?.veces }
 
   var body: some View {
     VStack(spacing: 22) {
@@ -64,12 +59,13 @@ struct SonandoPantalla: View {
       if let url = tema.enlace {
         HStack {
           Link(destination: url) { Label("Abrir Spotify", systemImage: "arrow.up.forward.app").padding(6) }.buttonStyle(.glassProminent)
-          ShareLink(item: url) { Label("Compartir", systemImage: "square.and.arrow.up").labelStyle(.iconOnly).padding(6) }.buttonStyle(.glass)
+          Button { compartiendo = .tema(tema) } label: { Label("Compartir", systemImage: "square.and.arrow.up").labelStyle(.iconOnly).padding(6) }.buttonStyle(.glass)
         }
       }
       Image("Spotify").resizable().scaledToFit().frame(height: 22).accessibilityLabel("Spotify")
     }
     .padding(28)
+    .sheet(item: $compartiendo) { CompartirHoja(que: $0) }
     .presentationDetents([.large])
     .presentationDragIndicator(.visible)
   }

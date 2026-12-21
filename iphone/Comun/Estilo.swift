@@ -8,6 +8,10 @@ extension Color {
   /// Lo alto de cada pantalla: amarillo en claro y violeta en oscuro (el amarillo, oscurecido, sale verdoso).
   static let resplandor = Color(claro: 0xFFDB7A, oscuro: 0x3D2F86)
   static let sobreMarca = Color(claro: 0x17154A, oscuro: 0x17154A)
+  static let noche = Color(claro: 0x17154A, oscuro: 0x17154A)
+  static let rosa = Color(claro: 0xFF7AB6, oscuro: 0xFF7AB6)
+  static let azul = Color(claro: 0x2443FF, oscuro: 0x2443FF)
+  static let rojo = Color(claro: 0xD42A24, oscuro: 0xD42A24)
   static let tinta = Color(claro: 0x17154A, oscuro: 0xF6F4FF)
   static let acento = Color(claro: 0xC4213F, oscuro: 0xFF6BAE)
 

@@ -90,10 +90,11 @@ public struct Historial: Sendable {
   }
 
   /// Los artistas cuyo nombre lleva `texto`: antes los que empiezan por él y, a igualdad, los de más minutos.
-  public func buscarArtistas(_ texto: String, maximo: Int = 30) -> [Puesto] {
+  /// `entre`: los de todo el historial, si ya están contados, para no repetir la cuenta con cada letra.
+  public func buscarArtistas(_ texto: String, entre: [Puesto]? = nil, maximo: Int = 30) -> [Puesto] {
     let q = llano(texto)
     guard !q.isEmpty else { return [] }
-    return resumen().todosLosArtistas
+    return (entre ?? resumen().todosLosArtistas)
       .compactMap { p -> (Puesto, Int)? in
         let n = llano(artistas[p.indice])
         guard let r = n.range(of: q) else { return nil }
@@ -103,10 +104,10 @@ public struct Historial: Sendable {
       .prefix(maximo).map(\.0)
   }
 
-  public func buscarCanciones(_ texto: String, maximo: Int = 30) -> [Puesto] {
+  public func buscarCanciones(_ texto: String, entre: [Puesto]? = nil, maximo: Int = 30) -> [Puesto] {
     let q = llano(texto)
     guard !q.isEmpty else { return [] }
-    return Array(resumen().todasLasCanciones.filter { llano(canciones[$0.indice].titulo).contains(q) }.prefix(maximo))
+    return Array((entre ?? resumen().todasLasCanciones).filter { llano(canciones[$0.indice].titulo).contains(q) }.prefix(maximo))
   }
 }
 

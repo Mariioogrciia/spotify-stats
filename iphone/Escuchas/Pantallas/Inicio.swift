@@ -8,12 +8,20 @@ struct Inicio: View {
   @Namespace private var espacio
   @State private var plazo = Plazo.corto
   @State private var ajustes = false
+  @State private var compartiendo: Compartible?
+  /// El último Wrapped abierto: mientras haya uno más nuevo, se anuncia aquí.
+  @AppStorage("wrappedVisto") private var visto = ""
 
   var body: some View {
     NavigationStack {
       ScrollView {
         if let c = modelo.cuentas, !c.historial.estaVacio {
           VStack(spacing: 30) {
+            // Con historial en pantalla, un fallo al ponerlo al día no puede quedarse callado.
+            if let aviso = modelo.aviso {
+              Label(aviso, systemImage: "exclamationmark.triangle").font(.footnote.weight(.semibold)).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let nuevo = c.repasos.first, visto != nuevo.clave { AnuncioWrapped(repaso: nuevo) { navegador.wrapped = true } }
             Hoy(cuentas: c)
             if let e = c.semana.todosLosArtistas.first { cabeza(c, e) }
             tops
@@ -41,6 +49,7 @@ struct Inicio: View {
       .refreshable { await modelo.refrescar(forzar: true) }
       .task(id: plazo) { await modelo.cargarTops(plazo) }
       .sheet(isPresented: $ajustes) { Ajustes() }
+      .sheet(item: $compartiendo) { CompartirHoja(que: $0) }
     }
   }
 
@@ -79,6 +88,7 @@ struct Inicio: View {
         ForEach(Plazo.allCases) { Text($0.nombre).tag($0) }
       }
       .pickerStyle(.segmented)
+      if modelo.artistas[plazo] == nil, !Demo.activa, modelo.aviso == nil { ProgressView().frame(maxWidth: .infinity, minHeight: 150) }
       ScrollView(.horizontal) {
         LazyHStack(spacing: 14) {
           ForEach((modelo.artistas[plazo] ?? []).prefix(12)) { a in
@@ -98,8 +108,8 @@ struct Inicio: View {
             .contextMenu {
               if let url = t.enlace {
                 Link(destination: url) { Label("Abrir en Spotify", systemImage: "arrow.up.forward.app") }
-                ShareLink(item: url)
               }
+              Button("Compartir", systemImage: "square.and.arrow.up") { compartiendo = .tema(t) }
             }
         }
       }

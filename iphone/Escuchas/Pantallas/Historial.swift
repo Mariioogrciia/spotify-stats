@@ -43,17 +43,6 @@ struct HistorialPantalla: View {
     }
   }
 
-  private func nombre(_ p: Periodo) -> String {
-    switch p {
-    case .hoy: "Hoy"
-    case .semana: "Esta semana"
-    case .mes: "Este mes"
-    case .esteAnio: "Este año"
-    case .anio(let a): String(a)
-    case .todo: "Todo"
-    }
-  }
-
   @ViewBuilder private func contenido(_ c: Cuentas, _ r: Resumen) -> some View {
     if r.ms == 0 {
       ContentUnavailableView("Sin música en este periodo", systemImage: "moon.zzz", description: Text("Elige otro arriba a la derecha."))
@@ -210,7 +199,7 @@ struct Ranking: View {
     List {
       if let c = modelo.cuentas {
         let r = c.resumen(periodo)
-        ForEach(Array((deArtistas ? r.todosLosArtistas : r.todasLasCanciones).prefix(100).enumerated()), id: \.element.id) { n, p in
+        ForEach(Array((deArtistas ? r.todosLosArtistas : r.todasLasCanciones).enumerated()), id: \.element.id) { n, p in
           Group {
             if deArtistas { FilaArtista(cuentas: c, puesto: p, numero: n + 1) } else { FilaCancion(cuentas: c, puesto: p, numero: n + 1) }
           }
@@ -219,6 +208,18 @@ struct Ranking: View {
       }
     }
     .listStyle(.plain).scrollContentBackground(.hidden).fondoEscuchas()
-    .navigationTitle(deArtistas ? "Tu cartel" : "Tus canciones")
+    .navigationTitle(deArtistas ? "Tu cartel" : "Tus canciones").navigationSubtitle(nombre(periodo))
+  }
+}
+
+private func nombre(_ p: Periodo) -> String {
+  switch p {
+  case .hoy: "Hoy"
+  case .semana: "Esta semana"
+  case .mes: "Este mes"
+  case .esteAnio: "Este año"
+  case .unMes(let k): nombreMes(k)
+  case .anio(let a): String(a)
+  case .todo: "Todo"
   }
 }

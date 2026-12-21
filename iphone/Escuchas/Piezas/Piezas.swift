@@ -112,9 +112,14 @@ struct FilaArtista: View {
   }
 }
 
+extension Cancion {
+  var enlace: URL? { id.count == 22 ? URL(string: "https://open.spotify.com/track/\(id)") : nil }
+}
+
 struct FilaCancion: View {
   let cuentas: Cuentas, puesto: Puesto
   var numero: Int?
+  @State private var compartiendo: Compartible?
 
   var body: some View {
     let c = cuentas.historial.canciones[puesto.indice]
@@ -122,11 +127,10 @@ struct FilaCancion: View {
       FotoCancion(id: c.id).clipShape(.rect(cornerRadius: 8))
     }
     .contextMenu {
-      if c.id.count == 22, let url = URL(string: "https://open.spotify.com/track/\(c.id)") {
-        Link(destination: url) { Label("Abrir en Spotify", systemImage: "arrow.up.forward.app") }
-        ShareLink(item: url)
-      }
+      if let url = c.enlace { Link(destination: url) { Label("Abrir en Spotify", systemImage: "arrow.up.forward.app") } }
+      Button("Compartir", systemImage: "square.and.arrow.up") { compartiendo = .cancion(puesto.indice) }
     }
+    .sheet(item: $compartiendo) { CompartirHoja(que: $0) }
   }
 }
 
@@ -180,6 +184,12 @@ struct SinDatos: View {
 func nombreMes(_ clave: Int, corto: Bool = false) -> String {
   let fecha = DateComponents(calendar: .init(identifier: .gregorian), year: clave / 12, month: clave % 12 + 1, day: 1).date ?? .now
   return corto ? fecha.formatted(.dateTime.month(.abbreviated).year(.twoDigits)) : fecha.formatted(.dateTime.month(.wide).year())
+}
+
+/// Solo el mes: «noviembre».
+func soloMes(_ clave: Int) -> String {
+  let fecha = DateComponents(calendar: .init(identifier: .gregorian), year: 2001, month: clave % 12 + 1, day: 1).date ?? .now
+  return fecha.formatted(Date.FormatStyle().month(.wide))
 }
 
 func nombreDia(_ dia: Int) -> String {

@@ -2,7 +2,7 @@ import Foundation
 
 /// Un trozo del historial, contado hasta hoy.
 public enum Periodo: Sendable, Hashable {
-  case hoy, semana, mes, esteAnio, anio(Int), todo
+  case hoy, semana, mes, esteAnio, unMes(Int), anio(Int), todo
 
   /// Los días que abarca (desde 1970), o `nil` si es todo.
   public func dias(hoy: Momento) -> ClosedRange<Int>? {
@@ -11,6 +11,7 @@ public enum Periodo: Sendable, Hashable {
     case .semana: (hoy.dia - hoy.semana)...hoy.dia
     case .mes: diaCivil(hoy.anio, hoy.mes + 1, 1)...hoy.dia
     case .esteAnio: Periodo.anio(hoy.anio).dias(hoy: hoy)
+    case .unMes(let k): diaCivil(k / 12, k % 12 + 1, 1)...(diaCivil((k + 1) / 12, (k + 1) % 12 + 1, 1) - 1)
     case .anio(let a): diaCivil(a, 1, 1)...diaCivil(a, 12, 31)
     case .todo: nil
     }

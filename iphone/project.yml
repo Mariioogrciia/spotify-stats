@@ -37,7 +37,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ClienteSpotify: $(SPOTIFY_CLIENT_ID)
         ITSAppUsesNonExemptEncryption: false
-        NSPhotoLibraryAddUsageDescription: Para guardar en Fotos el cartel de tu Wrapped.
+        NSPhotoLibraryAddUsageDescription: Para guardar en Fotos tus carteles.
         UILaunchScreen: { UIColorName: Fondo }
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
   EscuchasWidgets:

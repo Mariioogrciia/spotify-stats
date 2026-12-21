@@ -11,6 +11,8 @@ struct Cuentas: Sendable {
   let historial: Historial, hoy: Momento
   let deHoy: Resumen, semana: Resumen, mes: Resumen, esteAnio: Resumen, todo: Resumen
   let racha: RachaActual, logros: [Logro], etapas: [Etapa], talDia: TalDia?
+  /// Los Wrapped que ya se pueden abrir, el más nuevo primero.
+  let repasos: [Repaso]
 
   init(_ h: Historial, ahora: Date) {
     historial = h
@@ -24,6 +26,7 @@ struct Cuentas: Sendable {
     logros = todo.logros
     etapas = h.etapas()
     talDia = h.talDiaComoHoy(hoy)
+    repasos = h.repasos(hoy: hoy)
   }
 
   func resumen(_ p: Periodo) -> Resumen {
@@ -33,7 +36,7 @@ struct Cuentas: Sendable {
     case .mes: mes
     case .esteAnio: esteAnio
     case .todo: todo
-    case .anio: historial.resumen(p, hoy: hoy)
+    case .anio, .unMes: historial.resumen(p, hoy: hoy)
     }
   }
 
@@ -44,6 +47,12 @@ struct Cuentas: Sendable {
   /// Una canción suya con id de Spotify, para enseñar su portada si no hay foto.
   func cancion(de artista: Int) -> String? {
     todo.todasLasCanciones.lazy.map { historial.canciones[$0.indice] }.first { $0.artista == artista && !$0.id.isEmpty }?.id
+  }
+
+  /// Una canción de Spotify, buscada en tu historial por título y autor.
+  func puesto(de tema: Tema) -> Puesto? {
+    let clave = claveNombre(tema.name), quien = claveNombre(tema.artists?.first?.name ?? "")
+    return todo.todasLasCanciones.first { claveNombre(titulo($0.indice)) == clave && claveNombre(autor($0.indice)) == quien }
   }
 
   var instantanea: Instantanea {
@@ -236,6 +245,18 @@ final class Fotos {
 
   func artista(_ nombre: String) -> URL? { artistas[claveNombre(nombre)] }
 
+  func imagen(_ url: URL?) async -> UIImage? {
+    guard let url, let (d, _) = try? await URLSession.shared.data(from: url) else { return nil }
+    return UIImage(data: d)
+  }
+
+  /// La foto de un artista ya descargada, para pintarla en un cartel o en una escena 3D.
+  func retrato(_ c: Cuentas, _ indice: Int) async -> UIImage? {
+    if let u = artista(c.historial.artistas[indice]) { return await imagen(u) }
+    guard let id = c.cancion(de: indice) else { return nil }
+    return await imagen(await portada(id))
+  }
+
   /// oEmbed no pide sesión ni gasta la cuota de la Web API.
   func portada(_ id: String) async -> URL? {
     if let ya = portadas[id] { return ya }
@@ -257,6 +278,14 @@ enum Demo {
     static let paquete = entorno["DEMO_PAQUETE"].flatMap { try? Data(contentsOf: URL(filePath: $0)) }
     static var ahora: Date { entorno["DEMO_AHORA"].flatMap(Double.init).map { Date(timeIntervalSince1970: $0 / 1000) } ?? .now }
     static let pagina = entorno["DEMO_PAGINA"].flatMap(Int.init) ?? 0
+    /// El Wrapped que se abre solo: `anio` o `mes`.
+    static let repaso: Repaso? =
+      switch entorno["DEMO_REPASO"] {
+      case "anio": .anio(2025)
+      case "mes": .mes(2026 * 12 + 9)
+      default: nil
+      }
+    static let compartir = entorno["DEMO_COMPARTIR"] != nil
     static var camino: [Ruta] {
       switch entorno["DEMO_RUTA"] {
       case "artista": [.artista(0)]
@@ -272,6 +301,8 @@ enum Demo {
     static var ahora: Date { .now }
     static let pantalla: Pantalla? = nil
     static let pagina = 0
+    static let repaso: Repaso? = nil
+    static let compartir = false
     static let camino: [Ruta] = []
   #endif
   static var activa: Bool { paquete != nil }
