@@ -54,7 +54,7 @@ struct Coleccion: View {
             .scrollTransition(.interactive, axis: .horizontal) { [quieto] v, fase in
               v.rotation3DEffect(.degrees(quieto ? 0 : fase.value * -55), axis: (x: 0, y: 1, z: 0), perspective: 0.6)
                 .scaleEffect(1 - abs(fase.value) * 0.18)
-                .offset(x: fase.value * -36)
+                .offset(x: fase.value * -58)
             }
         }
       }
@@ -62,7 +62,7 @@ struct Coleccion: View {
       .padding(.vertical, 24)
     }
     .contentMargins(.horizontal, 60, for: .scrollContent)
-    .scrollTargetBehavior(.viewAligned).scrollIndicators(.hidden)
+    .scrollTargetBehavior(.viewAligned).scrollIndicators(.hidden).scrollClipDisabled()
   }
 
   /// Lo que falta para el siguiente.
@@ -191,7 +191,10 @@ private struct HistoriaWrapped: View {
       limite.cancel()
     }
     withAnimation(.smooth) { datos = d }
-    if Demo.compartir { compartiendo = .repaso(repaso) }
+    if Demo.compartir {
+      try? await Task.sleep(for: .seconds(2))
+      compartiendo = .repaso(repaso)
+    }
   }
 
   private func mover(_ n: Int) {
@@ -220,7 +223,7 @@ private struct HistoriaWrapped: View {
     switch pagina {
     case 0:
       VStack(alignment: .leading) {
-        Escena(ancho: 1.42) { Pieza.discoConFunda(repaso, foto: d.foto, en: $0) }
+        Escena(ancho: 1.3) { Pieza.discoConFunda(repaso, foto: d.foto, en: $0) }
         texto("Así ha sonado", nombreCorto, "Toca para seguir. Lo que ves se mueve con el dedo.")
       }
     case 1:
@@ -236,7 +239,7 @@ private struct HistoriaWrapped: View {
       VStack(alignment: .leading) {
         Escena(ancho: 1.36, picado: 0.62, giro: 0.35) { Pieza.corona(d.porDia, color: .white, destaca: .amarillo, base: .noche, en: $0) }
         if let x = r.diaRecord {
-          texto("Tu día más alto", x.ms.minutos.enHoras, "Fue el \(nombreDia(x.dia)). Cada torre es un día\(r.horaPunta.map { " y tu hora punta, las \($0):00" } ?? "").")
+          texto("Tu día más alto", x.ms.minutos.enHoras, "Fue el \(nombreDia(x.dia)). Cada torre es un día.\(r.horaPunta.map { " Tu hora punta: las \($0):00." } ?? "")")
         }
       }
     case 3:

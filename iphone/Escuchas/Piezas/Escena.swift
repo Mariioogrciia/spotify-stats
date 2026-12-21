@@ -125,7 +125,7 @@ enum Pieza {
     vinilo.orientation = .init(angle: .pi / 2, axis: [1, 0, 0])
     disco.addChild(vinilo)
     for (z, vuelta) in [(0.0065, 0), (-0.0065, Float.pi)] as [(Float, Float)] {
-      let cara = lamina(CaraDisco(color: repaso.color, foto: foto), puntos: .init(width: 300, height: 300), ancho: 0.75, esquina: 0.375, reserva: .noche)
+      let cara = lamina(CaraDisco(color: repaso.sobreColor, foto: foto), puntos: .init(width: 300, height: 300), ancho: 0.75, esquina: 0.375, reserva: .noche)
       cara.position.z = z
       cara.orientation = .init(angle: vuelta, axis: [0, 1, 0])
       disco.addChild(cara)
@@ -143,6 +143,8 @@ enum Pieza {
     let anchos = texto.map { Float((String($0) as NSString).size(withAttributes: [.font: letra]).width) }
     let grupo = Entity(), total = anchos.reduce(0, +)
     let escala = min(ancho / max(total, 0.1), 0.95)
+    // Antes de mover nada: lo que no está en la escena no se anima.
+    raiz.addChild(grupo)
     var x = -total / 2
     for (i, c) in texto.enumerated() {
       let malla = MeshResource.generateText(String(c), extrusionDepth: 0.22, font: letra)
@@ -158,7 +160,6 @@ enum Pieza {
       x += anchos[i]
     }
     grupo.scale = .init(repeating: escala)
-    raiz.addChild(grupo)
   }
 
   /// Una torre por día, puestas en corona como los surcos de un disco. La más alta va en `destaca`.
@@ -167,6 +168,7 @@ enum Pieza {
     let suelo = ModelEntity(mesh: .generateCylinder(height: 0.02, radius: radio + 0.1), materials: [material(base, brillo: 1)])
     suelo.position.y = -0.01
     let grupo = Entity()
+    raiz.addChild(grupo)
     grupo.position.y = -0.12
     grupo.addChild(suelo)
     let malla = MeshResource.generateBox(size: 1, cornerRadius: 0)
@@ -185,7 +187,6 @@ enum Pieza {
       t.scale.y = alto
       torre.move(to: t, relativeTo: grupo, duration: 0.6 + 1.4 * Double(i) / Double(minutos.count), timingFunction: .easeOut)
     }
-    raiz.addChild(grupo)
   }
 
   /// El cromo de un artista: entra dando la vuelta.

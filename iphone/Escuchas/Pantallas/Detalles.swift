@@ -128,8 +128,10 @@ struct LogrosPantalla: View {
       LazyVGrid(columns: [.init(.adaptive(minimum: 158), spacing: 14)], spacing: 14) {
         ForEach(modelo.cuentas?.logros ?? []) { l in
           VStack(spacing: 10) {
-            Gauge(value: l.hecho) { EmptyView() } currentValueLabel: { Image(systemName: l.simbolo) }
+            Gauge(value: l.hecho) { EmptyView() } currentValueLabel: { Image(systemName: l.simbolo).foregroundStyle(l.conseguido ? Color.sobreMarca : .tinta) }
               .gaugeStyle(.accessoryCircularCapacity).scaleEffect(1.25).padding(10).tint(l.conseguido ? .marca : .acento)
+              // Los conseguidos van rellenos: se distinguen de un vistazo.
+              .background { if l.conseguido { Circle().fill(Color.marca).frame(width: 72, height: 72) } }
             Text(l.titulo).font(.headline)
             Text(l.conseguido ? l.meta : l.llevas).font(.caption).foregroundStyle(.secondary)
           }
