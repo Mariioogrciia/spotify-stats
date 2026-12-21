@@ -34,6 +34,11 @@ enum Paleta: String, CaseIterable, Identifiable, Sendable {
   var tinta: Color { uno(0x17154A, 0x172C7E, 0x0D1A63, 0xF6F4FF) }
   var acento: Color { uno(0xC4213F, 0xC8125F, 0x2443FF, 0xFF6BAE) }
 
+  /// El texto secundario. El gris del sistema se queda en 3,4 de contraste sobre estos fondos; hace falta 4,5.
+  var apagado: Color { uno(0x5D5D6A, 0x675C52, 0x4F5570, 0xABA7D3) }
+  /// La letra de los botones del color de acento: sobre el rosa de «Noche», el blanco no se lee.
+  var sobreAcento: Color { uno(0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0x17154A) }
+
   private func uno(_ cartel: UInt32, _ riso: UInt32, _ cobalto: UInt32, _ noche: UInt32) -> Color {
     switch self {
     case .sistema: Color(claro: cartel, oscuro: noche)
@@ -73,6 +78,8 @@ extension Color {
   @MainActor static var sobreMarca: Color { Colores.comun.paleta.sobreMarca }
   @MainActor static var tinta: Color { Colores.comun.paleta.tinta }
   @MainActor static var acento: Color { Colores.comun.paleta.acento }
+  @MainActor static var apagado: Color { Colores.comun.paleta.apagado }
+  @MainActor static var sobreAcento: Color { Colores.comun.paleta.sobreAcento }
 
   /// Los de la marca, que no cambian: entrada, Wrapped y carteles.
   static let amarillo = Color(claro: 0xFFC72C, oscuro: 0xFFC72C)

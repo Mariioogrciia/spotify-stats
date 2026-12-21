@@ -58,7 +58,7 @@ struct SonandoPantalla: View {
       .multilineTextAlignment(.center)
       if let url = tema.enlace {
         HStack {
-          Link(destination: url) { Label("Abrir Spotify", systemImage: "arrow.up.forward.app").padding(6) }.buttonStyle(.glassProminent)
+          Link(destination: url) { Label("Abrir Spotify", systemImage: "arrow.up.forward.app").padding(6).foregroundStyle(Color.sobreAcento) }.buttonStyle(.glassProminent)
           Button { compartiendo = .tema(tema) } label: { Label("Compartir", systemImage: "square.and.arrow.up").labelStyle(.iconOnly).padding(6) }.buttonStyle(.glass)
         }
       }

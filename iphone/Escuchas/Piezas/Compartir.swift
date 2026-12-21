@@ -132,7 +132,7 @@ struct CompartirHoja: View {
         }
         if let imagen {
           ShareLink(item: imagen, preview: SharePreview(contenido?.grande ?? "Escuchas", image: imagen)) {
-            Label("Compartir imagen", systemImage: "square.and.arrow.up").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 8)
+            Label("Compartir imagen", systemImage: "square.and.arrow.up").font(.headline).foregroundStyle(Color.sobreAcento).frame(maxWidth: .infinity).padding(.vertical, 8)
           }
           .buttonStyle(.glassProminent)
         }

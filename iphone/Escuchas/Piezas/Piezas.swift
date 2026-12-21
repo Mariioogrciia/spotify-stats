@@ -147,7 +147,7 @@ struct Fila<Imagen: View>: View {
       imagen.frame(width: 48, height: 48)
       VStack(alignment: .leading, spacing: 2) {
         Text(titulo).font(.body.weight(.semibold)).foregroundStyle(Color.tinta)
-        Text(detalle).font(.subheadline).foregroundStyle(.secondary)
+        Text(detalle).font(.subheadline).foregroundStyle(Color.apagado)
       }
       .lineLimit(2)
       Spacer(minLength: 0)
@@ -173,7 +173,7 @@ struct SinDatos: View {
       } description: {
         Text(aviso)
       } actions: {
-        Button("Reintentar") { Task { await modelo.refrescar(forzar: true) } }.buttonStyle(.glassProminent)
+        Button { Task { await modelo.refrescar(forzar: true) } } label: { Text("Reintentar").foregroundStyle(Color.sobreAcento) }.buttonStyle(.glassProminent)
       }
     } else {
       ProgressView("Leyendo tu historial…").controlSize(.large).frame(maxWidth: .infinity).padding(.vertical, 160)

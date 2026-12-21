@@ -106,7 +106,7 @@ struct HistorialPantalla: View {
         Image(systemName: simbolo).font(.title2).foregroundStyle(Color.acento).frame(width: 36)
         VStack(alignment: .leading) {
           Text(titulo).font(.headline)
-          Text(detalle).font(.subheadline).foregroundStyle(.secondary)
+          Text(detalle).font(.subheadline).foregroundStyle(Color.apagado)
         }
         Spacer()
         Image(systemName: "chevron.right").foregroundStyle(.tertiary)
@@ -135,7 +135,7 @@ private struct Dato: View {
     VStack(alignment: .leading, spacing: 4) {
       Image(systemName: simbolo).foregroundStyle(Color.acento).frame(height: 24)
       Text(valor).cartel(.title).foregroundStyle(Color.tinta).contentTransition(.numericText())
-      Text(nombre).font(.subheadline).foregroundStyle(.secondary)
+      Text(nombre).font(.subheadline).foregroundStyle(Color.apagado)
     }
     .enTarjeta().accessibilityElement(children: .combine)
   }
@@ -158,7 +158,7 @@ private struct Minutos: View {
     let visto = resumen.tramos.first { nombre($0.clave) == elegido } ?? resumen.tramos.max { $0.ms < $1.ms }
     VStack(alignment: .leading, spacing: 12) {
       Titulo(texto: resumen.unidad == .anio ? "Año a año" : "Mes a mes") {
-        if let visto { Text("\(nombre(visto.clave)): \(visto.ms.minutos.enHoras)").foregroundStyle(.secondary).monospacedDigit() }
+        if let visto { Text("\(nombre(visto.clave)): \(visto.ms.minutos.enHoras)").foregroundStyle(Color.apagado).monospacedDigit() }
       }
       Chart(resumen.tramos) { t in
         BarMark(x: .value("Periodo", nombre(t.clave)), y: .value("Horas", Double(t.ms) / 3_600_000))
@@ -192,7 +192,7 @@ private struct Horas: View {
       Grid(horizontalSpacing: 2, verticalSpacing: 3) {
         ForEach(0..<7, id: \.self) { d in
           GridRow {
-            Text(dias[d]).font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+            Text(dias[d]).font(.caption2.weight(.bold)).foregroundStyle(Color.apagado)
             ForEach(0..<24, id: \.self) { h in
               RoundedRectangle(cornerRadius: 3).fill(Color.acento.opacity(0.08 + 0.92 * Double(resumen.calor[d][h]) / maximo)).frame(height: 20)
             }
@@ -200,7 +200,7 @@ private struct Horas: View {
         }
         GridRow {
           Text("")
-          ForEach([0, 6, 12, 18], id: \.self) { Text("\($0) h").font(.caption2).foregroundStyle(.secondary).gridCellColumns(6).frame(maxWidth: .infinity, alignment: .leading) }
+          ForEach([0, 6, 12, 18], id: \.self) { Text("\($0) h").font(.caption2).foregroundStyle(Color.apagado).gridCellColumns(6).frame(maxWidth: .infinity, alignment: .leading) }
         }
       }
     }

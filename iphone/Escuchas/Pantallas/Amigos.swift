@@ -26,7 +26,7 @@ struct AmigosPantalla: View {
           ContentUnavailableView {
             Label("No se han podido cargar", systemImage: "wifi.exclamationmark")
           } description: { Text(aviso) } actions: {
-            Button("Reintentar") { Task { await modelo.cargarAmigos() } }.buttonStyle(.glassProminent)
+            Button { Task { await modelo.cargarAmigos() } } label: { Text("Reintentar").foregroundStyle(Color.sobreAcento) }.buttonStyle(.glassProminent)
           }
         } else {
           ProgressView().controlSize(.large).frame(maxWidth: .infinity).padding(.vertical, 160)
@@ -52,7 +52,7 @@ struct AmigosPantalla: View {
       }
       GlassEffectContainer {
         HStack {
-          Button("Aceptar") { Task { await modelo.responder(p, aceptar: true) } }.buttonStyle(.glassProminent)
+          Button { Task { await modelo.responder(p, aceptar: true) } } label: { Text("Aceptar").foregroundStyle(Color.sobreAcento) }.buttonStyle(.glassProminent)
           Button("Rechazar") { Task { await modelo.responder(p, aceptar: false) } }.buttonStyle(.glass)
         }
       }
@@ -75,12 +75,12 @@ struct AmigosPantalla: View {
             HStack {
               Text(p.nombre).font(.headline)
               Spacer()
-              Text(p.semana?.minutos.enHoras ?? "No lo comparte").font(.subheadline.weight(.semibold)).foregroundStyle(p.semana == nil ? .secondary : .primary)
+              Text(p.semana?.minutos.enHoras ?? "No lo comparte").font(.subheadline.weight(.semibold)).foregroundStyle(p.semana == nil ? Color.apagado : .tinta)
             }
             if let s = p.semana {
               ProgressView(value: s.min, total: maximo).tint(p.id == "yo" ? .acento : .tinta)
               Text([s.uno.map { "Sobre todo \($0.nombre)" }, s.racha > 1 ? "\(s.racha) días de racha" : nil].compactMap(\.self).joined(separator: " · "))
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Color.apagado)
             }
           }
         }

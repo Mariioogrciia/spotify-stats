@@ -54,7 +54,7 @@ struct ArtistaPantalla: View {
               }
               .frame(height: 180)
               Text("La primera fue «\(c.titulo(f.primera.cancion))», el \(f.primera.cuando.formatted(date: .long, time: .omitted)). La última, «\(c.titulo(f.ultima.cancion))», el \(f.ultima.cuando.formatted(date: .long, time: .omitted)).")
-                .font(.subheadline).foregroundStyle(.secondary)
+                .font(.subheadline).foregroundStyle(Color.apagado)
             }
             .enTarjeta()
             VStack(spacing: 6) {
@@ -82,7 +82,7 @@ struct ArtistaPantalla: View {
   private func cifra(_ valor: String, _ nombre: LocalizedStringKey) -> some View {
     VStack(spacing: 2) {
       Text(valor).cartel(.title2).foregroundStyle(Color.tinta).minimumScaleFactor(0.6).lineLimit(1)
-      Text(nombre).font(.caption).foregroundStyle(.secondary)
+      Text(nombre).font(.caption).foregroundStyle(Color.apagado)
     }
     .frame(maxWidth: .infinity).accessibilityElement(children: .combine)
   }
@@ -133,7 +133,7 @@ struct LogrosPantalla: View {
               // Los conseguidos van rellenos: se distinguen de un vistazo.
               .background { if l.conseguido { Circle().fill(Color.marca).frame(width: 72, height: 72) } }
             Text(l.titulo).font(.headline)
-            Text(l.conseguido ? l.meta : l.llevas).font(.caption).foregroundStyle(.secondary)
+            Text(l.conseguido ? l.meta : l.llevas).font(.caption).foregroundStyle(Color.apagado)
           }
           .multilineTextAlignment(.center)
           .frame(maxWidth: .infinity, minHeight: 172, alignment: .top)

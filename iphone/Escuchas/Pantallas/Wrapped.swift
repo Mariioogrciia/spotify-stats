@@ -72,7 +72,7 @@ struct Coleccion: View {
       Image(systemName: "lock.fill").font(.title2).foregroundStyle(Color.acento)
       VStack(alignment: .leading, spacing: 2) {
         Text("El de \(soloMes(c.hoy.claveMes)) se abre en \(faltan) \(faltan == 1 ? "día" : "días")").font(.headline)
-        Text("Llevas \(c.mes.minutos.enHoras) este mes.").font(.subheadline).foregroundStyle(.secondary)
+        Text("Llevas \(c.mes.minutos.enHoras) este mes.").font(.subheadline).foregroundStyle(Color.apagado)
       }
       Spacer(minLength: 0)
     }
@@ -109,7 +109,7 @@ struct AnuncioWrapped: View {
         Funda(repaso: repaso).frame(width: 84).clipShape(.rect(cornerRadius: 8)).rotation3DEffect(.degrees(18), axis: (x: 0, y: 1, z: 0)).shadow(radius: 6, y: 4)
         VStack(alignment: .leading, spacing: 2) {
           Text("Tu Wrapped de \(repaso.nombre)").font(.headline)
-          Text("Ya está listo. Ábrelo.").font(.subheadline).foregroundStyle(.secondary)
+          Text("Ya está listo. Ábrelo.").font(.subheadline).foregroundStyle(Color.apagado)
         }
         Spacer(minLength: 0)
         Image(systemName: "chevron.right").foregroundStyle(.tertiary)

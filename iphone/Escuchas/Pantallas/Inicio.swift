@@ -121,7 +121,7 @@ struct Inicio: View {
     VStack(alignment: .leading, spacing: 6) {
       Label("Tal día como hoy, hace \(t.hace) \(t.hace == 1 ? "año" : "años")", systemImage: "calendar").font(.subheadline.weight(.semibold))
       Text(c.titulo(t.cancion)).cartel(.title2)
-      Text("De \(c.autor(t.cancion)). Sonó \(t.veces) \(t.veces == 1 ? "vez" : "veces"), y ese día pusiste \(t.ms.minutos.enHoras).").foregroundStyle(.secondary)
+      Text("De \(c.autor(t.cancion)). Sonó \(t.veces) \(t.veces == 1 ? "vez" : "veces"), y ese día pusiste \(t.ms.minutos.enHoras).").foregroundStyle(Color.apagado)
     }
     .enTarjeta()
   }
@@ -133,7 +133,7 @@ struct Inicio: View {
           Gauge(value: l.hecho) { Image(systemName: l.simbolo) }.gaugeStyle(.accessoryCircularCapacity).tint(.acento)
           VStack(alignment: .leading, spacing: 2) {
             Text("Tu próximo logro: \(l.titulo)").font(.headline)
-            Text(l.llevas).font(.subheadline).foregroundStyle(.secondary)
+            Text(l.llevas).font(.subheadline).foregroundStyle(Color.apagado)
           }
           Spacer(minLength: 0)
           Image(systemName: "chevron.right").foregroundStyle(.tertiary)
@@ -174,7 +174,7 @@ private struct Hoy: View {
           .font(.headline)
           Text(x.hoy, format: .number).font(.system(size: 84, weight: .black)).fontWidth(.compressed)
             .contentTransition(.numericText(value: Double(x.hoy))).minimumScaleFactor(0.5).lineLimit(1)
-          Text(x.hoy == 1 ? "minuto de música" : "minutos de música").font(.subheadline).foregroundStyle(.secondary)
+          Text(x.hoy == 1 ? "minuto de música" : "minutos de música").font(.subheadline).foregroundStyle(Color.apagado)
         }
         .accessibilityElement(children: .combine)
         Spacer()
@@ -198,7 +198,7 @@ private struct Hoy: View {
       .chartYAxis(.hidden)
       .chartXAxis { AxisMarks { _ in AxisValueLabel() } }
       .frame(height: 96)
-      Text(media == 0 ? "Sin música en los últimos siete días." : "Media de los últimos siete días: \(media.enHoras).").font(.footnote).foregroundStyle(.secondary)
+      Text(media == 0 ? "Sin música en los últimos siete días." : "Media de los últimos siete días: \(media.enHoras).").font(.footnote).foregroundStyle(Color.apagado)
     }
     .foregroundStyle(Color.tinta)
     .enTarjeta()
@@ -211,7 +211,7 @@ private struct Hoy: View {
 struct Creditos: View {
   var body: some View {
     HStack(spacing: 8) {
-      Text("Datos de").font(.footnote).foregroundStyle(.secondary)
+      Text("Datos de").font(.footnote).foregroundStyle(Color.apagado)
       Image("Spotify").resizable().scaledToFit().frame(height: 20).accessibilityLabel("Spotify")
     }
     .frame(maxWidth: .infinity)
