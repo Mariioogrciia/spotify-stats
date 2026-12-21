@@ -149,7 +149,7 @@ private struct HistoriaWrapped: View {
           .padding(.horizontal, 26).padding(.top, 84).padding(.bottom, 40)
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
           .id(pagina)
-          .transition(quieto ? .opacity : .blurReplace)
+          .transition(quieto ? .opacity : AnyTransition(BlurReplaceTransition(configuration: .downUp)))
       } else {
         ProgressView().controlSize(.large)
       }
