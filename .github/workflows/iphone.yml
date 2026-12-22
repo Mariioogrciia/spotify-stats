@@ -51,16 +51,20 @@ jobs:
           mkdir -p "$RUNNER_TEMP/salida"
           export SIMCTL_CHILD_DEMO_PAQUETE="$PWD/Nucleo/Tests/NucleoTests/Datos/paquete.json"
           export SIMCTL_CHILD_DEMO_AHORA=$(jq -r .ahora Nucleo/Tests/NucleoTests/Datos/esperado.json)
+          guarda() {  # en JPEG y a media escala: el paquete pesaba 120 MB
+            xcrun simctl io "$ID" screenshot --type=png "$RUNNER_TEMP/una.png"
+            sips -Z 1300 -s format jpeg -s formatOptions 80 "$RUNNER_TEMP/una.png" --out "$RUNNER_TEMP/salida/$1.jpg" >/dev/null
+          }
           foto() {  # nombre, y lo que tenga que ver la app
             env "${@:2}" xcrun simctl launch --terminate-running-process "$ID" com.mariioogrciia.escuchas -AppleLanguages "(es)" -AppleLocale es_ES
             sleep ${ESPERA:-5}
-            xcrun simctl io "$ID" screenshot "$RUNNER_TEMP/salida/$1.png"
+            guarda "$1"
           }
           D=SIMCTL_CHILD_DEMO
           for modo in light dark; do
             xcrun simctl ui "$ID" appearance $modo
-            for p in inicio historial buscar; do foto "$p-$modo" ${D}_PANTALLA=$p; done
-            for r in artista etapas logros ranking; do foto "$r-$modo" ${D}_PANTALLA=historial ${D}_RUTA=$r; done
+            for p in inicio historial playlists buscar; do foto "$p-$modo" ${D}_PANTALLA=$p; done
+            for r in artista cancion etapas logros ranking; do foto "$r-$modo" ${D}_PANTALLA=historial ${D}_RUTA=$r; done
             foto "coleccion-$modo" ${D}_PANTALLA=wrapped
           done
           for p in riso cobalto; do foto "paleta-$p" ${D}_PANTALLA=inicio ${D}_PALETA=$p; done
@@ -70,13 +74,19 @@ jobs:
           ESPERA=6
           W="${D}_PANTALLA=wrapped"
           for m in 0 1 2 3 4 5 6 7 8 9 10 11; do foto "portada$m" $W ${D}_REPASO=$m; done
-          for m in 1 5 9 anio; do for n in 1 2 3 4 5 6; do foto "w$m-$n" $W ${D}_REPASO=$m ${D}_PAGINA=$n; done; done
-          sleep 1; xcrun simctl io "$ID" screenshot "$RUNNER_TEMP/salida/wanio-6b.png"
+          for m in 1 9 anio; do
+            for n in minutos contraste dias reloj caracter artista artistas canciones generos nuevos final; do foto "w$m-$n" $W ${D}_REPASO=$m ${D}_PAGINA=$n; done
+          done
+          for n in dias artista canciones; do foto "w5-$n" $W ${D}_REPASO=5 ${D}_PAGINA=$n; done
+          # La carrera, a medias y al acabar.
+          foto w9-carrera-a $W ${D}_REPASO=9 ${D}_PAGINA=carrera; sleep 6; guarda w9-carrera-b
+          # Sin fijar página: a los 18 s tiene que haber pasado sola a otra.
+          foto solo-a $W ${D}_REPASO=9; sleep 6; guarda solo-b; sleep 8; guarda solo-c
           ESPERA=9
-          foto compartir $W ${D}_REPASO=9 ${D}_PAGINA=6 ${D}_COMPARTIR=1
+          foto compartir $W ${D}_REPASO=9 ${D}_PAGINA=final ${D}_COMPARTIR=1
           env -u ${D}_PAQUETE bash -c 'xcrun simctl launch --terminate-running-process "$0" com.mariioogrciia.escuchas -AppleLanguages "(es)" -AppleLocale es_ES' "$ID"
           sleep 5
-          xcrun simctl io "$ID" screenshot "$RUNNER_TEMP/salida/entrar.png"
+          guarda entrar
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -92,6 +92,36 @@ struct IgualQueLaWebTests {
     #expect(f.canciones.prefix(5).map(\.veces) == esperado.ficha.canciones)
   }
 
+  @Test func `la carrera acaba como el resumen y nadie retrocede`() throws {
+    for repaso in [Repaso.mes(2025 * 12 + 9), .anio(2025)] {
+      let dias = try #require(repaso.periodo.dias(hoy: hoy)), r = h.resumen(repaso.periodo, hoy: hoy), c = h.carrera(dias)
+      #expect(c.artistas == r.todosLosArtistas.prefix(5).map(\.indice))
+      let meta: [Int] = r.todosLosArtistas.prefix(5).map(\.ms)
+      #expect(c.pasos.last == meta)
+      #expect(c.dias.last == dias.upperBound)
+      #expect(c.pasosDelante.reduce(0, +) <= c.pasos.count)
+      let sube = zip(c.pasos, c.pasos.dropFirst()).allSatisfy { a, b in zip(a, b).allSatisfy { $0 <= $1 } }
+      #expect(sube)
+    }
+  }
+
+  @Test func `la trayectoria de una canción suma lo mismo que su puesto`() throws {
+    let todas = h.resumen().todasLasCanciones
+    for p in todas.prefix(5) {
+      let f = try #require(h.ficha(deCancion: p.indice, entre: todas))
+      #expect(f.veces == p.veces)
+      #expect(f.meses.map(\.veces).reduce(0, +) == p.veces)
+      #expect(f.primera <= f.ultima)
+      #expect(f.mejorDia.veces >= 1)
+    }
+  }
+
+  @Test func `cada mes tiene un carácter con valores posibles`() throws {
+    let c = try #require(h.caracter(.mes(2025 * 12 + 9), hoy: hoy))
+    #expect((0...1).contains(c.valor))
+    #expect((0...1).contains(c.normal))
+  }
+
   @Test func `se encuentra a un artista sin poner tildes`() {
     #expect(h.buscarArtistas("rosalia").map { nombre($0.indice) } == ["ROSALÍA"])
     #expect(h.buscarArtistas("bjork").count == 1)
@@ -119,12 +149,55 @@ struct IgualQueLaWebTests {
   }
 }
 
+struct AnadidasTests {
+  private let dia = 86_400.0
+
+  private func apunte(_ dia: Double, _ titulo: String, _ artista: String) -> Apunte {
+    Apunte(f: (dia * 86_400 + 40_000) * 1000, d: 180_000, n: titulo, a: artista, id: "")
+  }
+  private func anadida(_ titulo: String, _ artistas: [String], _ dia: Double?, en lista: String) -> Anadida {
+    Anadida(id: nil, titulo: titulo, artistas: artistas, portada: nil, cuando: dia.map { Date(timeIntervalSince1970: $0 * 86_400) }, playlist: lista, nombre: "Lista \(lista)")
+  }
+
+  @Test func `lo que añades se cuenta una vez por canción y con todos sus artistas`() {
+    let xs = [
+      anadida("Uno", ["A", "B"], 20_000, en: "1"), anadida("Uno", ["A", "B"], 20_040, en: "2"),
+      anadida("Dos", ["A"], 20_001, en: "1"), anadida("Tres", ["C"], nil, en: "1"),
+    ]
+    let hoy = Reloj.hoy(Date(timeIntervalSince1970: 20_041 * dia), zona: .gmt)
+    let r = Anadidas(xs, playlists: 2, hoy: hoy, zona: .gmt)
+    #expect(r.distintas == 3)
+    #expect(r.artistas == 3)
+    #expect(r.aQuien.first?.nombre == "A")
+    #expect(r.aQuien.first?.n == 2)
+    #expect(r.donde.map(\.n) == [3, 1])
+    #expect(r.repetidas.map(\.playlists) == [["Lista 1", "Lista 2"]])
+    #expect(r.ultimas.count == 3)
+    #expect(r.meses.map(\.veces).reduce(0, +) == 3)
+    #expect(r.meses.last?.clave == hoy.claveMes)
+  }
+
+  @Test func `el cruce cuenta solo lo que suena después de añadirlo`() throws {
+    let diario = [
+      apunte(20_000, "Uno", "A"), apunte(20_010, "Uno", "A"), apunte(20_020, "Uno", "A"),
+      apunte(20_030, "Suelta", "B"), apunte(20_031, "Suelta", "B"), apunte(20_100, "Suelta", "B"),
+    ]
+    let h = Historial(diario: diario, paquete: nil, zona: .gmt)
+    let c = try #require(h.cruzar([anadida("UNO", ["a"], 20_005, en: "1"), anadida("Nunca", ["A"], 20_006, en: "1"), anadida("Nueva", ["A"], 20_099, en: "1")]))
+    #expect(c.consideradas == 2)
+    #expect(c.puestas == 1)
+    #expect(c.masPuestas.map(\.veces) == [2])
+    #expect(c.teFaltan.map(\.veces) == [3])
+  }
+}
+
 struct EnVivoTests {
   private let cero = Date(timeIntervalSince1970: 1_000_000)
 
   @Test func `los minutos avanzan solos y no bajan al cambiar de canción`() {
     var v = EnVivo()
-    #expect(!v.mira(id: "a", suena: true, progreso: 60_000, duracion: 180_000, ahora: cero))
+    let primera = v.mira(id: "a", suena: true, progreso: 60_000, duracion: 180_000, ahora: cero)
+    #expect(!primera)
     #expect(v.ms(cero + 30) == 90_000)
     #expect(v.ms(cero + 500) == 180_000)
     let acaba = v.mira(id: "b", suena: true, progreso: 1000, duracion: 200_000, ahora: cero + 121)

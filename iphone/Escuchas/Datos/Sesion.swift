@@ -30,15 +30,19 @@ final class Sesion {
 
   private struct Llave: Codable {
     var acceso: String, renovar: String?, caduca: Date
+    /// Lo que se aceptó al entrar. Las sesiones de antes no lo llevan.
+    var permisos: String?
   }
 
-  private struct Respuesta: Decodable { let access_token: String, refresh_token: String?, expires_in: Double }
+  private struct Respuesta: Decodable { let access_token: String, refresh_token: String?, expires_in: Double, scope: String? }
 
   private let cliente = Bundle.main.object(forInfoDictionaryKey: "ClienteSpotify") as? String ?? ""
   private var llave: Llave? = Llavero.leer()
   private var renovando: Task<String, any Error>?
 
   var abierta: Bool { llave != nil }
+  /// Si se entró dejando leer las playlists.
+  var leePlaylists: Bool { llave?.permisos?.split(separator: " ").contains("playlist-read-private") ?? false }
 
   func empezar() throws -> Entrada {
     guard !cliente.isEmpty else { throw Fallo.sinCliente }
@@ -48,7 +52,7 @@ final class Sesion {
       .init(name: "client_id", value: cliente), .init(name: "response_type", value: "code"),
       .init(name: "redirect_uri", value: Self.vuelta), .init(name: "code_challenge_method", value: "S256"),
       .init(name: "code_challenge", value: Data(SHA256.hash(data: Data(verificador.utf8))).base64URL),
-      .init(name: "scope", value: "user-read-private user-top-read user-read-recently-played user-read-currently-playing user-read-playback-state"),
+      .init(name: "scope", value: "user-read-private user-top-read user-read-recently-played user-read-currently-playing user-read-playback-state playlist-read-private playlist-read-collaborative"),
       .init(name: "state", value: estado),
     ]
     return Entrada(url: url.url!, verificador: verificador, estado: estado)
@@ -94,7 +98,8 @@ final class Sesion {
     case 200:
       let x = try JSONDecoder().decode(Respuesta.self, from: datos)
       // Al renovar, Spotify a veces no devuelve otra llave de renovación: sigue valiendo la de antes.
-      let nueva = Llave(acceso: x.access_token, renovar: x.refresh_token ?? llave?.renovar, caduca: .now + x.expires_in - 60)
+      let nueva = Llave(acceso: x.access_token, renovar: x.refresh_token ?? llave?.renovar, caduca: .now + x.expires_in - 60,
+        permisos: x.scope ?? llave?.permisos)
       llave = nueva
       Llavero.guardar(nueva)
       return nueva.acceso

@@ -7,7 +7,7 @@ enum Forma: CaseIterable {
 
   /// La silueta, en sentido contrario a las agujas y con el centro dentro (y hacia arriba).
   var puntos: [SIMD2<Float>] {
-    let n = 120
+    let n = 72
     var xs = (0..<n).map { i -> SIMD2<Float> in
       let t = 2 * Float.pi * Float(i) / Float(n)
       func polar(_ r: Float) -> SIMD2<Float> { [r * cos(t), r * sin(t)] }
@@ -116,57 +116,4 @@ struct Mundo {
 
 extension Color {
   static func fijo(_ hex: UInt32) -> Color { Color(claro: hex, oscuro: hex) }
-}
-
-/// El fondo vivo de cada página: los dos colores se mezclan despacio y las figuras del mes pasan por delante.
-struct FondoVivo: View {
-  @Environment(\.accessibilityReduceMotion) private var quieto
-  let mundo: Mundo, pagina: Int
-
-  var body: some View {
-    let f = mundo.fondo(pagina), trazo = mundo.forma.trazo
-    TimelineView(.animation(minimumInterval: 1 / 40, paused: quieto)) { reloj in
-      let t = quieto ? 20 : reloj.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 10_000)
-      ZStack {
-        MeshGradient(width: 3, height: 3, points: malla(t), colors: [f.a, f.a, f.b, f.a, f.b, f.a, f.b, f.a, f.b])
-        Canvas { lienzo, tamano in
-          for i in 0..<26 { pintar(i, t, trazo, f, tamano, &lienzo) }
-        }
-      }
-    }
-    .ignoresSafeArea()
-    .accessibilityHidden(true)
-  }
-
-  private func malla(_ t: Double) -> [SIMD2<Float>] {
-    let x = Float(0.5 + 0.28 * sin(t * 0.5)), y = Float(0.5 + 0.28 * cos(t * 0.37)), z = Float(0.5 + 0.2 * sin(t * 0.61 + 1))
-    return [[0, 0], [z, 0], [1, 0], [0, y], [x, y], [1, 1 - y], [0, 1], [1 - z, 1], [1, 1]]
-  }
-
-  /// Un azar que siempre da lo mismo para la misma figura.
-  private func azar(_ i: Int, _ k: Int) -> Double { let v = sin(Double(i * 127 + k * 311) + 1.7) * 43_758.5453; return v - v.rounded(.down) }
-
-  private func pintar(_ i: Int, _ t: Double, _ trazo: Path, _ f: Mundo.Fondo, _ tamano: CGSize, _ lienzo: inout GraphicsContext) {
-    // Las de lejos son pequeñas y lentas; las de cerca, grandes, rápidas y más transparentes.
-    let cerca = azar(i, 0), radio = 9 + 46 * cerca * cerca, ritmo = 0.035 + 0.07 * cerca
-    let vuelta = (azar(i, 1) + t * ritmo).truncatingRemainder(dividingBy: 1)
-    let margen = radio * 1.5, alto = tamano.height + 2 * margen, ancho = tamano.width + 2 * margen
-    var x = azar(i, 2) * ancho - margen, y = azar(i, 3) * alto - margen, crece = 1.0
-    switch mundo.aire {
-    case .cae: (x, y) = (x + sin(t * 0.8 + Double(i)) * 24, vuelta * alto - margen)
-    case .sube: (x, y) = (x + sin(t * 1.1 + Double(i)) * 18, (1 - vuelta) * alto - margen)
-    case .viento: (x, y) = (vuelta * ancho - margen, y + sin(t * 1.3 + Double(i) * 2) * 46)
-    case .flota: (x, y) = (x + sin(t * 0.5 + Double(i)) * 34, y + cos(t * 0.43 + Double(i) * 1.7) * 34)
-    case .estalla:
-      let a = azar(i, 4) * 2 * .pi, r = vuelta * tamano.height * 0.65
-      (x, y, crece) = (tamano.width / 2 + cos(a) * r, tamano.height * 0.42 + sin(a) * r, 0.3 + vuelta)
-    }
-    var c = lienzo
-    c.opacity = (0.5 - 0.3 * cerca) * min(1, min(vuelta, 1 - vuelta) * 8)
-    c.translateBy(x: x, y: y)
-    c.rotate(by: .radians(t * (azar(i, 5) - 0.5) * 1.6 + Double(i)))
-    // De canto a de frente: parece que dan vueltas en el aire.
-    c.scaleBy(x: radio * crece * (0.35 + 0.65 * abs(cos(t * (0.5 + azar(i, 6)) + Double(i)))), y: radio * crece)
-    c.fill(trazo, with: .color(i % 3 == 0 ? f.letra.opacity(0.55) : f.acento))
-  }
 }

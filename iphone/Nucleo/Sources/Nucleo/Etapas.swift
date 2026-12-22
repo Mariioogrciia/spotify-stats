@@ -14,7 +14,7 @@ public struct Ficha: Sendable {
   public let artista: Int, ms: Int, veces: Int, puesto: Int
   public let primera: (cancion: Int, cuando: Date), ultima: (cancion: Int, cuando: Date)
   /// ms por mes (año × 12 + mes), de tu primer mes a tu último.
-  public let meses: [Resumen.Tramo]
+  public let meses: [MesContigo]
   public let canciones: [Puesto]
 }
 
@@ -76,15 +76,19 @@ extension Historial {
     return xs
   }
 
-  public func ficha(de a: Int) -> Ficha? {
-    let todos = resumen().todosLosArtistas
+  /// `entre`: el puesto de cada uno en todo el historial, si ya está contado.
+  public func ficha(de a: Int, entre: [Puesto]? = nil) -> Ficha? {
+    let todos = entre ?? resumen().todosLosArtistas
     guard let k = todos.firstIndex(where: { $0.indice == a }) else { return nil }
     let yo = todos[k], minimo = yo.veces > 0 ? umbral : 0
-    var suyas: [Int: (veces: Int, ms: Int)] = [:], porMes: [Int: Int] = [:]
+    var suyas: [Int: (veces: Int, ms: Int)] = [:], porMes: [Int: Int] = [:], vecesMes: [Int: Int] = [:]
     var primera: (cancion: Int, cuando: Date)?, ultima: (cancion: Int, cuando: Date)?
     for e in escuchas where canciones[e.cancion].todos.contains(a) {
       suyas[e.cancion, default: (0, 0)].ms += e.ms
-      if e.ms >= umbral { suyas[e.cancion, default: (0, 0)].veces += 1 }
+      if e.ms >= umbral {
+        suyas[e.cancion, default: (0, 0)].veces += 1
+        vecesMes[e.cuando.claveMes, default: 0] += 1
+      }
       porMes[e.cuando.claveMes, default: 0] += e.ms
       if e.ms >= minimo {
         ultima = (e.cancion, e.empieza)
@@ -94,7 +98,7 @@ extension Historial {
     guard let primera, let ultima, let lo = escuchas.first?.cuando.claveMes, let hi = escuchas.last?.cuando.claveMes else { return nil }
     return Ficha(
       artista: a, ms: yo.ms, veces: yo.veces, puesto: todos.count(where: { $0.ms > yo.ms }) + 1, primera: primera, ultima: ultima,
-      meses: (lo...max(lo, hi)).map { .init(clave: $0, ms: porMes[$0] ?? 0) },
+      meses: (lo...max(lo, hi)).map { .init(clave: $0, ms: porMes[$0] ?? 0, veces: vecesMes[$0] ?? 0) },
       canciones: suyas.filter { $0.value.veces > 0 }.map { Puesto(indice: $0.key, ms: $0.value.ms, veces: $0.value.veces) }
         .sorted { ($1.veces, $1.ms, $0.indice) < ($0.veces, $0.ms, $1.indice) })
   }

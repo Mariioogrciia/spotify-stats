@@ -2,6 +2,7 @@ import AppIntents
 import Nucleo
 import OSLog
 import SwiftUI
+import Synchronization
 import WidgetKit
 
 private let registro = Logger(subsystem: "com.mariioogrciia.escuchas", category: "datos")
@@ -13,6 +14,11 @@ struct Cuentas: Sendable {
   let racha: RachaActual, logros: [Logro], etapas: [Etapa], talDia: TalDia?
   /// Los Wrapped que ya se pueden abrir, el más nuevo primero.
   let repasos: [Repaso]
+  /// Dónde está cada artista y cada canción, para no recorrerlo todo con cada fila.
+  private let sitioArtista: [String: Int], sitioCancion: [String: Int]
+  /// Los años y meses ya contados: no se repiten cada vez que se repinta la pantalla.
+  private final class Contados: Sendable { let xs = Mutex<[Periodo: Resumen]>([:]) }
+  private let contados = Contados()
 
   init(_ h: Historial, ahora: Date) {
     historial = h
@@ -27,6 +33,9 @@ struct Cuentas: Sendable {
     etapas = h.etapas()
     talDia = h.talDiaComoHoy(hoy)
     repasos = h.repasos(hoy: hoy)
+    let claves = h.artistas.map(claveNombre)
+    sitioArtista = Dictionary(claves.enumerated().map { ($1, $0) }) { a, _ in a }
+    sitioCancion = Dictionary(h.canciones.enumerated().map { ("\(claves[$1.artista])|\(claveNombre($1.titulo))", $0) }) { a, _ in a }
   }
 
   func resumen(_ p: Periodo) -> Resumen {
@@ -36,9 +45,22 @@ struct Cuentas: Sendable {
     case .mes: mes
     case .esteAnio: esteAnio
     case .todo: todo
-    case .anio, .unMes: historial.resumen(p, hoy: hoy)
+    case .anio, .unMes: contado(p)
     }
   }
+
+  private func contado(_ p: Periodo) -> Resumen {
+    if let ya = contados.xs.withLock({ $0[p] }) { return ya }
+    let r = historial.resumen(p, hoy: hoy)
+    contados.xs.withLock { $0[p] = r }
+    return r
+  }
+
+  func indice(artista nombre: String) -> Int? { sitioArtista[claveNombre(nombre)] }
+  func indice(cancion titulo: String, de autor: String) -> Int? { sitioCancion["\(claveNombre(autor))|\(claveNombre(titulo))"] }
+
+  @concurrent func ficha(artista a: Int) async -> Ficha? { historial.ficha(de: a, entre: todo.todosLosArtistas) }
+  @concurrent func ficha(cancion c: Int) async -> FichaCancion? { historial.ficha(deCancion: c, entre: todo.todasLasCanciones) }
 
   func artista(_ p: Puesto) -> String { historial.artistas[p.indice] }
   func titulo(_ c: Int) -> String { historial.canciones[c].titulo }
@@ -51,8 +73,8 @@ struct Cuentas: Sendable {
 
   /// Una canción de Spotify, buscada en tu historial por título y autor.
   func puesto(de tema: Tema) -> Puesto? {
-    let clave = claveNombre(tema.name), quien = claveNombre(tema.artists?.first?.name ?? "")
-    return todo.todasLasCanciones.first { claveNombre(titulo($0.indice)) == clave && claveNombre(autor($0.indice)) == quien }
+    guard let k = indice(cancion: tema.name, de: tema.artists?.first?.name ?? "") else { return nil }
+    return todo.todasLasCanciones.first { $0.indice == k }
   }
 
   var instantanea: Instantanea {
@@ -84,16 +106,24 @@ final class Modelo {
   private(set) var amigos: MisAmigos?
   private(set) var aviso: String?
   private(set) var avisoAmigos: String?
+  private(set) var anadidas: Anadidas?
+  private(set) var cruce: Cruce?
+  private(set) var avisoPlaylists: String?
+  /// Cuántas playlists van leídas y cuántas hay, mientras se leen.
+  private(set) var leyendo: (hechas: Int, de: Int)?
+  /// Si falta aceptar que se lean las playlists.
+  private(set) var faltaPermiso = !Sesion.comun.leePlaylists && !Demo.activa
 
   @ObservationIgnored private var refresco: Task<Void, Never>?
   @ObservationIgnored private var alDia = Date.distantPast
   @ObservationIgnored private var ultimaApuntada = 0.0
+  @ObservationIgnored private var playlistsDe = Date.distantPast
 
   // MARK: Sesión
 
   func entrar(_ entrada: Sesion.Entrada, vuelta: URL) async throws {
     try await Sesion.comun.acabar(entrada, vuelta: vuelta)
-    dentro = true
+    (dentro, faltaPermiso, playlistsDe) = (true, !Sesion.comun.leePlaylists, .distantPast)
   }
 
   func salir() {
@@ -101,11 +131,15 @@ final class Modelo {
     refresco = nil
     Sesion.comun.cerrar()
     Copia.borrar()
+    Biblioteca.borrar()
+    Fotos.comun.borrar()
+    Generos.comun.borrar()
     Instantanea.borrar()
     WidgetCenter.shared.reloadAllTimelines()
     (cuentas, usuario, sonando, amigos, aviso, avisoAmigos) = (nil, nil, nil, nil, nil, nil)
     (artistas, canciones, alDia, dentro) = ([:], [:], .distantPast, false)
     (vivo, ultimaApuntada) = (EnVivo(), 0)
+    (anadidas, cruce, avisoPlaylists, leyendo, playlistsDe, faltaPermiso) = (nil, nil, nil, nil, .distantPast, true)
   }
 
   private func revisarSesion() { if !Sesion.comun.abierta, !Demo.activa, dentro { salir() } }
@@ -231,6 +265,37 @@ final class Modelo {
     }
   }
 
+  // MARK: Playlists
+
+  /// Lee tus playlists. Las que no han cambiado no se vuelven a pedir.
+  func cargarPlaylists(forzar: Bool = false) async {
+    guard dentro, leyendo == nil, let c = cuentas else { return }
+    if Demo.activa {
+      let xs = Demo.anadidas(c)
+      (anadidas, cruce) = (Anadidas(xs, playlists: 4, hoy: c.hoy), c.historial.cruzar(xs))
+      return
+    }
+    guard !faltaPermiso, forzar || playlistsDe < .now - 1800 else { return }
+    leyendo = (0, 0)
+    defer { leyendo = nil }
+    do {
+      if usuario == nil { usuario = try await Spotify.yo() }
+      guard let yo = usuario?.id else { return }
+      let xs = try await Biblioteca.anadidas(yo: yo, hoy: c.hoy) { leyendo = ($0, $1) }
+      let cruzadas = await Self.cruzar(c.historial, xs.todas)
+      guard dentro else { return }
+      withAnimation(.smooth) { (anadidas, cruce) = (xs, cruzadas) }
+      (avisoPlaylists, playlistsDe) = (nil, .now)
+    } catch is CancellationError {
+    } catch let e as URLError where e.code == .cancelled {
+    } catch {
+      avisoPlaylists = error.localizedDescription
+      revisarSesion()
+    }
+  }
+
+  @concurrent private static func cruzar(_ h: Historial, _ xs: [Anadida]) async -> Cruce? { h.cruzar(xs) }
+
   // MARK: Amigos
 
   func cargarAmigos() async {
@@ -255,53 +320,13 @@ final class Modelo {
   }
 }
 
-/// Las fotos de los artistas: las de tus tops y, si no hay, la portada de una canción suya.
-@MainActor @Observable
-final class Fotos {
-  static let comun = Fotos()
-
-  private var artistas: [String: URL] = [:]
-  @ObservationIgnored private var portadas: [String: URL?] = [:]
-
-  func anotar(_ xs: [ArtistaTop]) {
-    for x in xs { if let u = x.images?.first?.url { artistas[claveNombre(x.name)] = u } }
-  }
-
-  func artista(_ nombre: String) -> URL? { artistas[claveNombre(nombre)] }
-
-  func imagen(_ url: URL?) async -> UIImage? {
-    guard let url, let (d, _) = try? await URLSession.shared.data(from: url) else { return nil }
-    return UIImage(data: d)
-  }
-
-  /// La foto de un artista ya descargada, para pintarla en un cartel o en una escena 3D.
-  func retrato(_ c: Cuentas, _ indice: Int) async -> UIImage? {
-    if let u = artista(c.historial.artistas[indice]) { return await imagen(u) }
-    guard let id = c.cancion(de: indice) else { return nil }
-    return await imagen(await portada(id))
-  }
-
-  /// oEmbed no pide sesión ni gasta la cuota de la Web API.
-  func portada(_ id: String) async -> URL? {
-    if let ya = portadas[id] { return ya }
-    guard id.count == 22, !Demo.activa,
-      let url = URL(string: "https://open.spotify.com/oembed?url=spotify:track:\(id)"),
-      let (d, _) = try? await URLSession.shared.data(from: url)
-    else { return nil }
-    struct Ficha: Decodable { let thumbnail_url: URL? }
-    let foto = (try? JSONDecoder().decode(Ficha.self, from: d))?.thumbnail_url
-    portadas[id] = foto
-    return foto
-  }
-}
-
 /// Para las capturas del simulador: `DEMO_PAQUETE` (un fichero) y `DEMO_AHORA` (ms desde 1970). Solo al depurar.
 enum Demo {
   #if DEBUG
     private static let entorno = ProcessInfo.processInfo.environment
     static let paquete = entorno["DEMO_PAQUETE"].flatMap { try? Data(contentsOf: URL(filePath: $0)) }
     static var ahora: Date { entorno["DEMO_AHORA"].flatMap(Double.init).map { Date(timeIntervalSince1970: $0 / 1000) } ?? .now }
-    static let pagina = entorno["DEMO_PAGINA"].flatMap(Int.init) ?? 0
+    static let pagina = entorno["DEMO_PAGINA"]
     /// El Wrapped que se abre solo: `anio` o el número de un mes de 2025 (0-11).
     static let repaso: Repaso? = entorno["DEMO_REPASO"].flatMap { $0 == "anio" ? .anio(2025) : Int($0).map { .mes(2025 * 12 + $0) } }
     static let compartir = entorno["DEMO_COMPARTIR"] != nil
@@ -312,15 +337,33 @@ enum Demo {
       case "etapas": [.etapas]
       case "logros": [.logros]
       case "ranking": [.ranking(.todo, deArtistas: false)]
+      case "cancion": [.cancion(0)]
       default: []
       }
     }
     static let pantalla = entorno["DEMO_PANTALLA"].flatMap(Pantalla.init(rawValue:))
+    static func generos(_ artista: String) -> [String] {
+      ["Quevedo": ["reggaeton", "latin trap"], "ROSALÍA": ["flamenco pop", "reggaeton"], "Bad Bunny": ["latin trap", "reggaeton"],
+       "Arctic Monkeys": ["indie rock", "garage rock"], "Björk": ["art pop", "electronic"], "C. Tangana": ["latin pop", "flamenco pop"],
+       "Aitana": ["latin pop"], "Myke Towers": ["reggaeton", "latin trap"]][artista.trimmingCharacters(in: .whitespaces)] ?? []
+    }
+    static func anadidas(_ c: Cuentas) -> [Anadida] {
+      let listas = ["Coche", "Fiesta", "Para currar", "De siempre"]
+      return c.todo.todasLasCanciones.prefix(70).enumerated().flatMap { n, p in
+        (n % 9 == 0 ? [0, 1] : [0]).map { i in
+          let k = (n + i) % 4, dias = Double((n * 37 + i * 11) % 1100) + 12
+          return Anadida(
+            id: nil, titulo: c.titulo(p.indice), artistas: [c.autor(p.indice)], portada: nil, cuando: n % 5 == 4 ? nil : ahora - dias * 86_400, playlist: "\(k)", nombre: listas[k])
+        }
+      }
+    }
   #else
     static let paquete: Data? = nil
     static var ahora: Date { .now }
     static let pantalla: Pantalla? = nil
-    static let pagina = 0
+    static let pagina: String? = nil
+    static func generos(_: String) -> [String] { [] }
+    static func anadidas(_: Cuentas) -> [Anadida] { [] }
     static let repaso: Repaso? = nil
     static let compartir = false
     static let ajustes = false

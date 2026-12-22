@@ -6,71 +6,88 @@ import SwiftUI
 /// Lo que hace una pieza en cada fotograma, con los segundos desde que empezó la escena.
 typealias Bucle = @MainActor (Float) -> Void
 
-/// Una escena 3D de verdad: gira sola, se mueve con el dedo y se inclina un poco al mover el iPhone.
-struct Escena: View {
+/// Lo que se ve en 3D en una página: las piezas y desde dónde se miran.
+struct Cuadro {
+  let id: String
   /// Lo que se ve de ancho, en metros de la escena.
-  var ancho: Float = 1.4
+  var ancho: Float = 1.42
   /// Cuánto se mira desde arriba, en radianes.
   var picado: Float = 0.12
   /// Radianes por segundo. A cero, en vez de girar se balancea.
   var giro: Float = 0
   let montar: @MainActor (Entity) -> [Bucle]
+}
 
+/// La escena 3D del Wrapped. Es una sola para todas las páginas: crear otra en cada una era lo que lo atascaba.
+struct Escena: View {
+  let motor: Motor, cuadro: Cuadro?
   @Environment(\.accessibilityReduceMotion) private var quieto
-  @State private var motor = Motor()
-  @State private var antes = 0.0
 
   var body: some View {
     RealityView { content in
       content.camera = .virtual
-      let camara = PerspectiveCamera()
-      camara.camera.fieldOfViewOrientation = .horizontal
-      camara.camera.fieldOfViewInDegrees = 30
-      camara.position = [0, 0, ancho / (2 * tan(.pi / 12))]
-      content.add(camara)
+      content.add(motor.camara)
       for (fuerza, sitio) in [(3200, [0.8, 1.6, 2.2]), (1400, [-1.8, 0.2, 1.4])] as [(Float, SIMD3<Float>)] {
         let luz = DirectionalLight()
         luz.light.intensity = fuerza
         luz.look(at: .zero, from: sitio, relativeTo: nil)
         content.add(luz)
       }
-      motor.preparar(picado: picado, giro: quieto ? 0 : giro, balanceo: quieto ? 0 : 0.28)
       content.add(motor.raiz)
-      motor.bucles = montar(motor.raiz)
-      // Con «Reducir movimiento», todo sale ya en su sitio y quieto.
-      motor.parado = quieto
-      motor.avanzar(0)
+      motor.poner(cuadro, quieto: quieto)
       motor.suscripcion = content.subscribe(to: SceneEvents.Update.self) { [motor] e in motor.avanzar(Float(e.deltaTime)) }
+    } update: { _ in
+      motor.poner(cuadro, quieto: quieto)
     }
-    .contentShape(.rect)
-    .gesture(
-      DragGesture(minimumDistance: 12)
-        .onChanged { g in
-          motor.empujar(Float(g.translation.width - antes))
-          antes = g.translation.width
-        }
-        .onEnded { _ in antes = 0 }
-    )
     .onAppear { if !quieto { motor.sensor.startDeviceMotionUpdates() } }
-    .onDisappear { motor.sensor.stopDeviceMotionUpdates() }
-    .accessibilityHidden(true)
+    .onDisappear {
+      motor.sensor.stopDeviceMotionUpdates()
+      motor.suscripcion = nil
+    }
+    .allowsHitTesting(false).accessibilityHidden(true)
   }
 }
 
 @MainActor
-private final class Motor {
-  let raiz = Entity()
-  let sensor = CMMotionManager()
-  var suscripcion: EventSubscription?
-  var bucles: [Bucle] = []
-  var parado = false
+final class Motor {
+  fileprivate let raiz = Entity(), camara = PerspectiveCamera(), sensor = CMMotionManager()
+  fileprivate var suscripcion: EventSubscription?
 
-  private var picado: Float = 0, giro: Float = 0, balanceo: Float = 0
+  private typealias Montado = (grupo: Entity, bucles: [Bucle])
+  /// Las páginas ya montadas: al pasar a la siguiente, todo está hecho.
+  private var montados: [String: Montado] = [:]
+  private var puesto: String?, bucles: [Bucle] = [], parado = false
+  private var picado: Float = 0, giro: Float = 0
   private var angulo: Float = 0, impulso: Float = 0, tiempo: Float = 0
   private var ladeo = SIMD2<Float>.zero
 
-  func preparar(picado: Float, giro: Float, balanceo: Float) {
-    (self.picado, self.giro, self.balanceo) = (picado, giro, balanceo)
+  init() {
+    camara.camera.fieldOfViewOrientation = .horizontal
+    camara.camera.fieldOfViewInDegrees = 30
+  }
+
+  /// Monta una página antes de que haga falta.
+  func preparar(_ c: Cuadro?) { if let c { _ = montado(c) } }
+
+  private func montado(_ c: Cuadro) -> Montado {
+    if let ya = montados[c.id] { return ya }
+    let grupo = Entity(), x = (grupo, c.montar(grupo))
+    montados[c.id] = x
+    return x
+  }
+
+  fileprivate func poner(_ c: Cuadro?, quieto: Bool) {
+    parado = quieto
+    guard c?.id != puesto else { return }
+    puesto = c?.id
+    raiz.children.removeAll()
+    (bucles, angulo, impulso, tiempo) = ([], 0, 0, 0)
+    guard let c else { return }
+    let x = montado(c)
+    (bucles, picado, giro) = (x.bucles, c.picado, quieto ? 0 : c.giro)
+    camara.position = [0, 0, c.ancho / (2 * tan(.pi / 12))]
+    raiz.addChild(x.grupo)
+    avanzar(0)
   }
 
   func empujar(_ puntos: Float) {
@@ -78,10 +95,12 @@ private final class Motor {
     impulso = puntos * 0.35
   }
 
-  func avanzar(_ dt: Float) {
+  fileprivate func avanzar(_ dt: Float) {
+    guard !bucles.isEmpty else { return }
     // Un tirón al cargar no puede comerse la entrada.
     let dt = min(dt, 1 / 20)
     tiempo += dt
+    // Con «Reducir movimiento», todo sale ya en su sitio y quieto.
     for b in bucles { b(parado ? 60 : tiempo) }
     impulso *= exp(-2.2 * dt)
     angulo += (giro + impulso) * dt
@@ -91,7 +110,7 @@ private final class Motor {
       let meta = SIMD2<Float>(Float(g.x) * 0.5, (Float(g.y) + 0.8) * 0.35)
       ladeo += (meta - ladeo) * min(1, dt * 6)
     }
-    let vaiven = giro == 0 ? sin(tiempo * 0.9) * balanceo : 0
+    let vaiven = giro == 0 && !parado ? sin(tiempo * 0.9) * 0.28 : 0
     raiz.orientation = simd_quatf(angle: picado + ladeo.y, axis: [1, 0, 0]) * simd_quatf(angle: angulo + vaiven + ladeo.x, axis: [0, 1, 0])
   }
 }
@@ -111,7 +130,7 @@ enum Pieza {
   static func lamina(_ vista: some View, puntos: CGSize, ancho: Float, esquina: Float, reserva: Color) -> ModelEntity {
     let alto = ancho * Float(puntos.height / puntos.width)
     let pintor = ImageRenderer(content: vista.frame(width: puntos.width, height: puntos.height))
-    pintor.scale = 3
+    pintor.scale = 2
     var m = material(reserva, brillo: 0.8)
     if let imagen = pintor.cgImage, let textura = try? TextureResource(image: imagen, options: .init(semantic: .color)) {
       m.baseColor = .init(texture: .init(textura))

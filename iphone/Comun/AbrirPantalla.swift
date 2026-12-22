@@ -3,11 +3,11 @@ import Observation
 
 /// A dónde se puede ir desde Siri, un widget o el Centro de control.
 enum Pantalla: String, AppEnum {
-  case inicio, historial, amigos, buscar, wrapped
+  case inicio, historial, playlists, amigos, buscar, wrapped
 
   static let typeDisplayRepresentation: TypeDisplayRepresentation = "Pantalla"
   static let caseDisplayRepresentations: [Pantalla: DisplayRepresentation] = [
-    .inicio: "Inicio", .historial: "Historial", .amigos: "Amigos", .buscar: "Buscar", .wrapped: "Wrapped",
+    .inicio: "Inicio", .historial: "Historial", .playlists: "Playlists", .amigos: "Amigos", .buscar: "Buscar", .wrapped: "Wrapped",
   ]
 }
 

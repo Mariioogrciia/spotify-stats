@@ -8,7 +8,7 @@ struct Usuario: Codable, Sendable { let id: String, display_name: String?, image
 struct ArtistaTop: Codable, Sendable, Identifiable, Hashable { let id: String, name: String, images: [Imagen]? }
 
 struct Tema: Codable, Sendable, Hashable {
-  struct Autor: Codable, Sendable, Hashable { let name: String }
+  struct Autor: Codable, Sendable, Hashable { let id: String?, name: String }
   struct Album: Codable, Sendable, Hashable { let name: String, images: [Imagen]? }
 
   let id: String?, name: String, duration_ms: Int, artists: [Autor]?, album: Album?
@@ -84,13 +84,45 @@ enum Spotify {
     }
   }
 
+  static func cancion(_ id: String) async throws -> Tema { try await pedir("tracks/\(id)") }
+  static func artista(_ id: String) async throws -> ArtistaTop { try await pedir("artists/\(id)") }
+
+  static func buscarArtista(_ nombre: String) async throws -> [ArtistaTop] {
+    struct Hallados: Decodable { let artists: Lista<Quiza<ArtistaTop>>? }
+    let h: Hallados = try await pedir("search", ["q": nombre, "type": "artist", "limit": "5"])
+    return h.artists?.items.compactMap(\.valor) ?? []
+  }
+
+  struct Pagina<T: Decodable & Sendable>: Decodable, Sendable { let items: [Quiza<T>], total: Int?, next: String? }
+
+  static func playlists() async throws -> [Escuchas.Lista] {
+    var xs: [Escuchas.Lista] = []
+    for desde in stride(from: 0, to: 500, by: 50) {
+      let p: Pagina<Escuchas.Lista> = try await pedir("me/playlists", ["limit": "50", "offset": "\(desde)"])
+      xs += p.items.compactMap(\.valor)
+      if p.next == nil { break }
+    }
+    return xs
+  }
+
+  static func dentro(_ id: String, desde: Int) async throws -> Pagina<Metida> {
+    try await pedir("playlists/\(id)/items", ["limit": "50", "offset": "\(desde)"])
+  }
+
+  /// Los límites de Spotify van por grupos de peticiones: me/top/artists, me/playlists, tracks, artists…
+  private static func familia(_ ruta: String) -> String {
+    let p = ruta.split(separator: "/")
+    return p.first == "me" ? p.prefix(3).joined(separator: "/") : String(p.first ?? "")
+  }
+
   private static func pedir<T: Decodable>(_ ruta: String, _ q: [String: String] = [:]) async throws -> T {
     guard let d = try await datos(ruta, q) else { throw Fallo.codigo(204) }
     return try JSONDecoder().decode(T.self, from: d)
   }
 
   private static func datos(_ ruta: String, _ q: [String: String]) async throws -> Data? {
-    if let hasta = freno[ruta], hasta > .now { throw Fallo.frenado(hasta: hasta) }
+    let grupo = familia(ruta)
+    if let hasta = freno[grupo], hasta > .now { throw Fallo.frenado(hasta: hasta) }
     let url = URL(string: "https://api.spotify.com/v1/\(ruta)")!.appending(queryItems: q.map { .init(name: $0, value: $1) })
     var p = URLRequest(url: url)
     p.setValue("Bearer \(try await Sesion.comun.token())", forHTTPHeaderField: "Authorization")
@@ -102,7 +134,7 @@ enum Spotify {
     case 429:
       let espera = http?.value(forHTTPHeaderField: "Retry-After").flatMap(Double.init) ?? 60
       let hasta = Date.now + espera
-      freno[ruta] = hasta
+      freno[grupo] = hasta
       throw Fallo.frenado(hasta: hasta)
     case let n: throw Fallo.codigo(n)
     }

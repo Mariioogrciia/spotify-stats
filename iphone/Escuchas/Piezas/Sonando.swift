@@ -49,7 +49,7 @@ struct SonandoPantalla: View {
 
   var body: some View {
     VStack(spacing: 22) {
-      Foto(url: tema.portada).aspectRatio(1, contentMode: .fit).clipShape(.rect(cornerRadius: 24, style: .continuous)).shadow(radius: 24, y: 12)
+      Foto(url: tema.portada, lado: 900).aspectRatio(1, contentMode: .fit).clipShape(.rect(cornerRadius: 24, style: .continuous)).shadow(radius: 24, y: 12)
       VStack(spacing: 4) {
         Text(tema.name).cartel()
         Text(tema.autores).font(.title3).foregroundStyle(.secondary)

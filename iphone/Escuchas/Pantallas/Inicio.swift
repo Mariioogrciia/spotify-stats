@@ -25,7 +25,7 @@ struct Inicio: View {
             if let nuevo = c.repasos.first, visto != nuevo.clave { AnuncioWrapped(repaso: nuevo) { navegador.wrapped = true } }
             Hoy(cuentas: c)
             if let e = c.semana.todosLosArtistas.first { cabeza(c, e) }
-            tops
+            tops(c)
             if let t = c.talDia { talDia(c, t) }
             siguienteLogro(c)
             Creditos()
@@ -62,7 +62,7 @@ struct Inicio: View {
   /// La cabeza de cartel de la semana, a toda foto y con la ficha en cristal encima.
   private func cabeza(_ c: Cuentas, _ e: Puesto) -> some View {
     NavigationLink(value: Ruta.artista(e.indice)) {
-      FotoArtista(cuentas: c, indice: e.indice)
+      FotoArtista(cuentas: c, indice: e.indice, lado: 900)
         .frame(height: 340)
         .overlay(alignment: .bottomLeading) {
           VStack(alignment: .leading, spacing: 2) {
@@ -82,7 +82,7 @@ struct Inicio: View {
     .matchedTransitionSource(id: Ruta.artista(e.indice), in: espacio)
   }
 
-  private var tops: some View {
+  private func tops(_ c: Cuentas) -> some View {
     VStack(alignment: .leading, spacing: 16) {
       Titulo("Lo que más suena")
       Picker("Periodo", selection: $plazo.animation(.smooth)) {
@@ -93,9 +93,11 @@ struct Inicio: View {
       ScrollView(.horizontal) {
         LazyHStack(spacing: 14) {
           ForEach((modelo.artistas[plazo] ?? []).prefix(12)) { a in
-            VStack(spacing: 8) {
-              Foto(url: a.images?.first?.url, simbolo: "music.microphone").frame(width: 116, height: 116).clipShape(.circle)
-              Text(a.name).font(.subheadline.weight(.semibold)).lineLimit(1).frame(width: 116)
+            enlazado(c.indice(artista: a.name).map(Ruta.artista)) {
+              VStack(spacing: 8) {
+                Foto(url: a.images?.first?.url, simbolo: "music.microphone", lado: 350).frame(width: 116, height: 116).clipShape(.circle)
+                Text(a.name).font(.subheadline.weight(.semibold)).lineLimit(1).frame(width: 116)
+              }
             }
             .scrollTransition(.interactive) { v, fase in v.scaleEffect(fase.isIdentity ? 1 : 0.86).opacity(fase.isIdentity ? 1 : 0.6) }
           }
@@ -105,7 +107,9 @@ struct Inicio: View {
       .scrollTargetBehavior(.viewAligned).scrollIndicators(.hidden).scrollClipDisabled()
       VStack(spacing: 6) {
         ForEach(Array((modelo.canciones[plazo] ?? []).prefix(5).enumerated()), id: \.offset) { n, t in
-          Fila(numero: n + 1, titulo: t.name, detalle: t.autores) { Foto(url: t.portada).clipShape(.rect(cornerRadius: 8)) }
+          enlazado(c.indice(cancion: t.name, de: t.artists?.first?.name ?? "").map(Ruta.cancion)) {
+            Fila(numero: n + 1, titulo: t.name, detalle: t.autores) { Foto(url: t.portada).clipShape(.rect(cornerRadius: 8)) }
+          }
             .contextMenu {
               if let url = t.enlace {
                 Link(destination: url) { Label("Abrir en Spotify", systemImage: "arrow.up.forward.app") }
@@ -115,6 +119,11 @@ struct Inicio: View {
         }
       }
     }
+  }
+
+  /// Lo que está en tu historial lleva a tu historia con ello.
+  @ViewBuilder private func enlazado(_ ruta: Ruta?, @ViewBuilder _ que: () -> some View) -> some View {
+    if let ruta { NavigationLink(value: ruta) { que() }.buttonStyle(.plain) } else { que() }
   }
 
   private func talDia(_ c: Cuentas, _ t: TalDia) -> some View {

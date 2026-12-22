@@ -2,8 +2,9 @@ import Nucleo
 import SwiftUI
 
 /// A dónde llevan las listas, dentro de una pestaña.
-enum Ruta: Hashable {
-  case artista(Int), ranking(Periodo, deArtistas: Bool), etapas, logros
+enum Ruta: Hashable, Identifiable {
+  case artista(Int), cancion(Int), ranking(Periodo, deArtistas: Bool), etapas, logros
+  var id: Self { self }
 }
 
 extension View {
@@ -23,6 +24,7 @@ extension View {
     navigationDestination(for: Ruta.self) { ruta in
       switch ruta {
       case .artista(let a): ArtistaPantalla(indice: a).navigationTransition(.zoom(sourceID: ruta, in: espacio))
+      case .cancion(let c): CancionPantalla(indice: c)
       case .ranking(let p, let deArtistas): Ranking(periodo: p, deArtistas: deArtistas)
       case .etapas: EtapasPantalla()
       case .logros: LogrosPantalla()
@@ -54,48 +56,58 @@ struct Foto: View {
   var simbolo = "music.note"
   /// Con ella, el hueco sin foto lleva la inicial, como un cartel.
   var inicial: String?
+  /// Los píxeles que hacen falta: en una lista, pocos.
+  var lado: CGFloat = 240
+  @State private var bajada: (url: URL, imagen: UIImage)?
 
   var body: some View {
+    let imagen = Imagenes.lista(url, lado: lado) ?? (bajada?.url == url ? bajada?.imagen : nil)
     // El hueco manda en el tamaño; la foto lo rellena sin deformarse.
     Color.marca.overlay {
-      AsyncImage(url: url, transaction: .init(animation: .smooth)) { fase in
-        if let imagen = fase.image {
-          imagen.resizable().scaledToFill()
-        } else if let inicial {
-          GeometryReader { g in
-            Text(inicial).font(.system(size: g.size.height * 0.8, weight: .black)).fontWidth(.compressed)
-              .foregroundStyle(Color.sobreMarca).frame(maxWidth: .infinity, maxHeight: .infinity)
-          }
-        } else {
-          Image(systemName: simbolo).font(.title2).foregroundStyle(Color.sobreMarca.opacity(0.6))
+      if let imagen {
+        Image(uiImage: imagen).resizable().scaledToFill().transition(.opacity)
+      } else if let inicial {
+        GeometryReader { g in
+          Text(inicial).font(.system(size: g.size.height * 0.8, weight: .black)).fontWidth(.compressed)
+            .foregroundStyle(Color.sobreMarca).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+      } else {
+        Image(systemName: simbolo).font(.title2).foregroundStyle(Color.sobreMarca.opacity(0.6))
       }
     }
     .clipped()
     .accessibilityHidden(true)
+    .task(id: url) {
+      guard let url, Imagenes.lista(url, lado: lado) == nil, let x = await Imagenes.traer(url, lado: lado) else { return }
+      withAnimation(.smooth(duration: 0.25)) { bajada = (url, x) }
+    }
   }
 }
 
-/// La foto de un artista del historial.
+/// La foto de Spotify de un artista del historial. Mientras llega, o si no tiene, su inicial.
 struct FotoArtista: View {
   let cuentas: Cuentas, indice: Int
-  @State private var portada: URL?
+  var lado: CGFloat = 240
+  @State private var hallada: URL?
 
   var body: some View {
-    let nombre = cuentas.historial.artistas[indice], foto = Fotos.comun.artista(nombre)
-    Foto(url: foto ?? portada, inicial: nombre.first.map { String($0).uppercased() })
+    let nombre = cuentas.historial.artistas[indice]
+    Foto(url: Fotos.comun.artista(nombre) ?? hallada, inicial: nombre.first.map { String($0).uppercased() }, lado: lado)
       .task(id: nombre) {
-        if foto == nil, let c = cuentas.cancion(de: indice) { portada = await Fotos.comun.portada(c) }
+        // Al pasar deprisa por una lista larga no se pregunta por cada uno.
+        if Fotos.comun.artista(nombre) == nil { try? await Task.sleep(for: .milliseconds(300)) }
+        if !Task.isCancelled { hallada = await Fotos.comun.ficha(cuentas, indice)?.foto }
       }
   }
 }
 
 struct FotoCancion: View {
   let id: String
+  var lado: CGFloat = 240
   @State private var url: URL?
 
   var body: some View {
-    Foto(url: url).task(id: id) { url = await Fotos.comun.portada(id) }
+    Foto(url: Fotos.comun.portadaSabida(id) ?? url, lado: lado).task(id: id) { url = await Fotos.comun.portada(id) }
   }
 }
 
@@ -123,9 +135,12 @@ struct FilaCancion: View {
 
   var body: some View {
     let c = cuentas.historial.canciones[puesto.indice]
-    Fila(numero: numero, titulo: c.titulo, detalle: "\(cuentas.autor(puesto.indice)) · \(puesto.veces.formatted()) \(puesto.veces == 1 ? "vez" : "veces")") {
-      FotoCancion(id: c.id).clipShape(.rect(cornerRadius: 8))
+    NavigationLink(value: Ruta.cancion(puesto.indice)) {
+      Fila(numero: numero, titulo: c.titulo, detalle: "\(cuentas.autor(puesto.indice)) · \(puesto.veces.formatted()) \(puesto.veces == 1 ? "vez" : "veces")") {
+        FotoCancion(id: c.id).clipShape(.rect(cornerRadius: 8))
+      }
     }
+    .buttonStyle(.plain)
     .contextMenu {
       if let url = c.enlace { Link(destination: url) { Label("Abrir en Spotify", systemImage: "arrow.up.forward.app") } }
       Button("Compartir", systemImage: "square.and.arrow.up") { compartiendo = .cancion(puesto.indice) }

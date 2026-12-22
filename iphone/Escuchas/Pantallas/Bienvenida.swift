@@ -2,27 +2,16 @@ import AuthenticationServices
 import SwiftUI
 
 struct Bienvenida: View {
-  @Environment(Modelo.self) private var modelo
-  @Environment(\.webAuthenticationSession) private var autenticar
   @Environment(\.accessibilityReduceMotion) private var quieto
-  @State private var entrando = false
-  @State private var fallo: String?
 
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
       Spacer()
       Text("Tu música,\nen un cartel.").font(.system(size: 64, weight: .black)).fontWidth(.compressed).minimumScaleFactor(0.6)
       Text("Tus minutos, tus artistas y tus etapas, con todo lo que has escuchado en Spotify.").font(.title3)
-      Button(action: entrar) {
-        Group {
-          if entrando { ProgressView() } else { Text("Entrar con Spotify") }
-        }
-        // La letra del resto de la pantalla es del mismo color que este botón.
-        .font(.headline).foregroundStyle(.white).frame(maxWidth: .infinity).padding(.vertical, 8)
-      }
-      .buttonStyle(.glassProminent).tint(.noche).disabled(entrando)
+      BotonEntrar(titulo: "Entrar con Spotify").tint(.noche)
       Text("Escuchas solo lee tu cuenta: no cambia nada en ella.").font(.footnote)
-      }
+    }
     .foregroundStyle(Color.noche)
     .padding(24)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -33,6 +22,26 @@ struct Bienvenida: View {
         .clipped().ignoresSafeArea().accessibilityHidden(true)
     }
     .environment(\.colorScheme, .light)
+  }
+}
+
+/// Abre la entrada de Spotify. También sirve para volver a entrar y dar un permiso que faltaba.
+struct BotonEntrar: View {
+  @Environment(Modelo.self) private var modelo
+  @Environment(\.webAuthenticationSession) private var autenticar
+  let titulo: String
+  var letra = Color.white
+  @State private var entrando = false
+  @State private var fallo: String?
+
+  var body: some View {
+    Button(action: entrar) {
+      Group {
+        if entrando { ProgressView() } else { Text(titulo) }
+      }
+      .font(.headline).foregroundStyle(letra).frame(maxWidth: .infinity).padding(.vertical, 8)
+    }
+    .buttonStyle(.glassProminent).disabled(entrando)
     .alert("No se ha podido entrar", isPresented: .constant(fallo != nil), presenting: fallo) { _ in
       Button("Vale") { fallo = nil }
     } message: { Text($0) }

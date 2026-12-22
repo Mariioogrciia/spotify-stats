@@ -1,4 +1,3 @@
-import Charts
 import Nucleo
 import SwiftUI
 
@@ -7,6 +6,7 @@ struct ArtistaPantalla: View {
   @State private var compartiendo: Compartible?
   /// El nombre con el que se abrió: al recalcular el historial, los índices pueden cambiar.
   @State private var clave: String?
+  @State private var ficha: Ficha?
   private let alAbrir: Int
 
   init(indice: Int) { alAbrir = indice }
@@ -17,11 +17,11 @@ struct ArtistaPantalla: View {
   }
 
   var body: some View {
-    if let c = modelo.cuentas, c.historial.artistas.indices.contains(indice), let f = c.historial.ficha(de: indice) {
+    if let c = modelo.cuentas, c.historial.artistas.indices.contains(indice) {
       let nombre = c.historial.artistas[indice]
       ScrollView {
         VStack(alignment: .leading, spacing: 26) {
-          FotoArtista(cuentas: c, indice: indice)
+          FotoArtista(cuentas: c, indice: indice, lado: 900)
             .frame(height: 420)
             // La foto se alarga por debajo de la barra de cristal y crece al tirar hacia abajo.
             .visualEffect { v, g in
@@ -33,26 +33,12 @@ struct ArtistaPantalla: View {
                 .foregroundStyle(.white).shadow(color: .black.opacity(0.6), radius: 12).padding(18)
             }
           VStack(alignment: .leading, spacing: 26) {
-            HStack {
-              cifra(f.ms.minutos.enHoras, "contigo")
-              cifra("\(f.veces.formatted())", "reproducciones")
-              cifra("nº \(f.puesto)", "de tu historia")
-            }
-            .enTarjeta()
+            if let f = ficha {
+            Cifras(xs: [(f.ms.minutos.enHoras, "contigo"), (f.veces.formatted(), "reproducciones"), ("nº \(f.puesto)", "de tu historia")])
             VStack(alignment: .leading, spacing: 12) {
-              Titulo("Vuestra historia")
-              Chart(f.meses) { m in
-                AreaMark(x: .value("Mes", m.clave), y: .value("Minutos", m.ms.minutos)).interpolationMethod(.monotone)
-                  .foregroundStyle(LinearGradient(colors: [.acento.opacity(0.7), .acento.opacity(0.05)], startPoint: .top, endPoint: .bottom))
-                LineMark(x: .value("Mes", m.clave), y: .value("Minutos", m.ms.minutos)).interpolationMethod(.monotone).foregroundStyle(Color.acento)
-              }
-              .chartXScale(domain: (f.meses.first?.clave ?? 0)...max((f.meses.first?.clave ?? 0) + 1, f.meses.last?.clave ?? 1))
-              .chartXAxis {
-                AxisMarks(values: .automatic(desiredCount: 4)) { v in
-                  AxisValueLabel { if let k = v.as(Int.self) { Text(nombreMes(k, corto: true)) } }
-                }
-              }
-              .frame(height: 180)
+              Titulo("Vuestra historia, mes a mes")
+              // Desde que apareció en tu vida, sin los meses de antes.
+              Trayectoria(meses: Array(f.meses.drop { $0.ms == 0 }), unidad: .tiempo)
               Text("La primera fue «\(c.titulo(f.primera.cancion))», el \(f.primera.cuando.formatted(date: .long, time: .omitted)). La última, «\(c.titulo(f.ultima.cancion))», el \(f.ultima.cuando.formatted(date: .long, time: .omitted)).")
                 .font(.subheadline).foregroundStyle(Color.apagado)
             }
@@ -60,6 +46,7 @@ struct ArtistaPantalla: View {
             VStack(spacing: 6) {
               Titulo("Lo que más le pones")
               ForEach(Array(f.canciones.prefix(10).enumerated()), id: \.element) { n, p in FilaCancion(cuentas: c, puesto: p, numero: n + 1) }
+            }
             }
           }
           .padding(.horizontal, 18)
@@ -73,18 +60,15 @@ struct ArtistaPantalla: View {
         Button("Compartir", systemImage: "square.and.arrow.up") { compartiendo = .artista(indice) }
       }
       .sheet(item: $compartiendo) { CompartirHoja(que: $0) }
-      .onAppear { if clave == nil { clave = nombre } }
+      // Las cuentas, fuera del hilo principal: la pantalla se abre al momento.
+      .task(id: c.todo.ms) {
+        if clave == nil { clave = nombre }
+        let f = await c.ficha(artista: indice)
+        withAnimation(.smooth) { ficha = f }
+      }
     } else {
       ContentUnavailableView("Este artista ya no está en tu historial", systemImage: "music.microphone")
     }
-  }
-
-  private func cifra(_ valor: String, _ nombre: LocalizedStringKey) -> some View {
-    VStack(spacing: 2) {
-      Text(valor).cartel(.title2).foregroundStyle(Color.tinta).minimumScaleFactor(0.6).lineLimit(1)
-      Text(nombre).font(.caption).foregroundStyle(Color.apagado)
-    }
-    .frame(maxWidth: .infinity).accessibilityElement(children: .combine)
   }
 }
 
@@ -97,7 +81,7 @@ struct EtapasPantalla: View {
         LazyVStack(spacing: 18) {
           ForEach(c.etapas.reversed()) { e in
             NavigationLink(value: Ruta.artista(e.artista)) {
-              FotoArtista(cuentas: c, indice: e.artista).frame(height: 230)
+              FotoArtista(cuentas: c, indice: e.artista, lado: 640).frame(height: 230)
                 .overlay(alignment: .bottomLeading) {
                   VStack(alignment: .leading, spacing: 2) {
                     Text(e.desde == e.hasta ? nombreMes(e.desde) : "\(nombreMes(e.desde)) – \(nombreMes(e.hasta))").font(.caption.weight(.semibold))

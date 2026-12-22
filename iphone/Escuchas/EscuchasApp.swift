@@ -32,6 +32,7 @@ struct Principal: View {
     TabView(selection: $navegador.pestana) {
       Tab("Inicio", systemImage: "house.fill", value: Pantalla.inicio) { Inicio() }
       Tab("Historial", systemImage: "chart.bar.fill", value: Pantalla.historial) { HistorialPantalla() }
+      Tab("Playlists", systemImage: "music.note.list", value: Pantalla.playlists) { PlaylistsPantalla() }
       Tab("Amigos", systemImage: "person.2.fill", value: Pantalla.amigos) { AmigosPantalla() }
       Tab(value: Pantalla.buscar, role: .search) { Buscar() }
     }
