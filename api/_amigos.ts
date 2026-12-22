@@ -4,7 +4,7 @@
 // cuenta con un fichero aparte (amigos/codigos/<código>.txt). La amistad va siempre en los dos cuadernos a la vez.
 // Los minutos de la semana no se guardan: se sacan al momento del diario de la nube (el mismo de api/sync.ts, que el
 // segundo plano rellena cada hora), así que están al día aunque tu amigo no abra la app.
-import { BlobNotFoundError, BlobPreconditionFailedError, del, get, head, put } from '@vercel/blob';
+import { del, get, HaCambiado, put } from './_almacen.js';
 import { rutaHistorial } from './_comun.js';
 import type { Apunte } from './_fondo.js';
 import { abrirPaquete, type Base } from './_resumen.js';
@@ -47,38 +47,22 @@ function comoCuaderno(c: Cuaderno | null): Cuaderno | null {
   return c?.v === 1 && Array.isArray(c.amigos) ? { ...c, pedidos: c.pedidos ?? [] } : null;
 }
 
-/** El cuaderno de una cuenta, solo para leerlo (sin ETag). */
-export async function leerCuaderno(hash: string): Promise<{ c: Cuaderno } | null> {
-  const b = await get(rutaCuaderno(hash), { access: 'private', useCache: false }).catch(() => null);
-  if (!b || b.statusCode !== 200) return null;
-  const c = comoCuaderno(await new Response(b.stream).json().catch(() => null));
-  return c ? { c } : null;
+/** El cuaderno de una cuenta, con su ETag para cambiarlo solo si nadie lo ha tocado entre medias. */
+export async function leerCuaderno(hash: string): Promise<{ c: Cuaderno; etag: string } | null> {
+  const b = await get(rutaCuaderno(hash)), c = b && comoCuaderno(JSON.parse(b.texto()) as Cuaderno);
+  return c ? { c, etag: b.etag } : null;
 }
 
-/**
- * El cuaderno con su ETag, para cambiarlo. La ETag sale de head() y no de get(): la de get() viene de la CDN y no
- * coincide con la del almacén, así que la escritura condicional fallaba siempre («El cuaderno cambia sin parar»). Se
- * mira head() antes de leer: si alguien escribe en medio, esa ETag ya es vieja y la escritura falla y se reintenta.
- */
-async function leerParaCambiar(hash: string): Promise<{ c: Cuaderno; etag: string } | null> {
-  const cab = await head(rutaCuaderno(hash)).catch((e) => { if (e instanceof BlobNotFoundError) return null; throw e; });
-  if (!cab) return null;
-  const l = await leerCuaderno(hash);
-  return l ? { c: l.c, etag: cab.etag } : null;
-}
-
-const escribir = (hash: string, c: Cuaderno, etag?: string) => put(rutaCuaderno(hash), JSON.stringify(c), {
-  access: 'private', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/json', ...(etag ? { ifMatch: etag } : {}),
-});
+const escribir = (hash: string, c: Cuaderno, etag?: string) => put(rutaCuaderno(hash), JSON.stringify(c), etag ? { etag } : { nuevo: true });
 
 /** Un código nuevo, apuntado a la cuenta. Si (por casualidad) ya existía, se prueba otro. */
 export async function darCodigo(hash: string): Promise<string> {
   for (let i = 0; i < 5; i++) {
     const codigo = codigoAlAzar();
     try {
-      await put(rutaCodigo(codigo), hash, { access: 'private', addRandomSuffix: false, allowOverwrite: false, contentType: 'text/plain' });
+      await put(rutaCodigo(codigo), hash, { nuevo: true });
       return codigo;
-    } catch { /* ocupado: otro */ }
+    } catch (e) { if (!(e instanceof HaCambiado)) throw e; /* ocupado: otro */ }
   }
   throw new Error('No hay código libre');
 }
@@ -86,9 +70,7 @@ export async function darCodigo(hash: string): Promise<string> {
 /** De quién es un código, o null. */
 export async function duenoDe(codigo: string): Promise<string | null> {
   if (!CODIGO.test(codigo)) return null;
-  const b = await get(rutaCodigo(codigo), { access: 'private', useCache: false }).catch(() => null);
-  if (!b || b.statusCode !== 200) return null;
-  const h = (await new Response(b.stream).text()).trim();
+  const h = (await get(rutaCodigo(codigo)))?.texto().trim() ?? '';
   return /^[0-9a-f]{64}$/.test(h) ? h : null;
 }
 
@@ -98,7 +80,7 @@ export async function duenoDe(codigo: string): Promise<string | null> {
  */
 export async function cambiar(hash: string, fn: (c: Cuaderno) => void, crear = false): Promise<Cuaderno | null> {
   for (let intento = 0; intento < 4; intento++) {
-    const l = await leerParaCambiar(hash);
+    const l = await leerCuaderno(hash);
     if (!l && !crear) return null;
     const c = l?.c ?? nuevoCuaderno(await darCodigo(hash));
     const antes = l ? JSON.stringify(l.c) : '';
@@ -108,7 +90,7 @@ export async function cambiar(hash: string, fn: (c: Cuaderno) => void, crear = f
       await escribir(hash, c, l?.etag);
       return c;
     } catch (e) {
-      if (!(e instanceof BlobPreconditionFailedError)) throw e;
+      if (!(e instanceof HaCambiado)) throw e;
       await new Promise((r) => setTimeout(r, 100 + Math.random() * 300 * (intento + 1)));
     }
   }
@@ -227,7 +209,6 @@ export function semanaDe(diario: Apunte[], ahora: number, tz: number, base: Base
 
 /** El diario de la nube de una cuenta y lo subido de su zip (null si no tiene nada). */
 export async function paqueteDe(hash: string): Promise<{ diario: Apunte[]; historial: Base | null } | null> {
-  const b = await get(rutaHistorial(hash), { access: 'private', useCache: false }).catch(() => null);
-  if (!b || b.statusCode !== 200) return null;
-  return abrirPaquete(Buffer.from(await new Response(b.stream).arrayBuffer()));
+  const b = await get(rutaHistorial(hash)).catch(() => null);
+  return b && abrirPaquete(b.datos);
 }

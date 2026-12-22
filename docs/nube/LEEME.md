@@ -1,11 +1,19 @@
 # Nube (escuchas-nube)
 
 El proyecto de Vercel `escuchas-nube` no está conectado a Git: se despliega a mano con los ficheros de `api/` más un
-`package.json` (solo `@vercel/blob`), `public/index.html` y este `vercel.json`.
+`package.json` (sin dependencias), `public/index.html` y este `vercel.json`.
 
 `vercel.json` lleva 24 crons diarios a `/api/recoger`, uno por hora, porque el plan gratis de Vercel no deja crons de
 más de una vez al día. En el plan gratis cada uno salta en algún momento de su hora. `recoger.ts` no hace más de una
 vuelta cada 50 minutos, así que despertarlo de más no gasta cuota de Spotify.
+
+Los datos están en Firestore (Google), en un proyecto sin facturación: `api/_almacen.ts`. Gratis da 20.000 escrituras y
+50.000 lecturas al día y 1 GiB; al pasarse, falla hasta el día siguiente y no cobra. Hasta diciembre de 2026 estaban en
+Vercel Blob, que en el plan gratis da 2.000 escrituras al mes y suspendió el almacén.
+
+Variables del proyecto de Vercel: `GOOGLE_CLAVE` (el JSON de una cuenta de servicio que solo tiene el rol «Usuario de Cloud
+Datastore»), `CLAVE_FONDO`, `ADMIN_IDS` y, si se quiere, `CRON_SECRET` y `ORIGENES`. Las reglas de Firestore lo niegan todo:
+solo entra la nube, con su clave.
 
 `api/amigos.ts` (con `api/_amigos.ts`) guarda la pestaña Amigos: un cuaderno por cuenta en `amigos/<hash>.json` y cada
 código de amigo en `amigos/codigos/<código>.txt`. Los minutos de la semana se sacan al momento del diario de

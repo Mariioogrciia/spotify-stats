@@ -11,9 +11,9 @@
 // (fondo/_bitacora.json), que enseña el panel de administración.
 // Si el proyecto tiene CRON_SECRET, hay que llamarlo con «Authorization: Bearer <CRON_SECRET>» (el cron de Vercel ya lo
 // manda solo). Sin él, cualquiera puede llamarlo, pero el freno de 50 minutos vale igual: solo adelantaría la recogida.
-import { get, list, put } from '@vercel/blob';
+import { get, list, put } from './_almacen.js';
 import { apuntarLlamada } from './_bitacora.js';
-import { json, responder } from './_comun.js';
+import { json, responder, seguro } from './_comun.js';
 import { apuntarEnNube, guardarLlave, hayClave, leerLlave, LlaveMuerta, recientes, renovar } from './_fondo.js';
 
 const RELOJ = 'fondo/_reloj.json';
@@ -30,23 +30,17 @@ async function recoger(req: Request): Promise<Response> {
   if (secreto && req.headers.get('authorization') !== `Bearer ${secreto}`) return responder(req, 401);
   if (!(await hayClave())) return json(req, 200, { cuentas: 0, nota: 'Falta CLAVE_FONDO' });
 
-  const r = await get(RELOJ, { access: 'private', useCache: false }).catch(() => null);
-  const ultima = r && r.statusCode === 200 ? ((await new Response(r.stream).json().catch(() => ({}))) as { t?: number }).t ?? 0 : 0;
+  const r = await get(RELOJ);
+  const ultima = r ? (JSON.parse(r.texto()) as { t?: number }).t ?? 0 : 0;
   const de = quienLlama(req);
   console.log('reloj', de, ultima ? `última vuelta hace ${Math.round((Date.now() - ultima) / 60_000)} min` : 'sin vueltas');
   if (Date.now() - ultima < ENTRE) {
     await apuntarLlamada({ t: Date.now(), de, vuelta: false });
     return json(req, 200, { espera: Math.ceil((ultima + ENTRE - Date.now()) / 1000) });
   }
-  await put(RELOJ, JSON.stringify({ t: Date.now() }), { access: 'private', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/json' });
+  await put(RELOJ, JSON.stringify({ t: Date.now() }));
 
-  const hashes: string[] = [];
-  let cursor: string | undefined;
-  do {
-    const l = await list({ prefix: 'fondo/', cursor, limit: 1000 });
-    for (const b of l.blobs) { const m = b.pathname.match(/^fondo\/([0-9a-f]{64})\.bin$/); if (m) hashes.push(m[1]); }
-    cursor = l.hasMore ? l.cursor : undefined;
-  } while (cursor);
+  const hashes = (await list('fondo/')).flatMap((b) => b.ruta.match(/^fondo\/([0-9a-f]{64})\.bin$/)?.[1] ?? []);
 
   const resumen = { cuentas: hashes.length, nuevas: 0, caducadas: 0, fallos: 0, vistas: 0 };
   for (const hash of hashes) {
@@ -80,5 +74,5 @@ async function recoger(req: Request): Promise<Response> {
   return json(req, 200, resumen);
 }
 
-export const GET = recoger;
-export const POST = recoger;
+export const GET = seguro(recoger);
+export const POST = seguro(recoger);

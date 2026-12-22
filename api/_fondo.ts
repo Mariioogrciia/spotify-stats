@@ -4,7 +4,7 @@
 // dispositivo), cifrada con AES-GCM y la clave CLAVE_FONDO del proyecto de Vercel (32 bytes en base64). Sin esa
 // variable, el segundo plano no se puede activar.
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { BlobNotFoundError, BlobPreconditionFailedError, del, get, head, put } from '@vercel/blob';
+import { del, get, HaCambiado, put } from './_almacen.js';
 import { rutaHistorial } from './_comun.js';
 
 export const rutaLlave = (hash: string) => `fondo/${hash}.bin`;
@@ -36,9 +36,9 @@ export async function leerLlave(hash: string): Promise<Llave | null> {
   const k = await clave();
   if (!k) return null;
   try {
-    const b = await get(rutaLlave(hash), { access: 'private', useCache: false });
-    if (!b || b.statusCode !== 200) return null;
-    const todo = new Uint8Array(await new Response(b.stream).arrayBuffer());
+    const b = await get(rutaLlave(hash));
+    if (!b) return null;
+    const todo = new Uint8Array(b.datos);
     const claro = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: todo.subarray(0, 12) }, k, todo.subarray(12));
     return JSON.parse(new TextDecoder().decode(claro)) as Llave;
   } catch {
@@ -54,10 +54,10 @@ export async function guardarLlave(hash: string, l: Llave): Promise<void> {
   const todo = new Uint8Array(12 + cif.length);
   todo.set(iv);
   todo.set(cif, 12);
-  await put(rutaLlave(hash), Buffer.from(todo), { access: 'private', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/octet-stream' });
+  await put(rutaLlave(hash), todo);
 }
 
-export const borrarLlave = (hash: string) => del(rutaLlave(hash)).catch(() => {});
+export const borrarLlave = (hash: string) => del(rutaLlave(hash));
 
 // ---------- Spotify ----------
 
@@ -108,19 +108,15 @@ export async function recientes(at: string, hasta: number, info?: { dadas: numbe
  * Apunta escuchas en el diario de la nube sin tocar lo demás (lo subido del zip pasa tal cual). Si la app lo cambia a
  * la vez, se vuelve a leer y a probar. Devuelve cuántas eran nuevas; si no se pudo guardar, lanza un error (y quien
  * llama no da esas escuchas por apuntadas).
- * La ETag para la escritura condicional sale de head() y no de get(): la de get() viene de la CDN y no coincide con la
- * del almacén, así que todas las escrituras fallaban con «precondition failed» y se apuntaba 0 (15-dic).
  */
 export async function apuntarEnNube(hash: string, nuevos: Apunte[], info?: Record<string, unknown>): Promise<number> {
   if (!nuevos.length) return 0;
   for (let intento = 0; intento < 3; intento++) {
-    // Solo «no existe» cuenta como nube vacía: con cualquier otro fallo se para, para no pisar lo subido.
-    const cab = await head(rutaHistorial(hash)).catch((e) => { if (e instanceof BlobNotFoundError) return null; throw e; });
-    const b = cab ? await get(rutaHistorial(hash), { access: 'private', useCache: false }) : null;
-    if (cab && (!b || b.statusCode !== 200)) throw new Error('No se pudo leer la nube');
+    // Solo «no existe» cuenta como nube vacía: con cualquier otro fallo, get() lanza un error y no se pisa lo subido.
+    const b = await get(rutaHistorial(hash));
     let paquete: { v: 1; diario: Apunte[]; historial: unknown } = { v: 1, diario: [], historial: null };
-    if (b && b.statusCode === 200) {
-      const p = JSON.parse(gunzipSync(Buffer.from(await new Response(b.stream).arrayBuffer())).toString('utf8'));
+    if (b) {
+      const p = JSON.parse(gunzipSync(b.datos).toString('utf8'));
       if (p?.v === 1 && Array.isArray(p.diario)) paquete = p;
     }
     const vistos = new Set(paquete.diario.map((x) => x.f));
@@ -131,13 +127,10 @@ export async function apuntarEnNube(hash: string, nuevos: Apunte[], info?: Recor
     if (!anadir.length) return 0;
     paquete.diario = [...paquete.diario, ...anadir].sort((x, y) => x.f - y.f);
     try {
-      await put(rutaHistorial(hash), gzipSync(JSON.stringify(paquete)), {
-        access: 'private', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/octet-stream',
-        ...(cab ? { ifMatch: cab.etag } : {}),
-      });
+      await put(rutaHistorial(hash), gzipSync(JSON.stringify(paquete)), b ? { etag: b.etag } : { nuevo: true });
       return anadir.length;
     } catch (e) {
-      if (!(e instanceof BlobPreconditionFailedError)) throw e; // la app subió justo ahora: se vuelve a leer
+      if (!(e instanceof HaCambiado)) throw e; // la app subió justo ahora: se vuelve a leer
       if (info) info.choques = ((info.choques as number) ?? 0) + 1;
     }
   }

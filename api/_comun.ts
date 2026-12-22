@@ -1,6 +1,6 @@
 // Lo que comparten las funciones de la nube (los ficheros con _ delante no son rutas en Vercel).
 import { inflateRawSync } from 'node:zlib';
-import { get, put } from '@vercel/blob';
+import { get, put } from './_almacen.js';
 
 // Solo la web de Escuchas y las apps (Capacitor sirve la app desde capacitor://localhost en iOS y https://localhost
 // en Android) pueden llamar desde un navegador; a cualquier otra web no se le da permiso CORS. Para probar en local,
@@ -82,9 +82,8 @@ export interface Perfil {
 
 export async function leerPerfil(hash: string): Promise<Perfil | null> {
   try {
-    const b = await get(rutaPerfil(hash), { access: 'private', useCache: false });
-    if (!b || b.statusCode !== 200) return null;
-    return (await new Response(b.stream).json()) as Perfil;
+    const b = await get(rutaPerfil(hash));
+    return b ? (JSON.parse(b.texto()) as Perfil) : null;
   } catch {
     return null;
   }
@@ -99,7 +98,7 @@ export async function apuntarPerfil(me: Yo, hash: string, o: { antes?: Perfil | 
     pais: me.country ?? '', plan: me.product ?? '', alta: antes?.alta ?? ahora,
     visto: o.abierto ? antes?.visto ?? 0 : ahora, abierto: o.abierto ? ahora : antes?.abierto ?? ahora,
   };
-  await put(rutaPerfil(hash), JSON.stringify(p), { access: 'private', addRandomSuffix: false, allowOverwrite: true, contentType: 'application/json' });
+  await put(rutaPerfil(hash), JSON.stringify(p));
 }
 
 /** Al abrir la app (GET de la nube): apunta que la ha abierto, como mucho una vez por hora para no gastar escrituras. */

@@ -9,7 +9,7 @@
 //   PUT  ?accion=minutos        → { minutos: true|false }
 //   PUT  ?accion=codigo         → un código nuevo (el enlace viejo deja de valer; los amigos siguen)
 //   DELETE                      → borra todo lo tuyo de amigos (también te quita de las listas de los demás)
-import { del } from '@vercel/blob';
+import { del } from './_almacen.js';
 import { apuntarPerfil, esTarjeta, hashDe, json, quien, responder, type Yo, seguro } from './_comun.js';
 import {
   borrarAmigos, cambiar, darCodigo, duenoDe, juntar, leerCuaderno, MAX_PENDIENTES, paqueteDe, rutaCodigo, semanaDe,
