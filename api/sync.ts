@@ -2,7 +2,7 @@
 // el ordenador. No hay cuentas propias: quien llama enseña su sesión de Spotify, aquí se pregunta a Spotify quién es
 // y cada cuenta solo lee y escribe su propio fichero. El contenido llega ya comprimido y no se mira por dentro.
 // Al subir se apunta también su ficha (nombre, foto, cuándo), que solo ve el panel de administración (api/admin.ts).
-// Dónde se guarda: api/_almacen.ts (Firestore; necesita GOOGLE_CLAVE).
+// Dónde se guarda: api/_almacen.ts (Firestore).
 import { del, get, put } from './_almacen.js';
 import { apuntarPerfil, hashDe, quien, tocarPerfil, responder, rutaHistorial, rutaPerfil, seguro } from './_comun.js';
 import { borrarLlave } from './_fondo.js';

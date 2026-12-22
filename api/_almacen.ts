@@ -4,48 +4,66 @@
 // Se usa como un almacén de ficheros: cada ruta es un documento de `ficheros`, con el contenido en `d`. Un documento no
 // puede pasar de 1 MiB, así que lo que sobra va en `trozos`. Primero se escriben los trozos, con el nombre de su versión,
 // y luego el documento, que es el que dice qué versión vale: así nunca se lee un fichero a medias.
-// GOOGLE_CLAVE: el JSON de una cuenta de servicio con el rol «Usuario de Cloud Datastore» (docs/nube/LEEME.md).
-import { createSign, randomUUID } from 'node:crypto';
+// No hay ninguna clave guardada: Google se fía del pase que Vercel da a este proyecto (docs/nube/LEEME.md).
+// GOOGLE_PROYECTO: el id y el número del proyecto de Google, así: `id/número`.
+import { randomUUID } from 'node:crypto';
 
-export class NoExiste extends Error {}
 /** El fichero ha cambiado desde que se leyó (o ya existe, si tenía que ser nuevo). */
 export class HaCambiado extends Error {}
 
 const TROZO = 900_000;
 
-interface Clave { project_id: string; client_email: string; private_key: string; private_key_id: string }
 interface Valor { stringValue?: string; integerValue?: string; bytesValue?: string }
 interface Documento { name: string; fields?: Record<string, Valor>; updateTime: string }
 interface Escritura { update?: { name: string; fields: Record<string, Valor> }; delete?: string; currentDocument?: { exists?: boolean; updateTime?: string } }
 
 // ---------- Hablar con Firestore ----------
 
-let clave: Clave | null = null;
-function laClave(): Clave {
-  if (clave) return clave;
-  const texto = process.env.GOOGLE_CLAVE?.trim();
-  if (!texto) throw new Error('Falta GOOGLE_CLAVE');
-  return (clave = JSON.parse(texto) as Clave);
-}
-
-/** Para probar en local con el emulador de Google, que no mira la clave. */
+/** Para probar en local con el emulador de Google, que no mira quién entra. */
 const emulador = () => process.env.FIRESTORE_EMULATOR_HOST;
-const proyecto = () => (emulador() ? 'demo-escuchas' : laClave().project_id);
+function elProyecto(): string[] {
+  const x = (process.env.GOOGLE_PROYECTO ?? '').trim().split('/');
+  if (x.length !== 2) throw new Error('Falta GOOGLE_PROYECTO');
+  return x;
+}
+const proyecto = () => (emulador() ? 'demo-escuchas' : elProyecto()[0]);
 const raiz = () => `projects/${proyecto()}/databases/(default)/documents`;
 
-let pase = { texto: '', hasta: 0 };
-/** Google acepta un JWT firmado con la propia clave: no hay que pedir antes un token. */
-function autorizacion(): string {
+let deVercel = '';
+/** El pase con el que Vercel dice quién es este proyecto. Viene en cada petición (lo apunta `seguro`, en _comun.ts). */
+export const recordarPase = (t: string | null) => { if (t) deVercel = t; };
+
+async function canjear(url: string, cuerpo: object, llave?: string): Promise<Record<string, string>> {
+  const r = await fetch(url, {
+    method: 'POST', body: JSON.stringify(cuerpo), signal: AbortSignal.timeout(10_000),
+    headers: { 'Content-Type': 'application/json', ...(llave ? { Authorization: `Bearer ${llave}` } : {}) },
+  });
+  if (!r.ok) throw new Error(`Google no da acceso (${new URL(url).hostname}, ${r.status}): ${(await r.text()).slice(0, 300)}`);
+  return (await r.json()) as Record<string, string>;
+}
+
+/** Cambia el pase de Vercel por uno de Google, que vale una hora. */
+async function nuevoPase(): Promise<{ texto: string; hasta: number }> {
+  if (!deVercel) throw new Error('Vercel no ha dado su pase (x-vercel-oidc-token)');
+  const de = await canjear('https://sts.googleapis.com/v1/token', {
+    audience: `//iam.googleapis.com/projects/${elProyecto()[1]}/locations/global/workloadIdentityPools/vercel/providers/vercel`,
+    grantType: 'urn:ietf:params:oauth:grant-type:token-exchange', requestedTokenType: 'urn:ietf:params:oauth:token-type:access_token',
+    scope: 'https://www.googleapis.com/auth/cloud-platform', subjectTokenType: 'urn:ietf:params:oauth:token-type:jwt', subjectToken: deVercel,
+  });
+  const cuenta = `nube-escuchas@${elProyecto()[0]}.iam.gserviceaccount.com`;
+  const p = await canjear(`https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${cuenta}:generateAccessToken`,
+    { scope: ['https://www.googleapis.com/auth/datastore'] }, de.access_token);
+  return { texto: p.accessToken, hasta: Date.parse(p.expireTime) };
+}
+
+let pase: { texto: string; hasta: number } | null = null, pidiendo: Promise<void> | null = null;
+async function autorizacion(): Promise<string> {
   if (emulador()) return 'Bearer owner';
-  const ahora = Math.floor(Date.now() / 1000);
-  if (pase.hasta < ahora + 60) {
-    const k = laClave(), b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
-    const cuerpo = `${b64({ alg: 'RS256', typ: 'JWT', kid: k.private_key_id })}.${b64({
-      iss: k.client_email, sub: k.client_email, aud: 'https://firestore.googleapis.com/', iat: ahora, exp: ahora + 3600,
-    })}`;
-    pase = { texto: `${cuerpo}.${createSign('RSA-SHA256').update(cuerpo).sign(k.private_key, 'base64url')}`, hasta: ahora + 3600 };
+  if (!pase || pase.hasta < Date.now() + 120_000) {
+    pidiendo ??= nuevoPase().then((p) => { pase = p; }).finally(() => { pidiendo = null; });
+    await pidiendo;
   }
-  return `Bearer ${pase.texto}`;
+  return `Bearer ${pase!.texto}`;
 }
 
 async function pedir<T>(metodo: 'commit' | 'batchGet' | 'runQuery', cuerpo: object): Promise<T> {
@@ -53,7 +71,7 @@ async function pedir<T>(metodo: 'commit' | 'batchGet' | 'runQuery', cuerpo: obje
   for (let intento = 0; ; intento++) {
     const r = await fetch(url, {
       method: 'POST', body: JSON.stringify(cuerpo), signal: AbortSignal.timeout(20_000),
-      headers: { Authorization: autorizacion(), 'Content-Type': 'application/json' },
+      headers: { Authorization: await autorizacion(), 'Content-Type': 'application/json' },
     });
     if (r.ok) return (await r.json()) as T;
     const texto = await r.text();

@@ -1,6 +1,6 @@
 // Lo que comparten las funciones de la nube (los ficheros con _ delante no son rutas en Vercel).
 import { inflateRawSync } from 'node:zlib';
-import { get, put } from './_almacen.js';
+import { get, put, recordarPase } from './_almacen.js';
 
 // Solo la web de Escuchas y las apps (Capacitor sirve la app desde capacitor://localhost en iOS y https://localhost
 // en Android) pueden llamar desde un navegador; a cualquier otra web no se le da permiso CORS. Para probar en local,
@@ -27,6 +27,7 @@ export const responder = (req: Request, status: number, body: BodyInit | null = 
  */
 export const seguro = (fn: (req: Request) => Promise<Response> | Response) => async (req: Request): Promise<Response> => {
   try {
+    recordarPase(req.headers.get('x-vercel-oidc-token'));
     return await fn(req);
   } catch (e) {
     console.error(`${req.method} ${new URL(req.url).pathname}:`, e);

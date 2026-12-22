@@ -11,9 +11,13 @@ Los datos están en Firestore (Google), en un proyecto sin facturación: `api/_a
 50.000 lecturas al día y 1 GiB; al pasarse, falla hasta el día siguiente y no cobra. Hasta diciembre de 2026 estaban en
 Vercel Blob, que en el plan gratis da 2.000 escrituras al mes y suspendió el almacén.
 
-Variables del proyecto de Vercel: `GOOGLE_CLAVE` (el JSON de una cuenta de servicio que solo tiene el rol «Usuario de Cloud
-Datastore»), `CLAVE_FONDO`, `ADMIN_IDS` y, si se quiere, `CRON_SECRET` y `ORIGENES`. Las reglas de Firestore lo niegan todo:
-solo entra la nube, con su clave.
+No hay ninguna clave de Google: Vercel firma en cada petición un pase que dice qué proyecto es (OIDC), y Google lo cambia por
+uno suyo de una hora. En Google está el grupo de identidades `vercel`, con el proveedor `vercel`, y la cuenta de servicio
+`nube-escuchas`, que solo tiene el rol «Usuario de Cloud Datastore» y solo la puede usar `escuchas-nube` (producción y
+preview). Si el proyecto o el equipo de Vercel cambian de nombre, hay que cambiarlo también allí.
+
+Variables del proyecto de Vercel: `GOOGLE_PROYECTO` (`id/número` del proyecto de Google; no es secreta), `CLAVE_FONDO`,
+`ADMIN_IDS` y, si se quiere, `CRON_SECRET` y `ORIGENES`.
 
 `api/amigos.ts` (con `api/_amigos.ts`) guarda la pestaña Amigos: un cuaderno por cuenta en `amigos/<hash>.json` y cada
 código de amigo en `amigos/codigos/<código>.txt`. Los minutos de la semana se sacan al momento del diario de
