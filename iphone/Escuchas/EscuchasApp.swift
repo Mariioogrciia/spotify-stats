@@ -1,9 +1,12 @@
 import SwiftUI
+import UserNotifications
 
 @main
 struct EscuchasApp: App {
   @State private var modelo = Modelo.comun
   @State private var navegador = Navegador.comun
+
+  init() { UNUserNotificationCenter.current().delegate = Timbre.comun }
 
   var body: some Scene {
     WindowGroup {
@@ -18,6 +21,7 @@ struct EscuchasApp: App {
       .onOpenURL { navegador.abrir($0) }
       .task { if let p = Demo.pantalla { navegador.ir(a: p) } }
     }
+    .backgroundTask(.appRefresh(Refresco.id)) { await Modelo.comun.segundoPlano() }
   }
 }
 
@@ -42,6 +46,7 @@ struct Principal: View {
     .fullScreenCover(isPresented: $navegador.wrapped) { Coleccion() }
     // Al volver a la app se pone al día; al salir, se deja de mirar qué suena.
     .task(id: fase) {
+      if fase == .background { Refresco.pedir() }
       guard fase == .active else { return }
       await modelo.refrescar()
       await modelo.seguirSonando()

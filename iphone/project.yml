@@ -38,6 +38,9 @@ targets:
         ClienteSpotify: $(SPOTIFY_CLIENT_ID)
         ITSAppUsesNonExemptEncryption: false
         NSPhotoLibraryAddUsageDescription: Para guardar en Fotos tus carteles.
+        NSSupportsLiveActivities: true
+        BGTaskSchedulerPermittedIdentifiers: [com.mariioogrciia.escuchas.refresco]
+        UIBackgroundModes: [fetch]
         UILaunchScreen: { UIColorName: Fondo }
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
   EscuchasWidgets:

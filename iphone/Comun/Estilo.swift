@@ -107,6 +107,23 @@ extension View {
   }
 }
 
+/// Un titular de tamaño propio que crece si se agranda la letra del iPhone, sin comerse la pantalla.
+private struct Letrero: ViewModifier {
+  @ScaledMetric private var cuerpo: CGFloat
+  private let tope: CGFloat
+
+  init(_ n: CGFloat) {
+    _cuerpo = ScaledMetric(wrappedValue: n, relativeTo: .largeTitle)
+    tope = n * 1.4
+  }
+
+  func body(content: Content) -> some View { content.font(.system(size: min(cuerpo, tope), weight: .black)).fontWidth(.compressed) }
+}
+
+extension View {
+  func letrero(_ cuerpo: CGFloat) -> some View { modifier(Letrero(cuerpo)) }
+}
+
 extension Int {
   /// «1 h 24 min» o «48 min».
   var enHoras: String {

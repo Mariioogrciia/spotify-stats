@@ -3,7 +3,7 @@ import SwiftUI
 
 /// A dónde llevan las listas, dentro de una pestaña.
 enum Ruta: Hashable, Identifiable {
-  case artista(Int), cancion(Int), ranking(Periodo, deArtistas: Bool), etapas, logros
+  case artista(Int), cancion(Int), ranking(Periodo, deArtistas: Bool), etapas, logros, edad, batalla
   var id: Self { self }
 }
 
@@ -28,6 +28,8 @@ extension View {
       case .ranking(let p, let deArtistas): Ranking(periodo: p, deArtistas: deArtistas)
       case .etapas: EtapasPantalla()
       case .logros: LogrosPantalla()
+      case .edad: EdadPantalla()
+      case .batalla: BatallaPantalla()
       }
     }
   }

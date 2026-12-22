@@ -53,7 +53,7 @@ struct PlaylistsPantalla: View {
   private func contenido(_ c: Cuentas, _ a: Anadidas) -> some View {
     VStack(alignment: .leading, spacing: 30) {
       VStack(alignment: .leading, spacing: 0) {
-        Text(a.distintas, format: .number).font(.system(size: 92, weight: .black)).fontWidth(.compressed).lineLimit(1).minimumScaleFactor(0.4)
+        Text(a.distintas, format: .number).letrero(92).lineLimit(1).minimumScaleFactor(0.4)
         Text("canciones añadidas por ti en \(a.donde.count) \(a.donde.count == 1 ? "playlist" : "playlists")").font(.headline)
       }
       .foregroundStyle(Color.tinta).accessibilityElement(children: .combine)

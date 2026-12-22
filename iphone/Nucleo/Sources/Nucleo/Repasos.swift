@@ -1,7 +1,7 @@
 import Foundation
 
 /// Un Wrapped: el de un mes (año × 12 + mes) o el de un año.
-public enum Repaso: Sendable, Hashable, Identifiable {
+public enum Repaso: Sendable, Hashable, Codable, Identifiable {
   case mes(Int), anio(Int)
 
   public var id: Self { self }

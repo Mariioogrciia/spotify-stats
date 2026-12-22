@@ -29,7 +29,7 @@ struct ArtistaPantalla: View {
               return v.scaleEffect(1 + tira / 420, anchor: .bottom)
             }
             .overlay(alignment: .bottomLeading) {
-              Text(nombre).font(.system(size: 64, weight: .black)).fontWidth(.compressed).lineLimit(2).minimumScaleFactor(0.5)
+              Text(nombre).letrero(64).lineLimit(2).minimumScaleFactor(0.5)
                 .foregroundStyle(.white).shadow(color: .black.opacity(0.6), radius: 12).padding(18)
             }
           VStack(alignment: .leading, spacing: 26) {
@@ -106,6 +106,7 @@ struct EtapasPantalla: View {
 
 struct LogrosPantalla: View {
   @Environment(Modelo.self) private var modelo
+  @State private var compartiendo: Compartible?
 
   var body: some View {
     ScrollView {
@@ -122,13 +123,21 @@ struct LogrosPantalla: View {
           .multilineTextAlignment(.center)
           .frame(maxWidth: .infinity, minHeight: 172, alignment: .top)
           .enTarjeta()
-          .accessibilityElement(children: .ignore)
+          // Los conseguidos se pueden presumir.
+          .overlay(alignment: .topTrailing) {
+            if l.conseguido {
+              Button("Compartir \(l.titulo)", systemImage: "square.and.arrow.up") { compartiendo = .logro(l) }
+                .labelStyle(.iconOnly).font(.footnote.weight(.semibold)).foregroundStyle(Color.acento).frame(width: 44, height: 44)
+            }
+          }
+          .accessibilityElement(children: .contain)
           .accessibilityLabel("\(l.titulo). \(l.conseguido ? "Conseguido" : l.llevas). \(l.meta)")
         }
       }
       .padding(18)
     }
     .fondoEscuchas().navigationTitle("Tus logros")
+    .sheet(item: $compartiendo) { CompartirHoja(que: $0) }
   }
 }
 

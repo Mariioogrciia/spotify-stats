@@ -116,6 +116,16 @@ struct IgualQueLaWebTests {
     }
   }
 
+  @Test func `una batalla al revés da el resultado contrario`() {
+    let a = Repaso.mes(2025 * 12 + 9), b = a.haceUnAnio
+    let ida = h.batalla(a, b, hoy: hoy), vuelta = h.batalla(b, a, hoy: hoy)
+    #expect(ida.count == Ronda.Que.allCases.count)
+    #expect(ida.first?.a == h.resumen(a.periodo, hoy: hoy).minutos)
+    let iguales = zip(ida, vuelta).allSatisfy { $0.a == $1.b && $0.b == $1.a }
+    #expect(iguales)
+    #expect(h.batalla(a, a, hoy: hoy).allSatisfy { $0.gana == .nadie })
+  }
+
   @Test func `el carácter de un mes siempre se sale de lo normal`() {
     let xs = h.repasos(hoy: hoy).compactMap { h.caracter($0, hoy: hoy) }
     #expect(!xs.isEmpty)
@@ -149,6 +159,23 @@ struct IgualQueLaWebTests {
     #expect(h.novedades(.anio(anios[0]), hoy: hoy).isEmpty)
     let nuevos = anios.flatMap { h.novedades(.anio($0), hoy: hoy).map(\.indice) }
     #expect(Set(nuevos).count == nuevos.count)
+  }
+}
+
+struct JuegosTests {
+  @Test func `la edad musical sale del año del medio`() throws {
+    let xs = [(anio: 2024, veces: 5), (anio: 2015, veces: 30), (anio: 2020, veces: 5), (anio: 1985, veces: 5), (anio: 2016, veces: 5)]
+    let e = try #require(EdadMusical(xs, hoy: 2026))
+    #expect(e.anio == 2015)
+    #expect(e.edad == 29)
+    #expect(e.decadas.map(\.desde) == [2020, 2010, 1980])
+    #expect(abs(e.decadas.reduce(0) { $0 + $1.parte } - 1) < 1e-9)
+    #expect(EdadMusical(Array(xs.prefix(4)), hoy: 2026) == nil)
+  }
+
+  @Test func `el mismo mes un año después y un año antes`() {
+    #expect(Repaso.mes(2025 * 12 + 9).dentroDeUnAnio == .mes(2026 * 12 + 9))
+    #expect(Repaso.anio(2025).haceUnAnio == .anio(2024))
   }
 }
 

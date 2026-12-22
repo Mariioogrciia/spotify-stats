@@ -41,7 +41,8 @@ jobs:
           bash compilar.sh xcodebuild -project Escuchas.xcodeproj -scheme Escuchas -configuration Debug -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/sim" CODE_SIGNING_ALLOWED=NO build
       - name: Capturas
-        if: always() && steps.simulador.outcome == 'success'
+        # Tardan veinte minutos: solo si se lanza a mano (Actions, «Run workflow»).
+        if: always() && steps.simulador.outcome == 'success' && github.event_name == 'workflow_dispatch'
         run: |
           ID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | test("^iPhone [0-9]+ Pro$"))][0].udid')
           xcrun simctl boot "$ID"
@@ -89,7 +90,7 @@ jobs:
           sleep 5
           guarda entrar
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && github.event_name == 'workflow_dispatch'
         with:
           name: escuchas-capturas
           path: ${{ runner.temp }}/salida/

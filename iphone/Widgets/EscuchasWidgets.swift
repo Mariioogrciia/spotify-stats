@@ -8,6 +8,7 @@ struct EscuchasWidgets: WidgetBundle {
   var body: some Widget {
     MinutosWidget()
     WrappedControl()
+    IslaMinutos()
   }
 }
 
@@ -20,7 +21,7 @@ struct Proveedor: TimelineProvider {
     completion(.init(date: .now, datos: Instantanea.leer() ?? (context.isPreview ? .ejemplo : nil)))
   }
 
-  /// La app avisa cuando hay datos nuevos; aquí solo hace falta otra entrada a medianoche, con el día a cero.
+  /// La app avisa cuando hay datos nuevos, también desde el segundo plano; aquí solo hace falta otra entrada a medianoche, con el día a cero.
   func getTimeline(in context: Context, completion: @escaping (Timeline<Momentanea>) -> Void) {
     let manana = Calendar.current.startOfDay(for: .now + 86_400 + 7200)
     completion(
@@ -86,7 +87,7 @@ private struct MinutosVista: View {
     VStack(alignment: .leading, spacing: 0) {
       Label("\(x.racha.dias)", systemImage: x.racha.hoy ? "flame.fill" : "flame").font(.headline).accessibilityLabel("Racha de \(x.racha.dias) días")
       Spacer(minLength: 0)
-      Text(x.hoy, format: .number).font(.system(size: 64, weight: .black)).fontWidth(.compressed).lineLimit(1).minimumScaleFactor(0.5)
+      Text(x.hoy, format: .number).letrero(64).lineLimit(1).minimumScaleFactor(0.5)
         .contentTransition(.numericText(value: Double(x.hoy))).widgetAccentable()
       Text(x.hoy == 1 ? "minuto hoy" : "minutos hoy").font(.caption.weight(.semibold))
     }

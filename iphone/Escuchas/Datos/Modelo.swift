@@ -62,6 +62,8 @@ struct Cuentas: Sendable {
   @concurrent func ficha(artista a: Int) async -> Ficha? { historial.ficha(de: a, entre: todo.todosLosArtistas) }
   @concurrent func ficha(cancion c: Int) async -> FichaCancion? { historial.ficha(deCancion: c, entre: todo.todasLasCanciones) }
 
+  @concurrent func batalla(_ a: Repaso, _ b: Repaso) async -> [Ronda] { historial.batalla(a, b, hoy: hoy) }
+
   func artista(_ p: Puesto) -> String { historial.artistas[p.indice] }
   func titulo(_ c: Int) -> String { historial.canciones[c].titulo }
   func autor(_ c: Int) -> String { historial.artistas[historial.canciones[c].artista] }
@@ -106,6 +108,8 @@ final class Modelo {
   private(set) var amigos: MisAmigos?
   private(set) var aviso: String?
   private(set) var avisoAmigos: String?
+  /// Por qué no hay tops, si no los hay.
+  private(set) var avisoTops: String?
   private(set) var anadidas: Anadidas?
   private(set) var cruce: Cruce?
   private(set) var avisoPlaylists: String?
@@ -117,6 +121,8 @@ final class Modelo {
   @ObservationIgnored private var refresco: Task<Void, Never>?
   @ObservationIgnored private var alDia = Date.distantPast
   @ObservationIgnored private var ultimaApuntada = 0.0
+  /// Lo que viene después de la canción que suena, en segundos, y de qué canción es ese dato.
+  @ObservationIgnored private var cola = (de: "", dura: 0.0)
   @ObservationIgnored private var playlistsDe = Date.distantPast
 
   // MARK: Sesión
@@ -134,9 +140,13 @@ final class Modelo {
     Biblioteca.borrar()
     Fotos.comun.borrar()
     Generos.comun.borrar()
+    Fechas.comun.borrar()
+    Avisos.quitar()
+    Task { await Isla.quitar() }
     Instantanea.borrar()
     WidgetCenter.shared.reloadAllTimelines()
     (cuentas, usuario, sonando, amigos, aviso, avisoAmigos) = (nil, nil, nil, nil, nil, nil)
+    avisoTops = nil
     (artistas, canciones, alDia, dentro) = ([:], [:], .distantPast, false)
     (vivo, ultimaApuntada) = (EnVivo(), 0)
     (anadidas, cruce, avisoPlaylists, leyendo, playlistsDe, faltaPermiso) = (nil, nil, nil, nil, .distantPast, true)
@@ -198,6 +208,7 @@ final class Modelo {
       }
       try? c.instantanea.guardar()
       WidgetCenter.shared.reloadAllTimelines()
+      Avisos.programar(c)
       Atajos.updateAppShortcutParameters()
       return true
     } catch {
@@ -228,10 +239,11 @@ final class Modelo {
       async let c = Spotify.canciones(p)
       (artistas[p], canciones[p]) = try await (a, c)
       Fotos.comun.anotar(artistas[p] ?? [])
+      avisoTops = nil
     } catch is CancellationError {
     } catch let e as URLError where e.code == .cancelled {
     } catch {
-      aviso = error.localizedDescription
+      avisoTops = error.localizedDescription
     }
     revisarSesion()
   }
@@ -256,6 +268,7 @@ final class Modelo {
           id: t.map { $0.id ?? $0.name }, suena: sonando?.is_playing == true, progreso: sonando?.progress_ms ?? 0, duracion: t?.duration_ms ?? 0, ahora: .now)
         if primera || acaba || vivo.pendiente(.now) > 0 || alDia < .now - 900 { Task { await sumarUltimas() } }
         primera = false
+        await moverIsla(t)
       } catch Spotify.Fallo.frenado(let hasta) {
         espera = max(30, hasta.timeIntervalSinceNow)
       } catch {
@@ -263,6 +276,28 @@ final class Modelo {
       }
       try? await Task.sleep(for: .seconds(espera))
     }
+  }
+
+  /// Pone en la Isla Dinámica los minutos de hoy, o la quita si no suena nada.
+  private func moverIsla(_ t: Tema?) async {
+    guard Isla.activada, let c = cuentas, let t, let s = sonando, s.is_playing else { return await Isla.quitar() }
+    let id = t.id ?? t.name
+    if cola.de != id { cola = (id, (try? await Spotify.cola()) ?? 0) }
+    let ahora = Date.now, hoy = (c.hoy.dia == Reloj.hoy(ahora).dia ? c.deHoy.ms : 0) + vivo.ms(ahora)
+    await Isla.poner(
+      titulo: t.name, artista: t.autores, hoy: Double(hoy) / 1000, queda: Double(max(0, t.duration_ms - (s.progress_ms ?? 0))) / 1000, cola: cola.dura)
+  }
+
+  /// Lo que hace el iPhone por su cuenta, de vez en cuando, con la app cerrada.
+  func segundoPlano() async {
+    Refresco.pedir()
+    guard dentro else { return }
+    await refrescar(forzar: true)
+    guard let s = try? await Spotify.sonando() else { return await Isla.quitar() }
+    (sonando, vivo) = (s, EnVivo())
+    let t = s.item.flatMap { $0.artists?.isEmpty == false ? $0 : nil }
+    _ = vivo.mira(id: t.map { $0.id ?? $0.name }, suena: s.is_playing, progreso: s.progress_ms ?? 0, duracion: t?.duration_ms ?? 0, ahora: .now)
+    await moverIsla(t)
   }
 
   // MARK: Playlists
@@ -338,6 +373,8 @@ enum Demo {
       case "logros": [.logros]
       case "ranking": [.ranking(.todo, deArtistas: false)]
       case "cancion": [.cancion(0)]
+      case "edad": [.edad]
+      case "batalla": [.batalla]
       default: []
       }
     }

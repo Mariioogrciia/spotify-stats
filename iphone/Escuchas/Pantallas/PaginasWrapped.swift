@@ -4,12 +4,14 @@ import SwiftUI
 /// Lo que se lee en cada página del Wrapped. Lo que está en 3D va detrás, en `Escena`.
 struct PaginaWrapped: View {
   let pagina: Pagina, datos: DatosRepaso, repaso: Repaso, mundo: Mundo, fondo: Mundo.Fondo
-  let generos: [Generos.Peso]?, sinGeneros: Bool
+  let generos: [Generos.Peso]?, sinGeneros: Bool, edad: Fechas.Edad?
+  /// Al adivinar, para no hacer esperar.
+  let seguir: () -> Void
   let abrir: (Ruta) -> Void
 
   private var c: Cuentas { datos.cuentas }
   private var r: Resumen { datos.resumen }
-  private var esMes: Bool { if case .mes = repaso { true } else { false } }
+  private var esMes: Bool { repaso.esMes }
 
   var body: some View {
     switch pagina {
@@ -30,6 +32,12 @@ struct PaginaWrapped: View {
       }
     case .reloj: Reloj24(resumen: r, antes: datos.antes, fondo: fondo)
     case .caracter: if let x = datos.caracter { caracter(x) }
+    case .adivina: Adivina(cuentas: c, repaso: repaso, tres: r.todosLosArtistas.prefix(3).map(\.indice), fondo: fondo, alElegir: seguir)
+    case .edad:
+      if let edad {
+        VStack { EdadVista(cuentas: c, edad: edad, letra: fondo.letra, acento: fondo.acento); Spacer(minLength: 0) }
+      }
+    case .capsula: if let x = datos.capsula { CapsulaAbierta(capsula: x, datos: datos, fondo: fondo) }
     case .artista:
       if let a = r.todosLosArtistas.first {
         abajo {
@@ -82,7 +90,7 @@ struct PaginaWrapped: View {
   private func texto(_ arriba: String, _ grande: String, _ abajo: String) -> some View {
     VStack(alignment: .leading, spacing: 4) {
       Text(arriba).font(.title2.weight(.semibold)).modifier(Entra(orden: 1))
-      Text(grande).font(.system(size: 92, weight: .black)).fontWidth(.compressed).lineLimit(1).minimumScaleFactor(0.35).modifier(Entra(orden: 2))
+      Text(grande).letrero(92).lineLimit(1).minimumScaleFactor(0.35).modifier(Entra(orden: 2))
       Text(abajo).font(.title3.weight(.medium)).modifier(Entra(orden: 4))
     }
     .accessibilityElement(children: .combine)
@@ -264,7 +272,7 @@ struct PaginaWrapped: View {
   private func fila(_ p: Puesto, _ n: Int) -> some View {
     Button { abrir(.cancion(p.indice)) } label: {
       HStack(spacing: 14) {
-        Text(n + 1, format: .number).font(.system(size: 46, weight: .black)).fontWidth(.compressed).foregroundStyle(fondo.acento).frame(width: 30)
+        Text(n + 1, format: .number).letrero(46).foregroundStyle(fondo.acento).frame(width: 30)
         FotoCancion(id: c.historial.canciones[p.indice].id).frame(width: 60, height: 60).clipShape(.rect(cornerRadius: 8))
         VStack(alignment: .leading) {
           Text(c.titulo(p.indice)).font(.headline)
@@ -286,7 +294,7 @@ struct PaginaWrapped: View {
         FotoCancion(id: c.historial.canciones[p.indice].id, lado: 350).aspectRatio(1, contentMode: .fit).clipShape(.rect(cornerRadius: 10))
         Text(c.titulo(p.indice)).font(.subheadline.weight(.bold)).lineLimit(2).multilineTextAlignment(.center)
         VStack(spacing: 0) {
-          Text(n + 1, format: .number).font(.system(size: 60, weight: .black)).fontWidth(.compressed)
+          Text(n + 1, format: .number).letrero(60)
           Text(veces(p)).font(.caption.weight(.bold))
         }
         .foregroundStyle(fondo.clara ? Color.white : .noche)
@@ -382,7 +390,7 @@ struct PaginaWrapped: View {
 }
 
 /// Una barra que crece hasta su medida.
-private struct Crece: View {
+struct Crece: View {
   @Environment(\.accessibilityReduceMotion) private var quieto
   let parte: Double, alto: CGFloat, color: Color, orden: Int
   @State private var dentro = false

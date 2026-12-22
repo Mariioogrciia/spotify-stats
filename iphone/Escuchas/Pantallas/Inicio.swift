@@ -24,10 +24,12 @@ struct Inicio: View {
             }
             if let nuevo = c.repasos.first, visto != nuevo.clave { AnuncioWrapped(repaso: nuevo) { navegador.wrapped = true } }
             Hoy(cuentas: c)
+            SugerirAvisos()
             if let e = c.semana.todosLosArtistas.first { cabeza(c, e) }
             tops(c)
             if let t = c.talDia { talDia(c, t) }
             siguienteLogro(c)
+            Juegos()
             Creditos()
           }
           .padding(.horizontal, 18).padding(.bottom, 24)
@@ -89,7 +91,17 @@ struct Inicio: View {
         ForEach(Plazo.allCases) { Text($0.nombre).tag($0) }
       }
       .pickerStyle(.segmented)
-      if modelo.artistas[plazo] == nil, !Demo.activa, modelo.aviso == nil { ProgressView().frame(maxWidth: .infinity, minHeight: 150) }
+      if modelo.artistas[plazo] == nil, !Demo.activa {
+        if let aviso = modelo.avisoTops {
+          VStack(spacing: 10) {
+            Label(aviso, systemImage: "wifi.exclamationmark").font(.subheadline.weight(.semibold)).multilineTextAlignment(.center)
+            Button("Reintentar") { Task { await modelo.cargarTops(plazo) } }.buttonStyle(.glass)
+          }
+          .foregroundStyle(Color.tinta).frame(maxWidth: .infinity, minHeight: 150)
+        } else {
+          ProgressView().frame(maxWidth: .infinity, minHeight: 150)
+        }
+      }
       ScrollView(.horizontal) {
         LazyHStack(spacing: 14) {
           ForEach((modelo.artistas[plazo] ?? []).prefix(12)) { a in
@@ -181,7 +193,7 @@ private struct Hoy: View {
             if modelo.sonando?.is_playing == true { Image(systemName: "waveform").symbolEffect(.variableColor.iterative).foregroundStyle(Color.acento).accessibilityLabel("Contando") }
           }
           .font(.headline)
-          Text(x.hoy, format: .number).font(.system(size: 84, weight: .black)).fontWidth(.compressed)
+          Text(x.hoy, format: .number).letrero(84)
             .contentTransition(.numericText(value: Double(x.hoy))).minimumScaleFactor(0.5).lineLimit(1)
           Text(x.hoy == 1 ? "minuto de música" : "minutos de música").font(.subheadline).foregroundStyle(Color.apagado)
         }
@@ -242,6 +254,7 @@ private struct Ajustes: View {
           }
         }
         Section("Colores") { SelectorPaleta() }
+        SeccionAvisos()
         Section("Pídeselo a Siri") {
           Label("«¿Cuánto he escuchado hoy en Escuchas?»", systemImage: "clock")
           Label("«¿Cómo va mi racha en Escuchas?»", systemImage: "flame")

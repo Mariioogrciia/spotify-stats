@@ -9,7 +9,7 @@ struct ArtistaTop: Codable, Sendable, Identifiable, Hashable { let id: String, n
 
 struct Tema: Codable, Sendable, Hashable {
   struct Autor: Codable, Sendable, Hashable { let id: String?, name: String }
-  struct Album: Codable, Sendable, Hashable { let name: String, images: [Imagen]? }
+  struct Album: Codable, Sendable, Hashable { let name: String, images: [Imagen]?, release_date: String? }
 
   let id: String?, name: String, duration_ms: Int, artists: [Autor]?, album: Album?
   let external_urls: [String: URL]?
@@ -107,6 +107,13 @@ enum Spotify {
 
   static func dentro(_ id: String, desde: Int) async throws -> Pagina<Metida> {
     try await pedir("playlists/\(id)/items", ["limit": "50", "offset": "\(desde)"])
+  }
+
+  /// Lo que duran las siguientes de la cola, en segundos.
+  static func cola() async throws -> Double {
+    struct Cola: Decodable { let queue: [Quiza<Tema>] }
+    let c: Cola = try await pedir("me/player/queue")
+    return Double(c.queue.compactMap(\.valor).reduce(0) { $0 + $1.duration_ms }) / 1000
   }
 
   /// Los límites de Spotify van por grupos de peticiones: me/top/artists, me/playlists, tracks, artists…

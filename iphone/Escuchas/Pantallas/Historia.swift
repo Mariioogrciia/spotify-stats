@@ -3,7 +3,8 @@ import SwiftUI
 
 /// Las páginas de un Wrapped. `rawValue`: para abrirlo en una al hacer capturas.
 enum Pagina: String, CaseIterable {
-  case portada, minutos, contraste, dias, reloj, caracter, artista, artistas, carrera, canciones, generos, nuevos, final
+  // El carácter y la carrera van después del artista: nombran al número uno, que antes hay que adivinar.
+  case portada, minutos, contraste, dias, reloj, adivina, artista, artistas, carrera, caracter, canciones, edad, generos, nuevos, capsula, final
 
   /// Si lleva una escena. En las demás todo es texto, y el fondo se apaga para que se lea.
   var en3D: Bool { [.portada, .minutos, .dias, .artista, .final].contains(self) }
@@ -13,7 +14,8 @@ enum Pagina: String, CaseIterable {
     switch self {
     case .portada: 6
     case .artistas, .canciones, .carrera: 11
-    case .final: 12
+    case .adivina, .final: 14
+    case .edad, .capsula: 12
     default: 8
     }
   }
@@ -31,11 +33,14 @@ struct HistoriaWrapped: View {
   @State private var datos: DatosRepaso?
   @State private var generos: [Generos.Peso]?
   @State private var sinGeneros = false
+  @State private var edad: Fechas.Edad?
   @State private var foto: UIImage?
   @State private var fotoLista = false
   @State private var motor = Motor()
   @State private var compartiendo: Compartible?
   @State private var ficha: Ruta?
+  @State private var encapsulando = false
+  @State private var grabando = false
 
   // El tiempo de la página: lo gastado antes de la última pausa y desde cuándo corre.
   @State private var gastado = 0.0
@@ -43,9 +48,11 @@ struct HistoriaWrapped: View {
   @State private var pulsando = false
   @State private var toque: (cuando: Date, x: CGFloat)?
 
-  private struct Marcha: Hashable { let pagina: Pagina, parado: Bool }
+  @State private var salto = 0
 
-  private var parado: Bool { datos == nil || pulsando || compartiendo != nil || ficha != nil || fase != .active || voz }
+  private struct Marcha: Hashable { let pagina: Pagina, parado: Bool, salto: Int }
+
+  private var parado: Bool { datos == nil || pulsando || compartiendo != nil || ficha != nil || encapsulando || grabando || fase != .active || voz }
   private var mundo: Mundo { .de(repaso) }
   private var fondo: Mundo.Fondo { mundo.fondo(numero(pagina)) }
   private func numero(_ p: Pagina) -> Int { Pagina.allCases.firstIndex(of: p) ?? 0 }
@@ -57,6 +64,9 @@ struct HistoriaWrapped: View {
       switch $0 {
       case .contraste: d.antes != nil || d.haceUnAnio != nil
       case .caracter: d.caracter != nil
+      case .adivina: d.resumen.todosLosArtistas.count > 2
+      case .edad: edad != nil
+      case .capsula: d.capsula != nil
       case .artistas: d.resumen.todosLosArtistas.count > 1
       case .carrera: d.carrera.artistas.count > 2
       case .generos: !sinGeneros || pagina == .generos
@@ -72,8 +82,8 @@ struct HistoriaWrapped: View {
         if let d = datos {
           Escena(motor: motor, cuadro: d.cuadro(pagina, mundo, repaso))
             .frame(height: g.size.height * 0.56).padding(.top, 64)
-          PaginaWrapped(pagina: pagina, datos: d, repaso: repaso, mundo: mundo, fondo: fondo, generos: generos, sinGeneros: sinGeneros) { ficha = $0 }
-            .padding(.horizontal, 26).padding(.top, 92).padding(.bottom, pagina == .final ? 96 : 36)
+          PaginaWrapped(pagina: pagina, datos: d, repaso: repaso, mundo: mundo, fondo: fondo, generos: generos, sinGeneros: sinGeneros, edad: edad, seguir: acortar) { ficha = $0 }
+            .padding(.horizontal, 26).padding(.top, 92).padding(.bottom, pagina == .final ? 154 : 36)
             .frame(width: g.size.width, height: g.size.height, alignment: .leading)
             .id(pagina)
             .transition(.opacity)
@@ -90,10 +100,23 @@ struct HistoriaWrapped: View {
     .overlay(alignment: .top) { mandos }
     .overlay(alignment: .bottom) {
       if pagina == .final {
-        Button { compartiendo = .repaso(repaso) } label: {
-          Label("Compartir", systemImage: "square.and.arrow.up").font(.headline).foregroundStyle(.white).frame(maxWidth: .infinity).padding(.vertical, 8)
+        VStack(spacing: 10) {
+          Button { compartiendo = .repaso(repaso) } label: {
+            Label("Compartir", systemImage: "square.and.arrow.up").font(.headline).foregroundStyle(.white).frame(maxWidth: .infinity).padding(.vertical, 8)
+          }
+          .buttonStyle(.glassProminent).tint(fondo.clara ? .noche : .azul)
+          HStack(spacing: 10) {
+            Button { grabando = true } label: { Label("Vídeo", systemImage: "film").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6) }
+            // Solo si aún falta para que se abra.
+            if let c = modelo.cuentas, !c.repasos.contains(repaso.dentroDeUnAnio) {
+              Button { encapsulando = true } label: {
+                Label("Cápsula", systemImage: Capsulas.comun.de(repaso) == nil ? "hourglass" : "lock.fill").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
+              }
+            }
+          }
+          .buttonStyle(.glass)
         }
-        .buttonStyle(.glassProminent).tint(fondo.clara ? .noche : .azul).padding(.horizontal, 26).padding(.bottom, 8)
+        .padding(.horizontal, 26).padding(.bottom, 8)
       }
     }
     .foregroundStyle(fondo.letra)
@@ -101,6 +124,8 @@ struct HistoriaWrapped: View {
     .sensoryFeedback(.impact(weight: .light), trigger: pagina)
     .statusBarHidden()
     .sheet(item: $compartiendo) { CompartirHoja(que: $0) }
+    .sheet(isPresented: $encapsulando) { if let d = datos { CapsulaHoja(repaso: repaso, datos: d) } }
+    .sheet(isPresented: $grabando) { if let d = datos { VideoHoja(repaso: repaso, datos: d) } }
     .sheet(item: $ficha) { FichaHoja(ruta: $0).tint(.acento).preferredColorScheme(Colores.comun.paleta.esquema) }
     .task(id: modelo.cuentas == nil) { await preparar() }
     .onChange(of: parado, initial: true) {
@@ -109,7 +134,7 @@ struct HistoriaWrapped: View {
         desde = nil
       } else { desde = .now }
     }
-    .task(id: Marcha(pagina: pagina, parado: parado)) { await correr() }
+    .task(id: Marcha(pagina: pagina, parado: parado, salto: salto)) { await correr() }
   }
 
   // MARK: Tiempo
@@ -131,6 +156,11 @@ struct HistoriaWrapped: View {
     guard datos != nil, let k = xs.firstIndex(of: pagina), xs.indices.contains(k + n) else { return }
     (gastado, desde) = (0, parado ? nil : .now)
     withAnimation(.smooth(duration: 0.35)) { pagina = xs[k + n] }
+  }
+
+  /// Tras adivinar, la página se va en tres segundos.
+  private func acortar() {
+    (gastado, desde, salto) = (pagina.dura - 3, parado ? nil : .now, salto + 1)
   }
 
   /// Un toque corto pasa de página, mantener para el tiempo y arrastrar mueve lo que hay en 3D.
@@ -186,12 +216,17 @@ struct HistoriaWrapped: View {
       let g = await Generos.comun.pesos(c, d.resumen)
       withAnimation(.smooth) { (generos, sinGeneros) = (g, g == nil) }
     }
+    Task {
+      let e = await Fechas.comun.edad(c, d.resumen, anio: repaso.anio)
+      withAnimation(.smooth) { edad = e }
+    }
     // La foto se espera cuatro segundos como mucho: sin ella, las láminas llevan la inicial.
     if let a = d.resumen.todosLosArtistas.first {
       Task { (foto, fotoLista) = (await Fotos.comun.retrato(c, a.indice), true) }
       for _ in 0..<40 where !fotoLista { try? await Task.sleep(for: .milliseconds(100)) }
       d.foto = foto
     }
+    d.capsula = Capsulas.comun.de(repaso.haceUnAnio)
     withAnimation(.smooth) { datos = d }
     if Demo.compartir {
       try? await Task.sleep(for: .seconds(2))
@@ -225,6 +260,8 @@ struct DatosRepaso: Sendable {
   /// Canciones que añadiste a tus playlists, si ya se han leído.
   let guardadas: Int?
   var foto: UIImage?
+  /// La que te escribiste hace un año, si la hay.
+  var capsula: Capsula?
 
   @concurrent static func hacer(_ c: Cuentas, _ repaso: Repaso, guardadas: Int?) async -> DatosRepaso {
     let r = c.resumen(repaso.periodo), h = c.historial
@@ -255,7 +292,8 @@ struct DatosRepaso: Sendable {
     case .portada:
       return Cuadro(id: p.rawValue) { raiz in
         switch m.portada {
-        case 0: [Pieza.discoConFunda(repaso, foto: foto, en: raiz)]
+        // Sin la foto: destriparía quién es el número uno.
+        case 0: [Pieza.discoConFunda(repaso, foto: nil, en: raiz)]
         case 1: [Pieza.letras(repaso.enCorto, color: f.acento, ancho: 1, baile: 1, en: raiz), Pieza.satelites(m.forma, f.letra, cuantos: 9, radio: 0.62, en: raiz)]
         default: [Pieza.figura(m.forma, f.acento, en: raiz), Pieza.satelites(m.forma, f.letra, cuantos: 7, radio: 0.6, en: raiz)]
         }

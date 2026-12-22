@@ -17,6 +17,7 @@ struct Coleccion: View {
           VStack(alignment: .leading, spacing: 30) {
             if !c.repasos.isEmpty { carrusel(Array(c.repasos.prefix(8))) }
             proximo(c)
+            capsulas(c)
             ForEach(anios(c.repasos.dropFirst(8)), id: \.self) { a in estante(a, c.repasos.dropFirst(8).filter { $0.anio == a }) }
           }
           .padding(.bottom, 24)
@@ -79,6 +80,22 @@ struct Coleccion: View {
     .enTarjeta().padding(.horizontal, 18).accessibilityElement(children: .combine)
   }
 
+  /// Las cápsulas que aún no se han abierto.
+  @ViewBuilder private func capsulas(_ c: Cuentas) -> some View {
+    let xs = Capsulas.comun.todas.map(\.repaso.dentroDeUnAnio).filter { !c.repasos.contains($0) }.sorted { ($0.anio, $0.clave) < ($1.anio, $1.clave) }
+    if let primera = xs.first {
+      HStack(spacing: 14) {
+        Image(systemName: "hourglass").font(.title2).foregroundStyle(Color.acento)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(xs.count == 1 ? "Una cápsula cerrada" : "\(xs.count) cápsulas cerradas").font(.headline)
+          Text("\(xs.count == 1 ? "Se abre" : "La primera se abre") con tu Wrapped de \(primera.nombre).").font(.subheadline).foregroundStyle(Color.apagado)
+        }
+        Spacer(minLength: 0)
+      }
+      .enTarjeta().padding(.horizontal, 18).accessibilityElement(children: .combine)
+    }
+  }
+
   private func estante(_ anio: Int, _ xs: [Repaso]) -> some View {
     VStack(alignment: .leading, spacing: 12) {
       Text(String(anio)).cartel(.title).foregroundStyle(Color.tinta).accessibilityAddTraits(.isHeader)
@@ -91,7 +108,7 @@ struct Coleccion: View {
 }
 
 extension Repaso {
-  fileprivate var anio: Int {
+  var anio: Int {
     switch self {
     case .mes(let k): k / 12
     case .anio(let a): a

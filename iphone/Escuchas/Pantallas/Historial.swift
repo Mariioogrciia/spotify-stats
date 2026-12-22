@@ -51,7 +51,7 @@ struct HistorialPantalla: View {
         TimelineView(.periodic(from: .now, by: 5)) { t in
           let minutos = (r.ms + (llegaAHoy(c) ? modelo.vivo.ms(t.date) : 0)).minutos
           VStack(alignment: .leading, spacing: 0) {
-            Text(minutos, format: .number).font(.system(size: 92, weight: .black)).fontWidth(.compressed)
+            Text(minutos, format: .number).letrero(92)
               .lineLimit(1).minimumScaleFactor(0.4).contentTransition(.numericText(value: Double(minutos)))
             Text("minutos de música: \((Double(minutos) / 1440).formatted(.number.precision(.fractionLength(1)))) días enteros").font(.headline)
           }

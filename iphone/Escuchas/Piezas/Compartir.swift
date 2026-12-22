@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Todo lo que se puede compartir como imagen.
 enum Compartible: Hashable, Identifiable {
-  case repaso(Repaso), artista(Int), cancion(Int), tema(Tema)
+  case repaso(Repaso), artista(Int), cancion(Int), tema(Tema), logro(Logro)
   var id: Self { self }
 }
 
@@ -11,6 +11,8 @@ enum Compartible: Hashable, Identifiable {
 struct Contenido {
   var arriba = "", grande = "", debajo = ""
   var foto: UIImage?, inicial = ""
+  /// En vez de foto, un símbolo: los logros.
+  var simbolo: String?
   var cifras: [Cifra] = [], listas: [Lista] = []
   var enlace: URL?
 
@@ -55,7 +57,14 @@ struct Cartel: View {
       // La foto como funda y el disco asomando detrás.
       ZStack(alignment: .leading) {
         CaraDisco(color: fondo.acento, foto: x.foto).frame(width: lado * 0.94).offset(x: min(lado * 0.42, 308 - lado * 0.94))
-        Retrato(foto: x.foto, inicial: x.inicial).frame(width: lado, height: lado).clipShape(.rect(cornerRadius: 6)).shadow(color: .black.opacity(0.35), radius: 10, x: 4, y: 4)
+        Group {
+          if let s = x.simbolo {
+            ZStack { fondo.acento; Image(systemName: s).font(.system(size: lado * 0.5, weight: .black)).foregroundStyle(fondo.clara ? Color.white : .noche) }
+          } else {
+            Retrato(foto: x.foto, inicial: x.inicial)
+          }
+        }
+        .frame(width: lado, height: lado).clipShape(.rect(cornerRadius: 6)).shadow(color: .black.opacity(0.35), radius: 10, x: 4, y: 4)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       VStack(alignment: .leading, spacing: 0) {
@@ -207,6 +216,8 @@ extension Compartible {
       if let p { x.cifras = [.init(valor: p.veces.formatted(), nombre: p.veces == 1 ? "vez" : "veces"), .init(valor: p.minutos.enHoras, nombre: "sonando")] }
       x.enlace = cancion.enlace
       if !cancion.id.isEmpty { x.foto = await Fotos.comun.imagen(await Fotos.comun.portada(cancion.id)) }
+    case .logro(let l):
+      (x.arriba, x.grande, x.debajo, x.simbolo) = ("Logro conseguido", l.titulo, l.meta, l.simbolo)
     case .tema(let t):
       (x.arriba, x.grande, x.debajo, x.inicial, x.enlace) = ("Mi canción", t.name, t.autores, t.name, t.enlace)
       if let p = c.puesto(de: t) { x.cifras = [.init(valor: p.veces.formatted(), nombre: p.veces == 1 ? "vez" : "veces"), .init(valor: p.minutos.enHoras, nombre: "sonando")] }

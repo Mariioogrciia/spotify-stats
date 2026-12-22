@@ -7,7 +7,7 @@ struct Bienvenida: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
       Spacer()
-      Text("Tu música,\nen un cartel.").font(.system(size: 64, weight: .black)).fontWidth(.compressed).minimumScaleFactor(0.6)
+      Text("Tu música,\nen un cartel.").letrero(64).minimumScaleFactor(0.6)
       Text("Tus minutos, tus artistas y tus etapas, con todo lo que has escuchado en Spotify.").font(.title3)
       BotonEntrar(titulo: "Entrar con Spotify").tint(.noche)
       Text("Escuchas solo lee tu cuenta: no cambia nada en ella.").font(.footnote)
