@@ -2,59 +2,79 @@ import Charts
 import Nucleo
 import SwiftUI
 
-/// Lo que se mueve en tu música: lo que sube, lo que entra, lo que dejaste atrás y con qué jugar.
-struct DescubrePantalla: View {
+/// En Inicio: lo más escuchado de las últimas semanas, meses o el último año, con lo que sube y lo que baja.
+struct ParteTops: View {
   @Environment(Modelo.self) private var modelo
-  @State private var plazo = Plazo.corto
+  /// Se queda en el último elegido.
+  @AppStorage("plazoTops") private var plazo = Plazo.corto
+  let cuentas: Cuentas
+
+  var body: some View {
+    let artistas = modelo.artistas[plazo] ?? [], canciones = modelo.canciones[plazo] ?? []
+    VStack(alignment: .leading, spacing: 22) {
+      Picker("Periodo", selection: $plazo.animation(.smooth)) {
+        ForEach(Plazo.allCases) { Text($0.nombre).tag($0) }
+      }
+      .pickerStyle(.segmented)
+      if artistas.isEmpty && canciones.isEmpty { EsperaTops(plazo: plazo) }
+      if !artistas.isEmpty {
+        VStack(spacing: 6) {
+          Titulo(texto: "Tus artistas") { NavigationLink("Ver todo", value: Ruta.tops(plazo, .artistas)) }
+          ForEach(Array(artistas.prefix(10).enumerated()), id: \.offset) { n, a in FilaTopArtista(cuentas: cuentas, artista: a, numero: n + 1, plazo: plazo) }
+        }
+      }
+      if !canciones.isEmpty {
+        VStack(spacing: 6) {
+          Titulo(texto: "Tus canciones") { NavigationLink("Ver todo", value: Ruta.tops(plazo, .canciones)) }
+          ForEach(Array(canciones.prefix(10).enumerated()), id: \.offset) { n, t in FilaTopCancion(cuentas: cuentas, tema: t, numero: n + 1, plazo: plazo) }
+        }
+      }
+      if let que = plazo.contraQue { Text(que).font(.footnote).foregroundStyle(Color.apagado) }
+    }
+    .sensoryFeedback(.selection, trigger: plazo)
+    .task(id: plazo) {
+      await modelo.cargarTops(plazo)
+      if let antes = plazo.anterior { await modelo.cargarTops(antes) }
+    }
+  }
+}
+
+/// En Inicio: lo que entra, lo que dejaste atrás y con qué jugar.
+struct ParteDescubre: View {
+  let cuentas: Cuentas
   @State private var nuevos: [Puesto] = []
   @State private var olvidados: [Olvidado] = []
 
   var body: some View {
-    ScrollView {
-      if let c = modelo.cuentas, !c.historial.estaVacio {
-        VStack(alignment: .leading, spacing: 30) {
-          tops(c)
-          if !nuevos.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-              Titulo(texto: "Nuevos este mes") { NavigationLink("Ver todo", value: Ruta.nuevos) }
-              ScrollView(.horizontal) {
-                LazyHStack(spacing: 14) { ForEach(nuevos.prefix(12)) { retrato(c, $0.indice) } }
-              }
-              .scrollIndicators(.hidden).scrollClipDisabled()
-            }
+    let c = cuentas
+    VStack(alignment: .leading, spacing: 30) {
+      if !nuevos.isEmpty {
+        VStack(alignment: .leading, spacing: 10) {
+          Titulo(texto: "Nuevos este mes") { NavigationLink("Ver todo", value: Ruta.nuevos) }
+          ScrollView(.horizontal) {
+            LazyHStack(spacing: 14) { ForEach(nuevos.prefix(12)) { retrato(c, $0.indice) } }
           }
-          if !olvidados.isEmpty {
-            VStack(spacing: 6) {
-              Titulo(texto: "Olvidados") { NavigationLink("Ver todo", value: Ruta.olvidados) }
-              ForEach(olvidados.prefix(3)) { FilaOlvidado(cuentas: c, olvidado: $0, esArtista: true) }
-            }
-          }
-          VStack(spacing: 12) {
-            Enlace(titulo: "Tus géneros", detalle: "Qué escuchas y cómo cambia", simbolo: "guitars.fill", ruta: .generos)
-            Enlace(titulo: "Calendario", detalle: "Cada día, con lo que más sonó", simbolo: "calendar", ruta: .calendario)
-          }
-          if let t = c.talDia { talDia(c, t) }
-          siguienteLogro(c)
-          Juegos()
-          Creditos()
+          .scrollIndicators(.hidden).scrollClipDisabled()
         }
-        .padding(.horizontal, 18).padding(.vertical, 12)
-      } else {
-        SinDatos()
       }
+      if !olvidados.isEmpty {
+        VStack(spacing: 6) {
+          Titulo(texto: "Olvidados") { NavigationLink("Ver todo", value: Ruta.olvidados) }
+          ForEach(olvidados.prefix(3)) { FilaOlvidado(cuentas: c, olvidado: $0, esArtista: true) }
+        }
+      }
+      VStack(spacing: 12) {
+        Enlace(titulo: "Tus géneros", detalle: "Qué escuchas y cómo cambia", simbolo: "guitars.fill", ruta: .generos)
+        Enlace(titulo: "Calendario", detalle: "Cada día, con lo que más sonó", simbolo: "calendar", ruta: .calendario)
+      }
+      if let t = c.talDia { talDia(c, t) }
+      siguienteLogro(c)
+      Juegos()
     }
-    .fondoEscuchas().navigationTitle("Descubre")
-    .task(id: plazo) { await cargar(plazo) }
-    .task(id: modelo.cuentas?.todo.ms) {
-      guard let c = modelo.cuentas else { return }
+    .task(id: c.todo.ms) {
       nuevos = await c.nuevos()
       olvidados = await c.olvidados(deArtistas: true)
     }
-  }
-
-  private func cargar(_ p: Plazo) async {
-    await modelo.cargarTops(p)
-    if let antes = p.anterior { await modelo.cargarTops(antes) }
   }
 
   private func retrato(_ c: Cuentas, _ a: Int) -> some View {
@@ -65,24 +85,6 @@ struct DescubrePantalla: View {
       }
     }
     .buttonStyle(.plain)
-  }
-
-  private func tops(_ c: Cuentas) -> some View {
-    VStack(alignment: .leading, spacing: 14) {
-      Titulo(texto: "Suben y bajan") { NavigationLink("Ver todo", value: Ruta.tops(plazo)) }
-      Picker("Periodo", selection: $plazo.animation(.smooth)) {
-        ForEach(Plazo.allCases) { Text($0.nombre).tag($0) }
-      }
-      .pickerStyle(.segmented)
-      if modelo.artistas[plazo] == nil { EsperaTops(plazo: plazo) }
-      VStack(spacing: 6) {
-        ForEach(Array((modelo.artistas[plazo] ?? []).prefix(5).enumerated()), id: \.offset) { n, a in FilaTopArtista(cuentas: c, artista: a, numero: n + 1, plazo: plazo) }
-      }
-      VStack(spacing: 6) {
-        ForEach(Array((modelo.canciones[plazo] ?? []).prefix(5).enumerated()), id: \.offset) { n, t in FilaTopCancion(cuentas: c, tema: t, numero: n + 1, plazo: plazo) }
-      }
-      if let que = plazo.contraQue { Text(que).font(.footnote).foregroundStyle(Color.apagado) }
-    }
   }
 
   private func talDia(_ c: Cuentas, _ t: TalDia) -> some View {
@@ -204,7 +206,7 @@ private struct FilaTopCancion: View {
 struct TopsPantalla: View {
   @Environment(Modelo.self) private var modelo
   @State private var plazo: Plazo
-  @State private var que = Que.artistas
+  @State private var que: Que
 
   enum Que: Parte {
     case artistas, canciones
@@ -212,7 +214,7 @@ struct TopsPantalla: View {
     var nombre: LocalizedStringKey { self == .canciones ? "Canciones" : "Artistas" }
   }
 
-  init(plazo: Plazo) { _plazo = State(initialValue: plazo) }
+  init(plazo: Plazo, que: Que) { (_plazo, _que) = (State(initialValue: plazo), State(initialValue: que)) }
 
   var body: some View {
     List {
@@ -233,7 +235,7 @@ struct TopsPantalla: View {
     }
     .listStyle(.plain).scrollContentBackground(.hidden).fondoEscuchas()
     .safeAreaBar(edge: .top) { BarraPartes(parte: $que) }
-    .navigationTitle("Suben y bajan").navigationBarTitleDisplayMode(.inline)
+    .navigationTitle("Lo más escuchado").navigationBarTitleDisplayMode(.inline)
     .toolbar {
       Menu {
         Picker("Periodo", selection: $plazo.animation(.smooth)) { ForEach(Plazo.allCases) { Text($0.nombre).tag($0) } }

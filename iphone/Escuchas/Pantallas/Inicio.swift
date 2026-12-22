@@ -7,9 +7,23 @@ struct Inicio: View {
   @Environment(Modelo.self) private var modelo
   @Environment(Navegador.self) private var navegador
   @Namespace private var espacio
+  @State private var parte = Parte.hoy
+  @State private var sitio = ScrollPosition(edge: .top)
   @State private var ajustes = Demo.ajustes
   /// El último Wrapped abierto: mientras haya uno más nuevo, se anuncia aquí.
   @AppStorage("wrappedVisto") private var visto = ""
+
+  enum Parte: Escuchas.Parte {
+    case hoy, tops, descubre
+    var id: Self { self }
+    var nombre: LocalizedStringKey {
+      switch self {
+      case .hoy: "Hoy"
+      case .tops: "Tops"
+      case .descubre: "Descubre"
+      }
+    }
+  }
 
   var body: some View {
     NavigationStack {
@@ -20,22 +34,23 @@ struct Inicio: View {
             if let aviso = modelo.aviso {
               Label(aviso, systemImage: "exclamationmark.triangle").font(.footnote.weight(.semibold)).frame(maxWidth: .infinity, alignment: .leading)
             }
-            if let falta = modelo.porSubir { SubirCopia(falta: falta) }
-            if let nuevo = c.repasos.first, visto != nuevo.clave { AnuncioWrapped(repaso: nuevo) { navegador.wrapped = true } }
-            Hoy(cuentas: c)
-            SugerirAvisos()
-            LoUltimo(cuentas: c)
-            if let e = c.semana.todosLosArtistas.first { cabeza(c, e) }
-            Enlace(titulo: "Descubre", detalle: "Lo que sube, lo nuevo, lo olvidado, tus géneros y juegos", simbolo: "safari.fill", ruta: .descubre)
+            switch parte {
+            case .hoy: hoy(c)
+            case .tops: ParteTops(cuentas: c)
+            case .descubre: ParteDescubre(cuentas: c)
+            }
             Creditos()
           }
-          .padding(.horizontal, 18).padding(.bottom, 24)
+          .padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 24)
         } else {
           SinDatos()
         }
       }
+      .scrollPosition($sitio)
       .fondoEscuchas()
-      .navigationTitle(saludo)
+      .safeAreaBar(edge: .top) { BarraPartes(parte: $parte) }
+      .onChange(of: parte) { sitio.scrollTo(edge: .top) }
+      .navigationTitle(saludo).navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .topBarTrailing) {
           Button("Wrapped", systemImage: "sparkles") { navegador.wrapped = true }.disabled(modelo.cuentas == nil)
@@ -50,6 +65,15 @@ struct Inicio: View {
       .task { await modelo.cargarTops(.corto) }
       .sheet(isPresented: $ajustes) { Ajustes() }
     }
+  }
+
+  @ViewBuilder private func hoy(_ c: Cuentas) -> some View {
+    if let falta = modelo.porSubir { SubirCopia(falta: falta) }
+    if let nuevo = c.repasos.first, visto != nuevo.clave { AnuncioWrapped(repaso: nuevo) { navegador.wrapped = true } }
+    Hoy(cuentas: c)
+    SugerirAvisos()
+    LoUltimo(cuentas: c)
+    if let e = c.semana.todosLosArtistas.first { cabeza(c, e) }
   }
 
   private var saludo: String {

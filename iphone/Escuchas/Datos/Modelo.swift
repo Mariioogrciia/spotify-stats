@@ -477,7 +477,6 @@ enum Demo {
       case "batalla": [.batalla]
       case "recientes": [.recientes]
       case "calendario": [.calendario]
-      case "descubre": [.descubre]
       case "olvidados": [.olvidados]
       case "generos": [.generos]
       case "aparatos": [.aparatos(.todo)]
