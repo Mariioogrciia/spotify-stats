@@ -13,11 +13,12 @@ struct Contenido {
   var foto: UIImage?, inicial = ""
   /// En vez de foto, un símbolo: los logros.
   var simbolo: String?
-  var cifras: [Cifra] = [], listas: [Lista] = []
+  var cifras: [Cifra] = []
+  /// El del Wrapped tiene su propio diseño.
+  var poster: Poster?
   var enlace: URL?
 
   struct Cifra { let valor: String, nombre: String }
-  struct Lista { let titulo: String, cosas: [String] }
 }
 
 enum Formato: String, CaseIterable, Identifiable {
@@ -47,7 +48,7 @@ struct Cartel: View {
   let contenido: Contenido, formato: Formato, fondo: Mundo.Fondo
 
   var body: some View {
-    let x = contenido, alto = formato == .historia, lado: CGFloat = x.listas.isEmpty ? (alto ? 290 : 190) : (alto ? 210 : 118)
+    let x = contenido, alto = formato == .historia, lado: CGFloat = alto ? 290 : 190
     VStack(alignment: .leading, spacing: alto ? 10 : 5) {
       HStack {
         Text("ESCUCHAS.").font(.system(size: 24, weight: .black)).fontWidth(.compressed)
@@ -68,7 +69,7 @@ struct Cartel: View {
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       VStack(alignment: .leading, spacing: 0) {
-        Text(x.grande).font(.system(size: alto ? 92 : 66, weight: .black)).fontWidth(.compressed).lineLimit(x.listas.isEmpty && alto ? 2 : 1).minimumScaleFactor(0.35)
+        Text(x.grande).font(.system(size: alto ? 92 : 66, weight: .black)).fontWidth(.compressed).lineLimit(alto ? 2 : 1).minimumScaleFactor(0.35)
         Text(x.debajo).font(.system(size: 15, weight: .semibold)).lineLimit(2)
       }
       if !x.cifras.isEmpty {
@@ -77,17 +78,6 @@ struct Cartel: View {
             VStack(alignment: .leading, spacing: 0) {
               Text(c.valor).font(.system(size: 30, weight: .black)).fontWidth(.compressed).foregroundStyle(fondo.acento).lineLimit(1).minimumScaleFactor(0.5)
               Text(c.nombre).font(.system(size: 11, weight: .semibold))
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-          }
-        }
-      }
-      if !x.listas.isEmpty {
-        HStack(alignment: .top, spacing: 14) {
-          ForEach(x.listas, id: \.titulo) { l in
-            VStack(alignment: .leading, spacing: alto ? 4 : 1) {
-              Text(l.titulo).font(.system(size: 12, weight: .bold)).foregroundStyle(fondo.acento)
-              ForEach(Array(l.cosas.enumerated()), id: \.offset) { n, c in Text("\(n + 1). \(c)").font(.system(size: 13, weight: .semibold)).lineLimit(1) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
           }
@@ -143,7 +133,7 @@ struct CompartirHoja: View {
           if let imagen {
             imagen.resizable().scaledToFit().clipShape(.rect(cornerRadius: 18, style: .continuous)).shadow(color: .black.opacity(0.25), radius: 18, y: 10)
               .transition(.blurReplace)
-              .accessibilityLabel(contenido.map { "Cartel: \($0.grande), \($0.debajo)" } ?? "Cartel")
+              .accessibilityLabel(contenido.map { $0.poster?.enPalabras ?? "Cartel: \($0.grande), \($0.debajo)" } ?? "Cartel")
           } else {
             ProgressView("Preparando tu cartel…").controlSize(.large)
           }
@@ -175,9 +165,13 @@ struct CompartirHoja: View {
     .task { if let c = modelo.cuentas { contenido = await que.contenido(c) } }
     .task(id: Clave(formato: formato, tinte: elegido, listo: contenido != nil)) {
       guard let contenido else { return }
-      let pintor = ImageRenderer(content: Cartel(contenido: contenido, formato: formato, fondo: elegido?.fondo ?? suyo ?? tinte.fondo))
-      pintor.scale = 3
-      withAnimation(.smooth) { imagen = pintor.uiImage.map(Image.init(uiImage:)) }
+      let fondo = elegido?.fondo ?? suyo ?? tinte.fondo, pintura: UIImage?
+      if let p = contenido.poster { pintura = p.pintado(formato, fondo) } else {
+        let pintor = ImageRenderer(content: Cartel(contenido: contenido, formato: formato, fondo: fondo))
+        pintor.scale = 3
+        pintura = pintor.uiImage
+      }
+      withAnimation(.smooth) { imagen = pintura.map(Image.init(uiImage:)) }
     }
   }
 }
@@ -187,18 +181,9 @@ extension Compartible {
     var x = Contenido()
     switch self {
     case .repaso(let repaso):
-      let r = c.resumen(repaso.periodo)
-      x.arriba = "Mi Wrapped"
-      x.grande = r.minutos.formatted()
-      x.debajo = "minutos de música en \(repaso.nombre)"
-      x.listas = [
-        .init(titulo: "Artistas", cosas: r.todosLosArtistas.prefix(5).map(c.artista)),
-        .init(titulo: "Canciones", cosas: r.todasLasCanciones.prefix(5).map { c.titulo($0.indice) }),
-      ]
-      if let a = r.todosLosArtistas.first {
-        x.inicial = c.artista(a)
-        x.foto = await Fotos.comun.retrato(c, a.indice)
-      }
+      let d = await DatosRepaso.hacer(c, repaso, guardadas: nil)
+      (x.grande, x.debajo) = (d.resumen.minutos.formatted(), "minutos de música en \(repaso.nombre)")
+      x.poster = await Poster.hacer(d, repaso, generos: await Generos.comun.pesos(c, d.resumen))
     case .artista(let a):
       let nombre = c.historial.artistas[a]
       (x.arriba, x.grande, x.inicial) = ("Mi cartel", nombre, nombre)

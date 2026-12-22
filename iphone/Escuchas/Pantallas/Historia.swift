@@ -34,6 +34,9 @@ struct HistoriaWrapped: View {
   @State private var generos: [Generos.Peso]?
   @State private var sinGeneros = false
   @State private var edad: Fechas.Edad?
+  @State private var poster: Poster?
+  /// Cuánto se ha arrastrado el cartel del final.
+  @State private var ladeo = CGSize.zero
   @State private var foto: UIImage?
   @State private var fotoLista = false
   @State private var motor = Motor()
@@ -82,7 +85,7 @@ struct HistoriaWrapped: View {
         if let d = datos {
           Escena(motor: motor, cuadro: d.cuadro(pagina, mundo, repaso))
             .frame(height: g.size.height * 0.56).padding(.top, 64)
-          PaginaWrapped(pagina: pagina, datos: d, repaso: repaso, mundo: mundo, fondo: fondo, generos: generos, sinGeneros: sinGeneros, edad: edad, seguir: acortar) { ficha = $0 }
+          PaginaWrapped(pagina: pagina, datos: d, repaso: repaso, mundo: mundo, fondo: fondo, generos: generos, sinGeneros: sinGeneros, edad: edad, poster: poster, ladeo: ladeo, seguir: acortar) { ficha = $0 }
             .padding(.horizontal, 26).padding(.top, 92).padding(.bottom, pagina == .final ? 154 : 36)
             .frame(width: g.size.width, height: g.size.height, alignment: .leading)
             .id(pagina)
@@ -167,6 +170,7 @@ struct HistoriaWrapped: View {
   private func dedo(_ ancho: CGFloat) -> some Gesture {
     DragGesture(minimumDistance: 0)
       .onChanged { g in
+        if pagina == .final { withAnimation(.interactiveSpring) { ladeo = g.translation } }
         if let t = toque { motor.empujar(Float(g.location.x - t.x)) }
         toque = (toque?.cuando ?? .now, g.location.x)
         if !pulsando { pulsando = true }
@@ -174,6 +178,7 @@ struct HistoriaWrapped: View {
       .onEnded { g in
         let corto = Date.now.timeIntervalSince(toque?.cuando ?? .distantPast) < 0.3 && hypot(g.translation.width, g.translation.height) < 12
         (toque, pulsando) = (nil, false)
+        withAnimation(.spring(duration: 0.8, bounce: 0.45)) { ladeo = .zero }
         if corto { mover(g.startLocation.x < ancho * 0.3 ? -1 : 1) }
       }
   }
@@ -215,6 +220,8 @@ struct HistoriaWrapped: View {
     Task {
       let g = await Generos.comun.pesos(c, d.resumen)
       withAnimation(.smooth) { (generos, sinGeneros) = (g, g == nil) }
+      let p = await Poster.hacer(d, repaso, generos: g)
+      withAnimation(.smooth) { poster = p }
     }
     Task {
       let e = await Fechas.comun.edad(c, d.resumen, anio: repaso.anio)
@@ -316,10 +323,6 @@ struct DatosRepaso: Sendable {
       return Cuadro(id: p.rawValue, ancho: 1.34) { raiz in
         [Pieza.artista(nombre, cifras, foto: foto, modo: m.artista, color: f.acento, en: raiz)]
           + (m.artista == 0 ? [] : [Pieza.satelites(m.forma, f.letra, cuantos: 8, radio: 0.6, en: raiz)])
-      }
-    case .final:
-      return Cuadro(id: p.rawValue) { raiz in
-        [Pieza.discoConFunda(repaso, foto: foto, en: raiz), Pieza.satelites(m.forma, f.acento, cuantos: 9, radio: 0.62, en: raiz)]
       }
     default: return nil
     }

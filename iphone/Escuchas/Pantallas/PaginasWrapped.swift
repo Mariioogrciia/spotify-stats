@@ -5,6 +5,7 @@ import SwiftUI
 struct PaginaWrapped: View {
   let pagina: Pagina, datos: DatosRepaso, repaso: Repaso, mundo: Mundo, fondo: Mundo.Fondo
   let generos: [Generos.Peso]?, sinGeneros: Bool, edad: Fechas.Edad?
+  let poster: Poster?, ladeo: CGSize
   /// Al adivinar, para no hacer esperar.
   let seguir: () -> Void
   let abrir: (Ruta) -> Void
@@ -57,10 +58,8 @@ struct PaginaWrapped: View {
     case .generos: vistaGeneros
     case .nuevos: nuevos
     case .final:
-      abajo {
-        Text("Y esto es todo.").cartel().modifier(Entra(orden: 0))
-        cifrasFinales
-      }
+      // Con los colores de la portada, que es como sale al compartirlo.
+      PosterVivo(poster: poster, fondo: mundo.fondo(0), ladeo: ladeo)
     }
   }
 
@@ -166,15 +165,15 @@ struct PaginaWrapped: View {
   // MARK: Tu carácter
 
   private func caracter(_ x: Caracter) -> some View {
-    let (nombre, simbolo, frase): (String, String, String) =
+    let (simbolo, frase): (String, String) =
       switch x.rasgo {
-      case .buho: ("Búho", "owl", "de tu música sonó entre las diez de la noche y las cinco")
-      case .madrugador: ("Madrugón", "sunrise.fill", "de tu música sonó entre las cinco y las nueve de la mañana")
-      case .finde: ("Finde", "party.popper.fill", "de tu música sonó en sábado o domingo")
-      case .fiel: ("Fidelidad", "heart.fill", "de tu música fue de \(r.todosLosArtistas.first.map(c.artista) ?? "tu número uno")")
-      case .bucle: ("Bucle", "repeat", "de lo que pusiste fueron las mismas cinco canciones")
-      case .explorador: ("Exploración", "safari.fill", "es lo que cambias: artistas distintos por cada cien canciones")
-      case .impaciente: ("Impaciencia", "forward.fill", "de las canciones las quitaste antes de medio minuto")
+      case .buho: ("owl", "de tu música sonó entre las diez de la noche y las cinco")
+      case .madrugador: ("sunrise.fill", "de tu música sonó entre las cinco y las nueve de la mañana")
+      case .finde: ("party.popper.fill", "de tu música sonó en sábado o domingo")
+      case .fiel: ("heart.fill", "de tu música fue de \(r.todosLosArtistas.first.map(c.artista) ?? "tu número uno")")
+      case .bucle: ("repeat", "de lo que pusiste fueron las mismas cinco canciones")
+      case .explorador: ("safari.fill", "es lo que cambias: artistas distintos por cada cien canciones")
+      case .impaciente: ("forward.fill", "de las canciones las quitaste antes de medio minuto")
       }
     let pct = { (v: Double) in v.formatted(.percent.precision(.fractionLength(0))) }
     return VStack(alignment: .leading, spacing: 10) {
@@ -182,7 +181,7 @@ struct PaginaWrapped: View {
       Image(systemName: simbolo == "owl" ? "moon.stars.fill" : simbolo).font(.system(size: 130, weight: .black)).foregroundStyle(fondo.acento)
         .symbolEffect(.bounce, options: .repeat(.periodic(delay: 2.5))).frame(maxWidth: .infinity).modifier(Entra(orden: 0))
       Spacer(minLength: 0)
-      texto(esMes ? "Tu mes ha sido de" : "Tu año ha sido de", nombre, "El \(pct(x.valor)) \(frase).")
+      texto(esMes ? "Tu mes ha sido de" : "Tu año ha sido de", x.rasgo.nombre, "El \(pct(x.valor)) \(frase).")
       HStack(spacing: 14) {
         medida("Ahora", x.valor, fondo.acento)
         medida("Lo normal en ti", x.normal, fondo.letra.opacity(0.5))
@@ -371,19 +370,6 @@ struct PaginaWrapped: View {
           .modifier(Entra(orden: n + 3))
         }
         Spacer(minLength: 0)
-      }
-    }
-  }
-
-  private var cifrasFinales: some View {
-    HStack(alignment: .top, spacing: 16) {
-      ForEach([(r.minutos.formatted(), "minutos"), (r.artistas.formatted(), "artistas"), (r.canciones.formatted(), "canciones")], id: \.1) { valor, nombre in
-        VStack(alignment: .leading, spacing: 0) {
-          Text(valor).cartel().lineLimit(1).minimumScaleFactor(0.5)
-          Text(nombre).font(.subheadline.weight(.semibold))
-        }
-        .frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
-        .modifier(Entra(orden: 3))
       }
     }
   }
