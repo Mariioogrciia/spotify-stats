@@ -138,8 +138,6 @@ final class Modelo {
   /// La última vez que se supo qué sonaba, y la última que se pidió lo apuntado.
   @ObservationIgnored private var ultimaMirada = Date.distantPast
   @ObservationIgnored private var ultimaSuma = Date.distantPast
-  /// Lo que viene después de la canción que suena, en segundos, y de qué canción es ese dato.
-  @ObservationIgnored private var cola = (de: "", dura: 0.0)
   @ObservationIgnored private var playlistsDe = Date.distantPast
 
   // MARK: Sesión
@@ -253,6 +251,7 @@ final class Modelo {
       guard dentro, !Task.isCancelled else { return false }
       withAnimation(.smooth) {
         if let antes = cuentas, c.todo.ms > antes.todo.ms { vivo.apuntadas() }
+        vivo.revisar(recientes)
         cuentas = c
       }
       try? c.instantanea.guardar()
@@ -349,11 +348,9 @@ final class Modelo {
   /// Pone en la Isla Dinámica los minutos de hoy, o la quita si no suena nada.
   private func moverIsla(_ t: Tema?) async {
     guard Isla.activada, let c = cuentas, let t, let s = sonando, s.is_playing else { return await Isla.quitar() }
-    let id = t.id ?? t.name
-    if cola.de != id { cola = (id, (try? await Spotify.cola()) ?? 0) }
     let ahora = Date.now, hoy = (c.hoy.dia == Reloj.hoy(ahora).dia ? c.deHoy.ms : 0) + vivo.ms(ahora)
     await Isla.poner(
-      titulo: t.name, artista: t.autores, hoy: Double(hoy) / 1000, queda: Double(max(0, t.duration_ms - (s.progress_ms ?? 0))) / 1000, cola: cola.dura)
+      titulo: t.name, artista: t.autores, hoy: Double(hoy) / 1000, queda: Double(max(0, t.duration_ms - (s.progress_ms ?? 0))) / 1000)
   }
 
   /// Lo que hace el iPhone por su cuenta, de vez en cuando, con la app cerrada.

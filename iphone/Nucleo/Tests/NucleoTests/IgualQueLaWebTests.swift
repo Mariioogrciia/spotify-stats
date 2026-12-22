@@ -228,8 +228,7 @@ struct EnVivoTests {
     var v = EnVivo()
     let primera = v.mira(id: "a", suena: true, progreso: 60_000, duracion: 180_000, ahora: cero)
     #expect(!primera)
-    #expect(v.ms(cero + 30) == 90_000)
-    #expect(v.ms(cero + 500) == 180_000)
+    #expect(v.ms(cero + 15) == 75_000)
     let acaba = v.mira(id: "b", suena: true, progreso: 1000, duracion: 200_000, ahora: cero + 121)
     #expect(acaba)
     #expect(v.ms(cero + 121) == 181_000)
@@ -244,6 +243,33 @@ struct EnVivoTests {
     _ = v.mira(id: "a", suena: true, progreso: 60_000, duracion: 180_000, ahora: cero)
     _ = v.mira(id: "a", suena: false, progreso: 70_000, duracion: 180_000, ahora: cero + 10)
     #expect(v.ms(cero + 60) == 70_000)
+  }
+
+  @Test func `sin noticias de Spotify el contador se para`() {
+    var v = EnVivo()
+    _ = v.mira(id: "a", suena: true, progreso: 60_000, duracion: 180_000, ahora: cero)
+    #expect(v.ms(cero + 20) == 80_000)
+    #expect(v.ms(cero + 500) == 80_000)
+    // Al volver a saber de ella, se pone donde va.
+    _ = v.mira(id: "a", suena: true, progreso: 150_000, duracion: 180_000, ahora: cero + 90)
+    #expect(v.ms(cero + 90) == 150_000)
+  }
+
+  @Test func `la canción que ya está en el historial no se cuenta dos veces`() {
+    func apunte(_ id: String, _ segundos: Double) -> Apunte {
+      Apunte(f: (1_000_000 + segundos) * 1000, d: 180_000, n: id, a: "x", id: id)
+    }
+    var v = EnVivo()
+    _ = v.mira(id: "a", suena: true, progreso: 0, duracion: 180_000, ahora: cero)
+    // La vez anterior, en bucle: acabó justo cuando empezó esta.
+    v.revisar([apunte("a", 1), apunte("b", 60)])
+    #expect(v.ms(cero + 10) == 10_000)
+    _ = v.mira(id: "a", suena: false, progreso: 70_000, duracion: 180_000, ahora: cero + 70)
+    #expect(v.ms(cero + 80) == 70_000)
+    v.revisar([apunte("a", 72)])
+    #expect(v.ms(cero + 80) == 0)
+    _ = v.mira(id: "b", suena: true, progreso: 0, duracion: 180_000, ahora: cero + 90)
+    #expect(v.ms(cero + 95) == 5000)
   }
 
   @Test func `una saltada no cuenta, el bucle sí y lo que no se apunta caduca`() {

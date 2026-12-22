@@ -3,17 +3,18 @@ import BackgroundTasks
 import Foundation
 
 /// La actividad en directo. Sin un servidor que avise, la app solo la cambia abierta o cuando el iPhone la despierta:
-/// por eso el reloj cuenta solo, hasta donde llegue la cola de Spotify y como mucho media hora.
+/// por eso el reloj cuenta solo, pero nunca pasa del final de la canción que suena. Lo que venga después no se sabe si
+/// se escucha, y contar de más es peor que quedarse corto.
 enum Isla {
   static let clave = "isla"
   static var activada: Bool { UserDefaults.standard.object(forKey: clave) as? Bool ?? true }
 
-  @concurrent static func poner(titulo: String, artista: String, hoy: Double, queda: Double, cola: Double) async {
+  @concurrent static func poner(titulo: String, artista: String, hoy: Double, queda: Double) async {
     guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
     let ahora = Date.now, finCancion = ahora + queda
-    let nuevo = MinutosAtributos.ContentState(titulo: titulo, artista: artista, cero: ahora - hoy, fin: finCancion + min(cola, 1800))
-    // Al acabar esta canción ya no se sabe si sigue sonando: desde ahí se enseña como aproximado.
-    let contenido = ActivityContent(state: nuevo, staleDate: finCancion + 5)
+    let nuevo = MinutosAtributos.ContentState(titulo: titulo, artista: artista, cero: ahora - hoy, fin: finCancion)
+    // Desde ahí el reloj está parado, y se dice.
+    let contenido = ActivityContent(state: nuevo, staleDate: finCancion)
     let puestas = Activity<MinutosAtributos>.activities
     guard let a = puestas.first else {
       _ = try? Activity.request(attributes: MinutosAtributos(), content: contenido)

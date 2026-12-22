@@ -11,7 +11,7 @@ struct IslaMinutos: Widget {
       let p = Paleta.guardada
       HStack(spacing: 16) {
         VStack(alignment: .leading, spacing: 2) {
-          Text(x.isStale ? "Hoy, más o menos" : "Hoy llevas").font(.subheadline.weight(.semibold))
+          Text(x.isStale ? "Hoy llevabas" : "Hoy llevas").font(.subheadline.weight(.semibold))
           Contador(x.state).letrero(48)
         }
         Spacer(minLength: 0)
@@ -32,7 +32,7 @@ struct IslaMinutos: Widget {
         DynamicIslandExpandedRegion(.leading) {
           Label("Escuchas", systemImage: "waveform").font(.headline).foregroundStyle(Color.amarillo)
         }
-        DynamicIslandExpandedRegion(.trailing) { Text(x.isStale ? "más o menos" : "hoy").font(.subheadline).foregroundStyle(.secondary) }
+        DynamicIslandExpandedRegion(.trailing) { Text(x.isStale ? "hoy llevabas" : "hoy").font(.subheadline).foregroundStyle(.secondary) }
         DynamicIslandExpandedRegion(.bottom) {
           HStack(alignment: .lastTextBaseline) {
             Contador(x.state).letrero(44)

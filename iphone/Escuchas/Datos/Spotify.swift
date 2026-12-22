@@ -109,13 +109,6 @@ enum Spotify {
     try await pedir("playlists/\(id)/items", ["limit": "50", "offset": "\(desde)"])
   }
 
-  /// Lo que duran las siguientes de la cola, en segundos.
-  static func cola() async throws -> Double {
-    struct Cola: Decodable { let queue: [Quiza<Tema>] }
-    let c: Cola = try await pedir("me/player/queue")
-    return Double(c.queue.compactMap(\.valor).reduce(0) { $0 + $1.duration_ms }) / 1000
-  }
-
   /// Los límites de Spotify van por grupos de peticiones: me/top/artists, me/playlists, tracks, artists…
   private static func familia(_ ruta: String) -> String {
     let p = ruta.split(separator: "/")

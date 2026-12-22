@@ -101,7 +101,7 @@ struct SeccionAvisos: View {
       Toggle("Mis minutos en la Isla Dinámica", isOn: $isla).tint(.acento)
         .onChange(of: isla) { if !isla { Task { await Isla.quitar() } } }
     } footer: {
-      Text("Sale al abrir Escuchas con música sonando. Si luego paras la música, se corrige al volver a abrirla.")
+      Text("Sale al abrir Escuchas con música sonando y cuenta hasta que acaba esa canción. Para que siga con la siguiente, vuelve a abrir la app.")
     }
   }
 
