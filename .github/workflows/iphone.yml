@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   iphone:
-    runs-on: macos-26
+    runs-on: macos-26-intel  # los arm64 se quedan a menudo sin sitio
     timeout-minutes: 40
     defaults:
       run:
@@ -98,7 +98,7 @@ jobs:
 
   # Aparte y a la vez, para no esperar a las capturas.
   ipa:
-    runs-on: macos-26
+    runs-on: macos-26-intel  # los arm64 se quedan a menudo sin sitio
     timeout-minutes: 40
     defaults:
       run:
