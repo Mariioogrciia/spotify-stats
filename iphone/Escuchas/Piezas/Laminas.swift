@@ -17,44 +17,35 @@ extension Repaso {
     case .anio(let a): String(a)
     }
   }
-
-  var color: Color {
-    switch self {
-    case .mes(let k): [Color.azul, .rosa, .amarillo, .rojo][k % 4]
-    case .anio: .noche
-    }
-  }
-
-  var sobreColor: Color { [Color.amarillo, .rosa].contains(color) ? .noche : .white }
 }
 
-/// La portada de un Wrapped, como la funda de un disco.
+/// La portada de un Wrapped, como la funda de un disco: cada mes, con su figura, sus colores y una de tres composiciones.
 struct Funda: View {
   let repaso: Repaso
   var detras = false
 
   var body: some View {
+    let m = Mundo.de(repaso), f = m.fondo(m.portada == 1 ? 1 : 0)
     GeometryReader { g in
       let l = g.size.width
       ZStack(alignment: .topLeading) {
-        repaso.color
-        ForEach([1.3, 1.0, 0.7], id: \.self) { r in
-          Circle().stroke(repaso.sobreColor.opacity(0.16), lineWidth: l * 0.07).frame(width: l * r, height: l * r).position(x: l * 0.85, y: l * 0.2)
-        }
+        LinearGradient(colors: [f.a, f.b], startPoint: .topLeading, endPoint: .bottomTrailing)
+        Canvas { c, _ in dibujo(m, f, l, c) }
         VStack(alignment: .leading, spacing: -l * 0.03) {
           Text("ESCUCHAS.").font(.system(size: l * 0.07, weight: .black)).fontWidth(.compressed)
-          Spacer(minLength: 0)
+          if m.portada != 1 { Spacer(minLength: 0) }
           switch repaso {
           case _ where detras: grande("MI MÚSICA", l * 0.2)
           case .mes(let k):
-            grande(soloMes(k).uppercased(), l * 0.36)
+            grande(soloMes(k).uppercased(), l * (m.portada == 2 ? 0.28 : 0.36))
             grande(String(k / 12), l * 0.17)
           case .anio(let a):
             grande("MI AÑO", l * 0.17)
             grande(String(a), l * 0.5)
           }
+          if m.portada == 1 { Spacer(minLength: 0) }
         }
-        .foregroundStyle(repaso.sobreColor)
+        .foregroundStyle(f.letra)
         .padding(l * 0.07)
       }
     }
@@ -65,6 +56,38 @@ struct Funda: View {
     .accessibilityLabel("Wrapped de \(repaso.nombre)")
   }
 
+  private func dibujo(_ m: Mundo, _ f: Mundo.Fondo, _ l: Double, _ c: GraphicsContext) {
+    func figura(_ x: Double, _ y: Double, _ r: Double, _ giro: Double, _ color: Color, _ opaca: Double = 1) {
+      var d = c
+      d.opacity = opaca
+      d.translateBy(x: x * l, y: y * l)
+      d.rotate(by: .radians(giro))
+      d.scaleBy(x: r * l, y: r * l)
+      d.fill(m.forma.trazo, with: .color(color))
+    }
+    switch m.portada {
+    case 0:
+      // Una enorme, que se sale por la esquina, con su eco.
+      figura(0.74, 0.3, 0.52, 0.2, f.acento, 0.28)
+      figura(0.74, 0.3, 0.36, 0.2, f.acento)
+    case 1:
+      // Una lluvia ordenada en la mitad de abajo.
+      for fila in 0..<4 {
+        for col in 0..<6 {
+          let r = 0.035 + 0.012 * Double(fila)
+          figura(0.08 + 0.17 * Double(col) + (fila % 2 == 0 ? 0.08 : 0), 0.62 + 0.11 * Double(fila), r, Double(col + fila) * 0.5, (col + fila) % 3 == 0 ? f.letra : f.acento)
+        }
+      }
+    default:
+      // Un anillo alrededor de una grande, arriba.
+      figura(0.5, 0.36, 0.17, 0, f.acento)
+      for i in 0..<12 {
+        let a = Double(i) / 12 * 2 * .pi
+        figura(0.5 + 0.3 * cos(a), 0.36 + 0.3 * sin(a), 0.045, a, i % 2 == 0 ? f.letra : f.acento, 0.9)
+      }
+    }
+  }
+
   private func grande(_ texto: String, _ cuerpo: CGFloat) -> some View {
     Text(texto).font(.system(size: cuerpo, weight: .black)).fontWidth(.compressed).lineLimit(1).minimumScaleFactor(0.3)
   }
@@ -73,6 +96,8 @@ struct Funda: View {
 /// La cara de un vinilo, con la foto en la galleta.
 struct CaraDisco: View {
   let color: Color, foto: UIImage?
+  /// Lo que ocupa la etiqueta del centro.
+  var galleta = 0.36
 
   var body: some View {
     GeometryReader { g in
@@ -87,7 +112,7 @@ struct CaraDisco: View {
         Group {
           if let foto { Image(uiImage: foto).resizable().scaledToFill() } else { color }
         }
-        .frame(width: l * 0.36, height: l * 0.36).clipShape(.circle)
+        .frame(width: l * galleta, height: l * galleta).clipShape(.circle)
         Circle().fill(Color(claro: 0x0D0D10, oscuro: 0x0D0D10)).frame(width: l * 0.035)
       }
       .frame(width: l, height: l)

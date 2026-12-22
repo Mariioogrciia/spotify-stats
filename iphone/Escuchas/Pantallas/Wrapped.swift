@@ -143,7 +143,7 @@ private struct HistoriaWrapped: View {
 
   var body: some View {
     ZStack {
-      fondo.ignoresSafeArea()
+      FondoVivo(mundo: mundo, pagina: pagina).id(pagina).transition(.opacity)
       if let d = datos {
         contenido(d)
           .padding(.horizontal, 26).padding(.top, 84).padding(.bottom, 40)
@@ -164,7 +164,7 @@ private struct HistoriaWrapped: View {
         Button { compartiendo = .repaso(repaso) } label: {
           Label("Compartir", systemImage: "square.and.arrow.up").font(.headline).foregroundStyle(.white).frame(maxWidth: .infinity).padding(.vertical, 8)
         }
-        .buttonStyle(.glassProminent).tint(.noche).padding(.horizontal, 26).padding(.bottom, 8)
+        .buttonStyle(.glassProminent).tint(clara ? .noche : .azul).padding(.horizontal, 26).padding(.bottom, 8)
       }
     }
     .foregroundStyle(clara ? Color.noche : .white)
@@ -202,8 +202,9 @@ private struct HistoriaWrapped: View {
     if datos != nil, (0..<paginas).contains(nueva) { withAnimation(.smooth(duration: 0.45)) { pagina = nueva } }
   }
 
-  private var fondo: Color { [Color.amarillo, .noche, .azul, .rosa, .rojo, .noche, .amarillo][pagina] }
-  private var clara: Bool { [0, 3, 6].contains(pagina) }
+  private var mundo: Mundo { .de(repaso) }
+  private var fondo: Mundo.Fondo { mundo.fondo(pagina) }
+  private var clara: Bool { fondo.clara }
 
   private var mandos: some View {
     VStack(spacing: 14) {
@@ -219,46 +220,79 @@ private struct HistoriaWrapped: View {
   }
 
   @ViewBuilder private func contenido(_ d: Datos) -> some View {
-    let c = d.cuentas, r = d.resumen
+    let c = d.cuentas, r = d.resumen, m = mundo, f = fondo
     switch pagina {
     case 0:
       VStack(alignment: .leading) {
-        Escena(ancho: 1.3) { Pieza.discoConFunda(repaso, foto: d.foto, en: $0) }
-        texto("Así ha sonado", nombreCorto, "Toca para seguir. Lo que ves se mueve con el dedo.")
+        Escena(ancho: 1.3) { raiz in
+          switch m.portada {
+          case 0: [Pieza.discoConFunda(repaso, foto: d.foto, en: raiz)]
+          case 1:
+            [
+              Pieza.letras(nombreEn3D, color: f.acento, ancho: 1, baile: 1, en: raiz),
+              Pieza.satelites(m.forma, f.letra, cuantos: 9, radio: 0.62, en: raiz),
+            ]
+          default: [Pieza.figura(m.forma, f.acento, en: raiz), Pieza.satelites(m.forma, f.letra, cuantos: 7, radio: 0.6, en: raiz)]
+          }
+        }
+        texto("Así ha sonado", nombreCorto, m.lema)
       }
     case 1:
       VStack(alignment: .leading) {
-        Escena(ancho: 1.3) { Pieza.numero(r.minutos.formatted(), color: .amarillo, ancho: 1.12, en: $0) }.accessibilityHidden(true)
+        Escena(ancho: 1.3) { raiz in
+          [
+            Pieza.letras(r.minutos.formatted(), color: f.acento, ancho: 1.05, baile: m.cifras, en: raiz),
+            Pieza.satelites(m.forma, f.letra, cuantos: 10, radio: 0.62, estallan: m.cifras == 2, en: raiz),
+          ]
+        }
         VStack(alignment: .leading, spacing: 8) {
-          Text("minutos de música").cartel()
-          Text(frase(d)).font(.title3.weight(.medium))
+          Text("minutos de música").cartel().modifier(Entra(orden: 4))
+          Text(frase(d)).font(.title3.weight(.medium)).modifier(Entra(orden: 6))
         }
         .accessibilityElement(children: .ignore).accessibilityLabel("\(r.minutos) minutos de música. \(frase(d))")
       }
     case 2:
       VStack(alignment: .leading) {
-        Escena(ancho: 1.36, picado: 0.62, giro: 0.35) { Pieza.corona(d.porDia, color: .white, destaca: .amarillo, base: .noche, en: $0) }
+        Escena(ancho: 1.36, picado: m.dias == 2 ? 0.25 : 0.62, giro: 0.4) { raiz in
+          [Pieza.dias(d.porDia, modo: m.dias, color: f.letra, destaca: f.acento, base: f.clara ? .white : .noche, en: raiz)]
+        }
         if let x = r.diaRecord {
-          texto("Tu día más alto", x.ms.minutos.enHoras, "Fue el \(nombreDia(x.dia)). Cada torre es un día.\(r.horaPunta.map { " Tu hora punta: las \($0):00." } ?? "")")
+          texto(
+            "Tu día más alto", x.ms.minutos.enHoras,
+            "Fue el \(nombreDia(x.dia)). Cada \(m.dias == 2 ? "peldaño" : "torre") es un día.\(r.horaPunta.map { " Tu hora punta: las \($0):00." } ?? "")")
         }
       }
     case 3:
       if let a = r.todosLosArtistas.first {
+        let cifras = "\(a.minutos.enHoras) · \(a.veces.formatted()) reproducciones"
         VStack(alignment: .leading) {
-          Text("Tu cabeza de cartel").cartel()
-          Escena(ancho: 1.24) { Pieza.cromo(c.artista(a), "\(a.minutos.enHoras) · \(a.veces.formatted()) reproducciones", foto: d.foto, color: .rojo, en: $0) }
+          if m.artista == 0 { Text("Tu cabeza de cartel").cartel().modifier(Entra(orden: 0)) }
+          Escena(ancho: 1.24) { raiz in
+            [Pieza.artista(c.artista(a), cifras, foto: d.foto, modo: m.artista, color: f.acento, en: raiz)]
+              + (m.artista == 0 ? [] : [Pieza.satelites(m.forma, f.letra, cuantos: 8, radio: 0.6, en: raiz)])
+          }
+          // El cromo ya lleva el nombre escrito.
+          if m.artista != 0 { texto("Tu cabeza de cartel", c.artista(a), cifras) }
         }
-        .accessibilityElement(children: .ignore).accessibilityLabel("Tu cabeza de cartel: \(c.artista(a)), \(a.minutos.enHoras)")
+        .accessibilityElement(children: .ignore).accessibilityLabel("Tu cabeza de cartel: \(c.artista(a)), \(cifras)")
       }
     case 4: canciones(c, r)
     case 5: nuevos(d)
     default:
-      VStack(alignment: .leading, spacing: 18) {
-        Text("Y esto es todo.").cartel()
-        Funda(repaso: repaso).clipShape(.rect(cornerRadius: 16)).shadow(radius: 24, y: 12).modifier(Entra(orden: 0))
+      VStack(alignment: .leading, spacing: 14) {
+        Text("Y esto es todo.").cartel().modifier(Entra(orden: 0))
+        Escena(ancho: 1.24) { raiz in [Pieza.discoConFunda(repaso, foto: d.foto, en: raiz), Pieza.satelites(m.forma, f.acento, cuantos: 9, radio: 0.62, en: raiz)] }
         resumenFinal(c, r)
-        Spacer(minLength: 60)
+        Spacer().frame(height: 70)
       }
+    }
+  }
+
+  /// Los meses largos no caben con cuerpo: van sus tres primeras letras.
+  private var nombreEn3D: String {
+    switch repaso {
+    case .mes(let k): let n = soloMes(k).uppercased(); return n.count > 6 ? String(n.prefix(3)) : n
+    case .anio(let a): return String(a)
     }
   }
 
@@ -277,24 +311,61 @@ private struct HistoriaWrapped: View {
     return dias + (cambio == 0 ? " Lo mismo que \(que)." : " Un \(abs(cambio).formatted()) % \(cambio > 0 ? "más" : "menos") que \(que).")
   }
 
+  /// En lista, en cartas desordenadas o en podio.
   private func canciones(_ c: Cuentas, _ r: Resumen) -> some View {
-    VStack(alignment: .leading, spacing: 18) {
-      Text("Las que más has puesto").cartel().lineLimit(2).minimumScaleFactor(0.7)
-      ForEach(Array(r.todasLasCanciones.prefix(5).enumerated()), id: \.element) { n, p in
-        HStack(spacing: 14) {
-          Text(n + 1, format: .number).font(.system(size: 46, weight: .black)).fontWidth(.compressed).frame(width: 30)
-          FotoCancion(id: c.historial.canciones[p.indice].id).frame(width: 60, height: 60).clipShape(.rect(cornerRadius: 8))
-          VStack(alignment: .leading) {
-            Text(c.titulo(p.indice)).font(.headline)
-            Text("\(c.autor(p.indice)) · \(p.veces.formatted()) \(p.veces == 1 ? "vez" : "veces")").font(.subheadline).opacity(0.85)
+    let xs = Array(r.todasLasCanciones.prefix(5).enumerated()), modo = mundo.canciones
+    return VStack(alignment: .leading, spacing: modo == 1 ? 10 : 18) {
+      Text("Las que más has puesto").cartel().lineLimit(2).minimumScaleFactor(0.7).modifier(Entra(orden: 0))
+      if modo == 2, xs.count >= 3 {
+        HStack(alignment: .bottom, spacing: 10) { ForEach([1, 0, 2], id: \.self) { peldano(c, xs[$0].element, $0) } }.frame(maxHeight: .infinity)
+        ForEach(xs.dropFirst(3), id: \.element) { n, p in fila(c, p, n).modifier(Entra(orden: n + 2)) }
+      } else {
+        ForEach(xs, id: \.element) { n, p in
+          if modo == 1 {
+            fila(c, p, n).padding(12).background(fondo.letra.opacity(0.14), in: .rect(cornerRadius: 18, style: .continuous))
+              .rotationEffect(.degrees(n % 2 == 0 ? -2.5 : 2.5)).offset(x: n % 2 == 0 ? -4 : 6).modifier(Entra(orden: n + 1))
+          } else {
+            fila(c, p, n).modifier(Entra(orden: n + 1))
           }
-          .lineLimit(2)
         }
-        .accessibilityElement(children: .combine)
-        .modifier(Entra(orden: n))
+        Spacer(minLength: 0)
       }
+    }
+  }
+
+  private func veces(_ p: Puesto) -> String { "\(p.veces.formatted()) \(p.veces == 1 ? "vez" : "veces")" }
+
+  private func fila(_ c: Cuentas, _ p: Puesto, _ n: Int) -> some View {
+    HStack(spacing: 14) {
+      Text(n + 1, format: .number).font(.system(size: 46, weight: .black)).fontWidth(.compressed).foregroundStyle(fondo.acento).frame(width: 30)
+      FotoCancion(id: c.historial.canciones[p.indice].id).frame(width: 60, height: 60).clipShape(.rect(cornerRadius: 8))
+      VStack(alignment: .leading) {
+        Text(c.titulo(p.indice)).font(.headline)
+        Text("\(c.autor(p.indice)) · \(veces(p))").font(.subheadline).opacity(0.85)
+      }
+      .lineLimit(2)
       Spacer(minLength: 0)
     }
+    .accessibilityElement(children: .combine)
+  }
+
+  /// Un cajón del podio: sube desde el suelo, el primero el último.
+  private func peldano(_ c: Cuentas, _ p: Puesto, _ n: Int) -> some View {
+    VStack(spacing: 8) {
+      FotoCancion(id: c.historial.canciones[p.indice].id).aspectRatio(1, contentMode: .fit).clipShape(.rect(cornerRadius: 10))
+      Text(c.titulo(p.indice)).font(.subheadline.weight(.bold)).lineLimit(2).multilineTextAlignment(.center)
+      VStack(spacing: 0) {
+        Text(n + 1, format: .number).font(.system(size: 60, weight: .black)).fontWidth(.compressed)
+        Text(veces(p)).font(.caption.weight(.bold))
+      }
+      .foregroundStyle(fondo.clara ? Color.white : .noche)
+      .padding(.top, 8)
+      .frame(maxWidth: .infinity, alignment: .top).frame(height: [190, 140, 105][n], alignment: .top)
+      .background(fondo.acento, in: .rect(topLeadingRadius: 14, topTrailingRadius: 14))
+    }
+    .frame(maxWidth: .infinity)
+    .accessibilityElement(children: .combine)
+    .modifier(Entra(orden: 4 - n, desdeAbajo: true))
   }
 
   @ViewBuilder private func nuevos(_ d: Datos) -> some View {
@@ -330,15 +401,16 @@ private struct HistoriaWrapped: View {
           Text(nombre).font(.subheadline.weight(.semibold))
         }
         .frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
+        .modifier(Entra(orden: 3))
       }
     }
   }
 
   private func texto(_ arriba: String, _ grande: String, _ abajo: String) -> some View {
     VStack(alignment: .leading, spacing: 4) {
-      Text(arriba).font(.title2.weight(.semibold))
-      Text(grande).font(.system(size: 92, weight: .black)).fontWidth(.compressed).lineLimit(1).minimumScaleFactor(0.35)
-      Text(abajo).font(.title3.weight(.medium))
+      Text(arriba).font(.title2.weight(.semibold)).modifier(Entra(orden: 1))
+      Text(grande).font(.system(size: 92, weight: .black)).fontWidth(.compressed).lineLimit(1).minimumScaleFactor(0.35).modifier(Entra(orden: 2))
+      Text(abajo).font(.title3.weight(.medium)).modifier(Entra(orden: 4))
     }
     .accessibilityElement(children: .combine)
   }
@@ -348,11 +420,13 @@ private struct HistoriaWrapped: View {
 private struct Entra: ViewModifier {
   @Environment(\.accessibilityReduceMotion) private var quieto
   let orden: Int
+  var desdeAbajo = false
   @State private var dentro = false
 
   func body(content: Content) -> some View {
     content
-      .rotation3DEffect(.degrees(dentro || quieto ? 0 : -80), axis: (x: 1, y: 0, z: 0), anchor: .top, perspective: 0.5)
+      .rotation3DEffect(.degrees(dentro || quieto || desdeAbajo ? 0 : -80), axis: (x: 1, y: 0, z: 0), anchor: .top, perspective: 0.5)
+      .offset(y: dentro || quieto || !desdeAbajo ? 0 : 500)
       .opacity(dentro ? 1 : 0)
       .onAppear { withAnimation(.spring(duration: 0.7, bounce: 0.35).delay(0.12 * Double(orden) + 0.15)) { dentro = true } }
   }

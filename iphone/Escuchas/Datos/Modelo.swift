@@ -302,13 +302,8 @@ enum Demo {
     static let paquete = entorno["DEMO_PAQUETE"].flatMap { try? Data(contentsOf: URL(filePath: $0)) }
     static var ahora: Date { entorno["DEMO_AHORA"].flatMap(Double.init).map { Date(timeIntervalSince1970: $0 / 1000) } ?? .now }
     static let pagina = entorno["DEMO_PAGINA"].flatMap(Int.init) ?? 0
-    /// El Wrapped que se abre solo: `anio` o `mes`.
-    static let repaso: Repaso? =
-      switch entorno["DEMO_REPASO"] {
-      case "anio": .anio(2025)
-      case "mes": .mes(2026 * 12 + 9)
-      default: nil
-      }
+    /// El Wrapped que se abre solo: `anio` o el número de un mes de 2025 (0-11).
+    static let repaso: Repaso? = entorno["DEMO_REPASO"].flatMap { $0 == "anio" ? .anio(2025) : Int($0).map { .mes(2025 * 12 + $0) } }
     static let compartir = entorno["DEMO_COMPARTIR"] != nil
     static let ajustes = entorno["DEMO_AJUSTES"] != nil
     static var camino: [Ruta] {
