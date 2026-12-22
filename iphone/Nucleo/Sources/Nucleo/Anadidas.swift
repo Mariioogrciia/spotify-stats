@@ -19,6 +19,7 @@ public struct Anadida: Codable, Sendable, Hashable {
 public struct Anadidas: Sendable {
   public struct Cuenta: Sendable, Hashable, Identifiable {
     public let id: String, nombre: String, n: Int
+    public init(id: String, nombre: String, n: Int) { (self.id, self.nombre, self.n) = (id, nombre, n) }
   }
   public struct Repetida: Sendable, Hashable, Identifiable {
     public let cancion: Anadida, playlists: [String]
@@ -86,7 +87,8 @@ public struct Cruce: Sendable {
 }
 
 extension Historial {
-  public func cruzar(_ xs: [Anadida]) -> Cruce? {
+  /// `cuantas`: hasta cuántas se listan.
+  public func cruzar(_ xs: [Anadida], cuantas: Int = 5) -> Cruce? {
     guard let a = escuchas.first, let z = escuchas.last else { return nil }
     let desde = Double(a.fin) - Double(a.ms) / 1000, hasta = Double(z.fin), dia = 86_400.0
     func clave(_ titulo: String, _ artista: String) -> String { "\(claveNombre(artista))|\(claveNombre(titulo))" }
@@ -131,9 +133,9 @@ extension Historial {
     }
     return Cruce(
       consideradas: consideradas, puestas: puestas,
-      masPuestas: Array(conVeces.enumerated().sorted { ($1.element.veces, $0.offset) < ($0.element.veces, $1.offset) }.map(\.element).prefix(5)),
+      masPuestas: Array(conVeces.enumerated().sorted { ($1.element.veces, $0.offset) < ($0.element.veces, $1.offset) }.map(\.element).prefix(cuantas)),
       teFaltan: Array(
         faltan.filter { $0.value.veces >= 3 }.map { Puesto(indice: $0.key, ms: $0.value.ms, veces: $0.value.veces) }
-          .sorted { ($1.veces, $0.indice) < ($0.veces, $1.indice) }.prefix(5)))
+          .sorted { ($1.veces, $0.indice) < ($0.veces, $1.indice) }.prefix(cuantas)))
   }
 }

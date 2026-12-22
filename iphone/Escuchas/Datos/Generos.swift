@@ -46,6 +46,12 @@ final class Generos {
     return suma.map { Peso(nombre: $0.key, parte: $0.value / total) }.sorted { ($1.parte, $0.nombre) < ($0.parte, $1.nombre) }.prefix(cuantos).map(\.self)
   }
 
+  /// Los géneros de unos artistas, por su id de Spotify. Los que no se puedan saber, no salen.
+  func de(_ ids: [String]) async -> [String: [String]] {
+    if !Demo.activa { try? await mirar(ids) }
+    return Dictionary(ids.compactMap { id in datos.de[id].map { (id, $0.g) } }) { a, _ in a }
+  }
+
   // MARK: MusicBrainz
 
   private struct Enlaces: Decodable {

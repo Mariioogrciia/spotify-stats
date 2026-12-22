@@ -7,7 +7,7 @@ enum Pantalla: String, AppEnum {
 
   static let typeDisplayRepresentation: TypeDisplayRepresentation = "Pantalla"
   static let caseDisplayRepresentations: [Pantalla: DisplayRepresentation] = [
-    .inicio: "Inicio", .historial: "Historial", .playlists: "Playlists", .amigos: "Amigos", .buscar: "Buscar", .wrapped: "Wrapped",
+    .inicio: "Inicio", .historial: "Historial", .playlists: "Biblioteca", .amigos: "Amigos", .buscar: "Buscar", .wrapped: "Wrapped",
   ]
 }
 

@@ -4,6 +4,10 @@ import SwiftUI
 /// A dónde llevan las listas, dentro de una pestaña.
 enum Ruta: Hashable, Identifiable {
   case artista(Int), cancion(Int), ranking(Periodo, deArtistas: Bool), etapas, logros, edad, batalla
+  /// Una ficha dentro de una lista: deslizando se pasa a la de al lado.
+  case fichas(Fichas)
+  case recientes, calendario, dia(Int), descubre, tops(Plazo), nuevos, olvidados, generos
+  case anadidas(Anadido), playlist(String), amigo(String)
   var id: Self { self }
 }
 
@@ -30,6 +34,20 @@ extension View {
       case .logros: LogrosPantalla()
       case .edad: EdadPantalla()
       case .batalla: BatallaPantalla()
+      case .fichas(let f):
+        // Las fotos de artista crecen desde su fila; las canciones entran de lado, como siempre.
+        if f.deArtistas { FichasPantalla(f).navigationTransition(.zoom(sourceID: Ruta.artista(f.primera), in: espacio)) } else { FichasPantalla(f) }
+      case .recientes: RecientesPantalla()
+      case .calendario: CalendarioPantalla()
+      case .dia(let d): DiaPantalla(dia: d)
+      case .descubre: DescubrePantalla()
+      case .tops(let p): TopsPantalla(plazo: p)
+      case .nuevos: NuevosPantalla()
+      case .olvidados: OlvidadosPantalla()
+      case .generos: GenerosPantalla()
+      case .anadidas(let que): AnadidasPantalla(que: que)
+      case .playlist(let id): PlaylistPantalla(id: id)
+      case .amigo(let id): AmigoPantalla(id: id)
       }
     }
   }
@@ -116,10 +134,14 @@ struct FotoCancion: View {
 struct FilaArtista: View {
   let cuentas: Cuentas, puesto: Puesto
   var numero: Int?
+  /// La lista en la que está, para pasar de una ficha a otra deslizando.
+  var lista: [Puesto] = []
+  var cambio: Cambio?
 
   var body: some View {
-    NavigationLink(value: Ruta.artista(puesto.indice)) {
-      Fila(numero: numero, titulo: cuentas.artista(puesto), detalle: puesto.minutos.enHoras) {
+    let ruta: Ruta = if let f = Fichas(lista, en: numero, deArtistas: true) { .fichas(f) } else { .artista(puesto.indice) }
+    NavigationLink(value: ruta) {
+      Fila(numero: numero, titulo: cuentas.artista(puesto), detalle: puesto.minutos.enHoras, cambio: cambio) {
         FotoArtista(cuentas: cuentas, indice: puesto.indice).clipShape(.circle)
       }
     }
@@ -133,12 +155,15 @@ extension Cancion {
 struct FilaCancion: View {
   let cuentas: Cuentas, puesto: Puesto
   var numero: Int?
+  var lista: [Puesto] = []
+  var cambio: Cambio?
   @State private var compartiendo: Compartible?
 
   var body: some View {
     let c = cuentas.historial.canciones[puesto.indice]
-    NavigationLink(value: Ruta.cancion(puesto.indice)) {
-      Fila(numero: numero, titulo: c.titulo, detalle: "\(cuentas.autor(puesto.indice)) · \(puesto.veces.formatted()) \(puesto.veces == 1 ? "vez" : "veces")") {
+    let ruta: Ruta = if let f = Fichas(lista, en: numero, deArtistas: false) { .fichas(f) } else { .cancion(puesto.indice) }
+    NavigationLink(value: ruta) {
+      Fila(numero: numero, titulo: c.titulo, detalle: "\(cuentas.autor(puesto.indice)) · \(puesto.veces.enVeces)", cambio: cambio) {
         FotoCancion(id: c.id).clipShape(.rect(cornerRadius: 8))
       }
     }
@@ -154,6 +179,8 @@ struct FilaCancion: View {
 struct Fila<Imagen: View>: View {
   var numero: Int?
   let titulo: String, detalle: String
+  /// Si sube o baja respecto a antes.
+  var cambio: Cambio?
   @ViewBuilder let imagen: Imagen
 
   var body: some View {
@@ -168,10 +195,78 @@ struct Fila<Imagen: View>: View {
       }
       .lineLimit(2)
       Spacer(minLength: 0)
+      if let cambio { Flecha(cambio: cambio) }
     }
     .frame(minHeight: 56)
     .contentShape(.rect)
     .accessibilityElement(children: .combine)
+  }
+}
+
+/// Lo que sube, lo que baja y lo que entra.
+struct Flecha: View {
+  let cambio: Cambio
+
+  var body: some View {
+    Group {
+      switch cambio {
+      case .sube(let n): Label("\(n)", systemImage: "arrow.up").foregroundStyle(Color.acento).accessibilityLabel("Sube \(n)")
+      case .baja(let n): Label("\(n)", systemImage: "arrow.down").foregroundStyle(Color.apagado).accessibilityLabel("Baja \(n)")
+      case .igual: Image(systemName: "equal").foregroundStyle(Color.apagado.opacity(0.6)).accessibilityLabel("Sigue igual")
+      case .entra:
+        Text("Entra").foregroundStyle(Color.sobreMarca).padding(.horizontal, 8).padding(.vertical, 3).background(Color.marca, in: .capsule)
+      }
+    }
+    .labelStyle(FlechaEstilo()).font(.caption.weight(.bold)).monospacedDigit().fixedSize()
+  }
+}
+
+/// La flecha pegada a su número: la etiqueta normal los separa demasiado.
+private struct FlechaEstilo: LabelStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    HStack(spacing: 2) {
+      configuration.icon.imageScale(.small)
+      configuration.title
+    }
+  }
+}
+
+/// Las partes de una pantalla, en una barra que se queda arriba al bajar.
+protocol Parte: CaseIterable, Identifiable, Hashable where AllCases: RandomAccessCollection {
+  var nombre: LocalizedStringKey { get }
+}
+
+struct BarraPartes<P: Parte>: View {
+  @Binding var parte: P
+
+  var body: some View {
+    Picker("Ver", selection: $parte) {
+      ForEach(P.allCases) { Text($0.nombre).tag($0) }
+    }
+    .pickerStyle(.segmented)
+    .padding(.horizontal, 18).padding(.vertical, 6)
+    .sensoryFeedback(.selection, trigger: parte)
+  }
+}
+
+/// Una tarjeta que lleva a otra pantalla.
+struct Enlace: View {
+  let titulo: LocalizedStringKey, detalle: String, simbolo: String, ruta: Ruta
+
+  var body: some View {
+    NavigationLink(value: ruta) {
+      HStack(spacing: 14) {
+        Image(systemName: simbolo).font(.title2).foregroundStyle(Color.acento).frame(width: 36)
+        VStack(alignment: .leading) {
+          Text(titulo).font(.headline).foregroundStyle(Color.tinta)
+          Text(detalle).font(.subheadline).foregroundStyle(Color.apagado).multilineTextAlignment(.leading)
+        }
+        Spacer(minLength: 0)
+        Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+      }
+      .enTarjeta()
+    }
+    .buttonStyle(.plain)
   }
 }
 
@@ -207,6 +302,22 @@ func nombreMes(_ clave: Int, corto: Bool = false) -> String {
 func soloMes(_ clave: Int) -> String {
   let fecha = DateComponents(calendar: .init(identifier: .gregorian), year: 2001, month: clave % 12 + 1, day: 1).date ?? .now
   return fecha.formatted(Date.FormatStyle().month(.wide))
+}
+
+extension Int {
+  /// «1 vez» o «24 veces».
+  var enVeces: String { "\(formatted()) \(self == 1 ? "vez" : "veces")" }
+}
+
+/// «Hoy», «Ayer» o «Lunes, 3 de marzo», con el año si no es este.
+func nombreCercano(_ dia: Int, hoy: Momento) -> String {
+  if dia == hoy.dia { return "Hoy" }
+  if dia == hoy.dia - 1 { return "Ayer" }
+  var estilo = Date.FormatStyle().weekday(.wide).day().month(.wide)
+  if fechaCivil(dia).anio != hoy.anio { estilo = estilo.year() }
+  estilo.timeZone = .gmt
+  let t = Date(timeIntervalSince1970: Double(dia) * 86_400).formatted(estilo)
+  return t.prefix(1).uppercased() + t.dropFirst()
 }
 
 func nombreDia(_ dia: Int) -> String {

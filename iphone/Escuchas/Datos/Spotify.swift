@@ -19,6 +19,12 @@ struct Tema: Codable, Sendable, Hashable {
   var enlace: URL? { external_urls?["spotify"] }
 }
 
+/// Un álbum guardado.
+struct Disco: Codable, Sendable, Hashable, Identifiable {
+  let id: String, name: String, artists: [Tema.Autor]?, images: [Imagen]?, release_date: String?, external_urls: [String: URL]?
+}
+struct DiscoGuardado: Decodable, Sendable { let album: Disco }
+
 struct Sonando: Codable, Sendable { let is_playing: Bool, progress_ms: Int?, item: Tema? }
 
 enum Plazo: String, CaseIterable, Identifiable, Sendable {
@@ -107,6 +113,25 @@ enum Spotify {
 
   static func dentro(_ id: String, desde: Int) async throws -> Pagina<Metida> {
     try await pedir("playlists/\(id)/items", ["limit": "50", "offset": "\(desde)"])
+  }
+
+  static func gustadas(desde: Int) async throws -> Pagina<Metida> { try await pedir("me/tracks", ["limit": "50", "offset": "\(desde)"]) }
+  static func discos(desde: Int) async throws -> Pagina<DiscoGuardado> { try await pedir("me/albums", ["limit": "50", "offset": "\(desde)"]) }
+
+  /// A quién sigues. Van con un cursor, no por número.
+  static func seguidos() async throws -> [ArtistaTop] {
+    struct Cursor: Decodable { let after: String? }
+    struct Tanda: Decodable { let items: [Quiza<ArtistaTop>], next: String?, cursors: Cursor? }
+    struct Respuesta: Decodable { let artists: Tanda }
+    var xs: [ArtistaTop] = [], despues: String?
+    repeat {
+      var q = ["type": "artist", "limit": "50"]
+      q["after"] = despues
+      let r: Respuesta = try await pedir("me/following", q)
+      xs += r.artists.items.compactMap(\.valor)
+      despues = r.artists.next == nil ? nil : r.artists.cursors?.after
+    } while despues != nil && xs.count < 1000
+    return xs
   }
 
   /// Los límites de Spotify van por grupos de peticiones: me/top/artists, me/playlists, tracks, artists…

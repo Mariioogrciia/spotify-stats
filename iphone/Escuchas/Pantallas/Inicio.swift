@@ -7,9 +7,7 @@ struct Inicio: View {
   @Environment(Modelo.self) private var modelo
   @Environment(Navegador.self) private var navegador
   @Namespace private var espacio
-  @State private var plazo = Plazo.corto
   @State private var ajustes = Demo.ajustes
-  @State private var compartiendo: Compartible?
   /// El último Wrapped abierto: mientras haya uno más nuevo, se anuncia aquí.
   @AppStorage("wrappedVisto") private var visto = ""
 
@@ -26,11 +24,9 @@ struct Inicio: View {
             if let nuevo = c.repasos.first, visto != nuevo.clave { AnuncioWrapped(repaso: nuevo) { navegador.wrapped = true } }
             Hoy(cuentas: c)
             SugerirAvisos()
+            LoUltimo(cuentas: c)
             if let e = c.semana.todosLosArtistas.first { cabeza(c, e) }
-            tops(c)
-            if let t = c.talDia { talDia(c, t) }
-            siguienteLogro(c)
-            Juegos()
+            Enlace(titulo: "Descubre", detalle: "Lo que sube, lo nuevo, lo olvidado, tus géneros y juegos", simbolo: "safari.fill", ruta: .descubre)
             Creditos()
           }
           .padding(.horizontal, 18).padding(.bottom, 24)
@@ -51,9 +47,8 @@ struct Inicio: View {
       }
       .rutas(espacio)
       .refreshable { await modelo.refrescar(forzar: true) }
-      .task(id: plazo) { await modelo.cargarTops(plazo) }
+      .task { await modelo.cargarTops(.corto) }
       .sheet(isPresented: $ajustes) { Ajustes() }
-      .sheet(item: $compartiendo) { CompartirHoja(que: $0) }
     }
   }
 
@@ -83,87 +78,6 @@ struct Inicio: View {
     }
     .buttonStyle(.plain)
     .matchedTransitionSource(id: Ruta.artista(e.indice), in: espacio)
-  }
-
-  private func tops(_ c: Cuentas) -> some View {
-    VStack(alignment: .leading, spacing: 16) {
-      Titulo("Lo que más suena")
-      Picker("Periodo", selection: $plazo.animation(.smooth)) {
-        ForEach(Plazo.allCases) { Text($0.nombre).tag($0) }
-      }
-      .pickerStyle(.segmented)
-      if modelo.artistas[plazo] == nil, !Demo.activa {
-        if let aviso = modelo.avisoTops {
-          VStack(spacing: 10) {
-            Label(aviso, systemImage: "wifi.exclamationmark").font(.subheadline.weight(.semibold)).multilineTextAlignment(.center)
-            Button("Reintentar") { Task { await modelo.cargarTops(plazo) } }.buttonStyle(.glass)
-          }
-          .foregroundStyle(Color.tinta).frame(maxWidth: .infinity, minHeight: 150)
-        } else {
-          ProgressView().frame(maxWidth: .infinity, minHeight: 150)
-        }
-      }
-      ScrollView(.horizontal) {
-        LazyHStack(spacing: 14) {
-          ForEach((modelo.artistas[plazo] ?? []).prefix(12)) { a in
-            enlazado(c.indice(artista: a.name).map(Ruta.artista)) {
-              VStack(spacing: 8) {
-                Foto(url: a.images?.first?.url, simbolo: "music.microphone", lado: 350).frame(width: 116, height: 116).clipShape(.circle)
-                Text(a.name).font(.subheadline.weight(.semibold)).lineLimit(1).frame(width: 116)
-              }
-            }
-            .scrollTransition(.interactive) { v, fase in v.scaleEffect(fase.isIdentity ? 1 : 0.86).opacity(fase.isIdentity ? 1 : 0.6) }
-          }
-        }
-        .scrollTargetLayout()
-      }
-      .scrollTargetBehavior(.viewAligned).scrollIndicators(.hidden).scrollClipDisabled()
-      VStack(spacing: 6) {
-        ForEach(Array((modelo.canciones[plazo] ?? []).prefix(5).enumerated()), id: \.offset) { n, t in
-          enlazado(c.indice(cancion: t.name, de: t.artists?.first?.name ?? "").map(Ruta.cancion)) {
-            Fila(numero: n + 1, titulo: t.name, detalle: t.autores) { Foto(url: t.portada).clipShape(.rect(cornerRadius: 8)) }
-          }
-            .contextMenu {
-              if let url = t.enlace {
-                Link(destination: url) { Label("Abrir en Spotify", systemImage: "arrow.up.forward.app") }
-              }
-              Button("Compartir", systemImage: "square.and.arrow.up") { compartiendo = .tema(t) }
-            }
-        }
-      }
-    }
-  }
-
-  /// Lo que está en tu historial lleva a tu historia con ello.
-  @ViewBuilder private func enlazado(_ ruta: Ruta?, @ViewBuilder _ que: () -> some View) -> some View {
-    if let ruta { NavigationLink(value: ruta) { que() }.buttonStyle(.plain) } else { que() }
-  }
-
-  private func talDia(_ c: Cuentas, _ t: TalDia) -> some View {
-    VStack(alignment: .leading, spacing: 6) {
-      Label("Tal día como hoy, hace \(t.hace) \(t.hace == 1 ? "año" : "años")", systemImage: "calendar").font(.subheadline.weight(.semibold))
-      Text(c.titulo(t.cancion)).cartel(.title2)
-      Text("De \(c.autor(t.cancion)). Sonó \(t.veces) \(t.veces == 1 ? "vez" : "veces"), y ese día pusiste \(t.ms.minutos.enHoras).").foregroundStyle(Color.apagado)
-    }
-    .enTarjeta()
-  }
-
-  @ViewBuilder private func siguienteLogro(_ c: Cuentas) -> some View {
-    if let l = c.logros.filter({ !$0.conseguido }).max(by: { $0.hecho < $1.hecho }) {
-      NavigationLink(value: Ruta.logros) {
-        HStack(spacing: 16) {
-          Gauge(value: l.hecho) { Image(systemName: l.simbolo) }.gaugeStyle(.accessoryCircularCapacity).tint(.acento)
-          VStack(alignment: .leading, spacing: 2) {
-            Text("Tu próximo logro: \(l.titulo)").font(.headline)
-            Text(l.llevas).font(.subheadline).foregroundStyle(Color.apagado)
-          }
-          Spacer(minLength: 0)
-          Image(systemName: "chevron.right").foregroundStyle(.tertiary)
-        }
-        .enTarjeta()
-      }
-      .buttonStyle(.plain)
-    }
   }
 }
 

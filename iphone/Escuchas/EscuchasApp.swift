@@ -30,20 +30,23 @@ struct Principal: View {
   @Environment(Modelo.self) private var modelo
   @Environment(Navegador.self) private var navegador
   @Environment(\.scenePhase) private var fase
+  @Namespace private var espacio
+  @State private var abierta = false
 
   var body: some View {
     @Bindable var navegador = navegador
     TabView(selection: $navegador.pestana) {
       Tab("Inicio", systemImage: "house.fill", value: Pantalla.inicio) { Inicio() }
       Tab("Historial", systemImage: "chart.bar.fill", value: Pantalla.historial) { HistorialPantalla() }
-      Tab("Playlists", systemImage: "music.note.list", value: Pantalla.playlists) { PlaylistsPantalla() }
+      Tab("Biblioteca", systemImage: "square.stack.fill", value: Pantalla.playlists) { BibliotecaPantalla() }
       Tab("Amigos", systemImage: "person.2.fill", value: Pantalla.amigos) { AmigosPantalla() }
       Tab(value: Pantalla.buscar, role: .search) { Buscar() }
     }
     .tabBarMinimizeBehavior(.onScrollDown)
-    .modifier(ConBarraSonando(suena: modelo.sonando?.item != nil))
+    .modifier(ConBarraSonando(suena: modelo.sonando?.item != nil, espacio: espacio) { abierta = true })
     .sensoryFeedback(.selection, trigger: navegador.pestana)
     .fullScreenCover(isPresented: $navegador.wrapped) { Coleccion() }
+    .fullScreenCover(isPresented: $abierta) { SonandoPantalla().navigationTransition(.zoom(sourceID: "sonando", in: espacio)) }
     // Al volver a la app se pone al día; al salir, se deja de mirar qué suena.
     .task(id: fase) {
       if fase == .background {
@@ -61,13 +64,15 @@ struct Principal: View {
 
 /// La barra de lo que suena, solo cuando suena algo. En iOS 26.0 no se puede quitar sin fallos: ahí se queda siempre.
 private struct ConBarraSonando: ViewModifier {
-  let suena: Bool
+  let suena: Bool, espacio: Namespace.ID, abrir: () -> Void
+
+  private var barra: some View { BarraSonando(abrir: abrir).matchedTransitionSource(id: "sonando", in: espacio) }
 
   func body(content: Content) -> some View {
     if #available(iOS 26.1, *) {
-      content.tabViewBottomAccessory(isEnabled: suena) { BarraSonando() }
+      content.tabViewBottomAccessory(isEnabled: suena) { barra }
     } else {
-      content.tabViewBottomAccessory { BarraSonando() }
+      content.tabViewBottomAccessory { barra }
     }
   }
 }

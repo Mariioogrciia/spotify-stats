@@ -62,6 +62,12 @@ struct Cuentas: Sendable {
   @concurrent func ficha(artista a: Int) async -> Ficha? { historial.ficha(de: a, entre: todo.todosLosArtistas) }
   @concurrent func ficha(cancion c: Int) async -> FichaCancion? { historial.ficha(deCancion: c, entre: todo.todasLasCanciones) }
 
+  /// Qué sube y qué baja respecto al periodo de antes.
+  @concurrent func cambios(_ p: Periodo) async -> Cambios? { historial.cambios(p, hoy: hoy) }
+  @concurrent func olvidados(deArtistas: Bool) async -> [Olvidado] { historial.olvidados(deArtistas: deArtistas, hoy: hoy) }
+  /// Los artistas que han sonado por primera vez este mes.
+  @concurrent func nuevos() async -> [Puesto] { historial.novedades(.mes(hoy.claveMes), hoy: hoy) }
+
   @concurrent func batalla(_ a: Repaso, _ b: Repaso) async -> [Ronda] { historial.batalla(a, b, hoy: hoy) }
 
   func artista(_ p: Puesto) -> String { historial.artistas[p.indice] }
@@ -73,9 +79,11 @@ struct Cuentas: Sendable {
     todo.todasLasCanciones.lazy.map { historial.canciones[$0.indice] }.first { $0.artista == artista && !$0.id.isEmpty }?.id
   }
 
+  func indice(de tema: Tema) -> Int? { indice(cancion: tema.name, de: tema.artists?.first?.name ?? "") }
+
   /// Una canción de Spotify, buscada en tu historial por título y autor.
   func puesto(de tema: Tema) -> Puesto? {
-    guard let k = indice(cancion: tema.name, de: tema.artists?.first?.name ?? "") else { return nil }
+    guard let k = indice(de: tema) else { return nil }
     return todo.todasLasCanciones.first { $0.indice == k }
   }
 
@@ -112,7 +120,9 @@ final class Modelo {
   private(set) var dentro = Sesion.comun.abierta || Demo.activa
   private(set) var cuentas: Cuentas?
   private(set) var usuario: Usuario?
-  private(set) var sonando: Sonando?
+  private(set) var sonando: Sonando? { didSet { sonandoDe = .now } }
+  /// De cuándo es `sonando`: entre dos miradas, la canción sigue corriendo.
+  @ObservationIgnored private(set) var sonandoDe = Date.now
   /// Lo que suena ahora y aún no está en `cuentas`.
   private(set) var vivo = EnVivo()
   private(set) var artistas: [Plazo: [ArtistaTop]] = [:]
@@ -145,6 +155,7 @@ final class Modelo {
   func entrar(_ entrada: Sesion.Entrada, vuelta: URL) async throws {
     try await Sesion.comun.acabar(entrada, vuelta: vuelta)
     (dentro, faltaPermiso, playlistsDe) = (true, !Sesion.comun.leePlaylists, .distantPast)
+    Estanteria.comun.reiniciar()
   }
 
   func salir() {
@@ -154,6 +165,10 @@ final class Modelo {
     Copia.borrar()
     Task { await Diario.comun.borrar() }
     Biblioteca.borrar()
+    Estanteria.comun.reiniciar()
+    PonerEscaparate.parar()
+    Escaparate.borrar()
+    UserDefaults.standard.removeObject(forKey: "tarjetaSubida")
     Fotos.comun.borrar()
     Generos.comun.borrar()
     Fechas.comun.borrar()
@@ -256,6 +271,7 @@ final class Modelo {
       }
       try? c.instantanea.guardar()
       WidgetCenter.shared.reloadAllTimelines()
+      PonerEscaparate.programar(c)
       Avisos.programar(c)
       Atajos.updateAppShortcutParameters()
       return true
@@ -372,7 +388,7 @@ final class Modelo {
     guard dentro, leyendo == nil, let c = cuentas else { return }
     if Demo.activa {
       let xs = Demo.anadidas(c)
-      (anadidas, cruce) = (Anadidas(xs, playlists: 4, hoy: c.hoy), c.historial.cruzar(xs))
+      (anadidas, cruce) = (Anadidas(xs, playlists: 4, hoy: c.hoy), c.historial.cruzar(xs, cuantas: 100))
       return
     }
     guard !faltaPermiso, forzar || playlistsDe < .now - 1800 else { return }
@@ -394,7 +410,7 @@ final class Modelo {
     }
   }
 
-  @concurrent private static func cruzar(_ h: Historial, _ xs: [Anadida]) async -> Cruce? { h.cruzar(xs) }
+  @concurrent private static func cruzar(_ h: Historial, _ xs: [Anadida]) async -> Cruce? { h.cruzar(xs, cuantas: 100) }
 
   // MARK: Amigos
 
@@ -408,6 +424,24 @@ final class Modelo {
       avisoAmigos = error.localizedDescription
       revisarSesion()
     }
+  }
+
+  /// Tus gustos de los últimos seis meses, para compararlos. Los géneros pueden tardar.
+  func miTarjeta() async -> Tarjeta? {
+    await cargarTops(.medio)
+    guard let xs = artistas[.medio], let ts = canciones[.medio], !xs.isEmpty else { return nil }
+    let generos = await Generos.comun.de(xs.map(\.id))
+    return Tarjeta(
+      nombre: usuario?.display_name ?? "", artistas: xs.map { ($0.id, $0.name, generos[$0.id] ?? []) },
+      canciones: ts.map { .init(id: $0.id ?? "", nombre: $0.name, artista: $0.artists?.first?.name ?? "") })
+  }
+
+  /// Como la web: al abrir Amigos, y como mucho dos veces al día.
+  func subirTarjeta() async {
+    guard dentro, !Demo.activa, amigos != nil, UserDefaults.standard.double(forKey: "tarjetaSubida") < Date.now.timeIntervalSince1970 - 43_200,
+      let t = await miTarjeta(), !Task.isCancelled, (try? await Nube.subir(tarjeta: t)) != nil
+    else { return }
+    UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: "tarjetaSubida")
   }
 
   func responder(_ p: Peticion, aceptar: Bool) async {
@@ -440,6 +474,11 @@ enum Demo {
       case "cancion": [.cancion(0)]
       case "edad": [.edad]
       case "batalla": [.batalla]
+      case "recientes": [.recientes]
+      case "calendario": [.calendario]
+      case "descubre": [.descubre]
+      case "olvidados": [.olvidados]
+      case "generos": [.generos]
       default: []
       }
     }

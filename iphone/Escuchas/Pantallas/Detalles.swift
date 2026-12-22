@@ -7,9 +7,12 @@ struct ArtistaPantalla: View {
   /// El nombre con el que se abrió: al recalcular el historial, los índices pueden cambiar.
   @State private var clave: String?
   @State private var ficha: Ficha?
+  @State private var foto: URL?
   private let alAbrir: Int
+  /// Dentro de `FichasPantalla`: el hueco de las barras, y los botones los pone ella.
+  private let margen: EdgeInsets?
 
-  init(indice: Int) { alAbrir = indice }
+  init(indice: Int, margen: EdgeInsets? = nil) { (alAbrir, self.margen) = (indice, margen) }
 
   private var indice: Int {
     guard let clave, let xs = modelo.cuentas?.historial.artistas, !(xs.indices.contains(alAbrir) && xs[alAbrir] == clave) else { return alAbrir }
@@ -45,21 +48,22 @@ struct ArtistaPantalla: View {
             .enTarjeta()
             VStack(spacing: 6) {
               Titulo("Lo que más le pones")
-              ForEach(Array(f.canciones.prefix(10).enumerated()), id: \.element) { n, p in FilaCancion(cuentas: c, puesto: p, numero: n + 1) }
+              ForEach(Array(f.canciones.prefix(10).enumerated()), id: \.element) { n, p in FilaCancion(cuentas: c, puesto: p, numero: n + 1, lista: f.canciones) }
             }
             }
           }
           .padding(.horizontal, 18)
         }
-        .padding(.bottom, 24)
+        .padding(.bottom, 24 + (margen?.bottom ?? 0))
       }
-      .ignoresSafeArea(edges: .top)
-      .fondoEscuchas()
+      .ignoresSafeArea(edges: margen == nil ? .top : .all)
+      .fondo(deFoto: Fotos.comun.artista(nombre) ?? foto)
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
-        Button("Compartir", systemImage: "square.and.arrow.up") { compartiendo = .artista(indice) }
+        if margen == nil { Button("Compartir", systemImage: "square.and.arrow.up") { compartiendo = .artista(indice) } }
       }
       .sheet(item: $compartiendo) { CompartirHoja(que: $0) }
+      .task(id: nombre) { foto = await Fotos.comun.ficha(c, indice)?.foto }
       // Las cuentas, fuera del hilo principal: la pantalla se abre al momento.
       .task(id: c.todo.ms) {
         if clave == nil { clave = nombre }

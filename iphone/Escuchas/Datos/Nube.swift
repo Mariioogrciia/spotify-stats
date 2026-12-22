@@ -2,12 +2,17 @@ import Foundation
 import Nucleo
 
 struct Semana: Decodable, Sendable {
-  struct Uno: Decodable, Sendable { let nombre: String }
+  struct Uno: Decodable, Sendable { let nombre: String, parte: Double? }
+  struct Cancion: Decodable, Sendable { let nombre: String, artista: String, veces: Int }
+  /// Minutos de lunes a domingo.
   let dias: [Double], min: Double, racha: Int, uno: Uno?
+  let escuchas: Int?, artistas: Int?, cancion: Cancion?
+  /// A qué minuto del día puso la primera canción más temprana y la última más tardía. El día empieza a las 5:00.
+  let madruga: Int?, trasnocha: Int?
   var minutos: Int { Int(min.rounded()) }
 }
 
-struct Amigo: Decodable, Sendable, Identifiable { let id: String, nombre: String, foto: String, minutos: Bool, semana: Semana? }
+struct Amigo: Decodable, Sendable, Identifiable { let id: String, nombre: String, foto: String, minutos: Bool, semana: Semana?, tarjeta: String? }
 
 struct Peticion: Decodable, Sendable, Identifiable { let id: String, nombre: String, foto: String }
 
@@ -45,6 +50,11 @@ enum Nube {
     _ = try await pedir("amigos", ["accion": aceptar ? "aceptar" : "rechazar"], metodo: "PUT", cuerpo: JSONEncoder().encode(["id": p.id]))
   }
 
+  /// Tu tarjeta de gustos, para que tus amigos se comparen contigo: la misma que sube la web.
+  static func subir(tarjeta: Tarjeta) async throws {
+    _ = try await pedir("amigos", ["accion": "ficha"], metodo: "PUT", cuerpo: JSONEncoder().encode(["tarjeta": tarjeta.codigo()]))
+  }
+
   private static func pedir(_ ruta: String, _ q: [String: String] = [:], metodo: String = "GET", cuerpo: Data? = nil, tipo: String = "application/json") async throws -> (Data, Int) {
     var url = raiz.appending(path: ruta)
     if !q.isEmpty { url.append(queryItems: q.map { .init(name: $0, value: $1) }) }
@@ -59,6 +69,23 @@ enum Nube {
     let codigo = (r as? HTTPURLResponse)?.statusCode ?? 0
     guard 200..<300 ~= codigo else { throw Fallo(codigo: codigo) }
     return (d, codigo)
+  }
+}
+
+extension Tarjeta {
+  /// Como en la web: «z» y el JSON comprimido, o «j» y el JSON tal cual, en base64 para enlaces.
+  func codigo() throws -> String {
+    "z" + (try (JSONEncoder().encode(self) as NSData).compressed(using: .zlib) as Data).base64URL
+  }
+
+  init?(codigo: String) {
+    guard let modo = codigo.first, var d = Data(base64URL: String(codigo.dropFirst())) else { return nil }
+    if modo == "z" {
+      guard let entera = try? (d as NSData).decompressed(using: .zlib) as Data else { return nil }
+      d = entera
+    } else if modo != "j" { return nil }
+    guard let t = try? JSONDecoder().decode(Tarjeta.self, from: d), t.v == 1 else { return nil }
+    self = t
   }
 }
 

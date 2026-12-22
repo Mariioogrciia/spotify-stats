@@ -42,7 +42,10 @@ final class Sesion {
 
   var abierta: Bool { llave != nil }
   /// Si se entró dejando leer las playlists.
-  var leePlaylists: Bool { llave?.permisos?.split(separator: " ").contains("playlist-read-private") ?? false }
+  var leePlaylists: Bool { puede("playlist-read-private") }
+  /// Y si se dejó leer los me gusta, los álbumes guardados y a quién sigues.
+  var leeBiblioteca: Bool { puede("user-library-read") && puede("user-follow-read") }
+  private func puede(_ permiso: String) -> Bool { llave?.permisos?.split(separator: " ").contains(Substring(permiso)) ?? false }
 
   func empezar() throws -> Entrada {
     guard !cliente.isEmpty else { throw Fallo.sinCliente }
@@ -52,7 +55,7 @@ final class Sesion {
       .init(name: "client_id", value: cliente), .init(name: "response_type", value: "code"),
       .init(name: "redirect_uri", value: Self.vuelta), .init(name: "code_challenge_method", value: "S256"),
       .init(name: "code_challenge", value: Data(SHA256.hash(data: Data(verificador.utf8))).base64URL),
-      .init(name: "scope", value: "user-read-private user-top-read user-read-recently-played user-read-currently-playing user-read-playback-state playlist-read-private playlist-read-collaborative"),
+      .init(name: "scope", value: "user-read-private user-top-read user-read-recently-played user-read-currently-playing user-read-playback-state playlist-read-private playlist-read-collaborative user-library-read user-follow-read"),
       .init(name: "state", value: estado),
     ]
     return Entrada(url: url.url!, verificador: verificador, estado: estado)
@@ -116,8 +119,13 @@ final class Sesion {
 }
 
 extension Data {
-  fileprivate var base64URL: String {
+  var base64URL: String {
     base64EncodedString().replacing("+", with: "-").replacing("/", with: "_").replacing("=", with: "")
+  }
+
+  init?(base64URL s: String) {
+    let t = s.replacing("-", with: "+").replacing("_", with: "/")
+    self.init(base64Encoded: t + String(repeating: "=", count: (4 - t.count % 4) % 4))
   }
 }
 

@@ -8,9 +8,12 @@ struct CancionPantalla: View {
   @State private var ficha: FichaCancion?
   /// Título y autor con los que se abrió: al recalcular el historial, los índices pueden cambiar.
   @State private var clave: [String]?
+  @State private var portada: URL?
   private let alAbrir: Int
+  /// Dentro de `FichasPantalla`: el hueco de las barras, y los botones los pone ella.
+  private let margen: EdgeInsets?
 
-  init(indice: Int) { alAbrir = indice }
+  init(indice: Int, margen: EdgeInsets? = nil) { (alAbrir, self.margen) = (indice, margen) }
 
   private func indice(_ c: Cuentas) -> Int? {
     guard let clave else { return c.historial.canciones.indices.contains(alAbrir) ? alAbrir : nil }
@@ -59,10 +62,15 @@ struct CancionPantalla: View {
           }
         }
         .padding(.horizontal, 18).padding(.vertical, 24)
+        .padding(.top, margen?.top ?? 0).padding(.bottom, margen?.bottom ?? 0)
       }
-      .fondoEscuchas()
+      .ignoresSafeArea(edges: margen == nil ? [] : .all)
+      .fondo(deFoto: Fotos.comun.portadaSabida(cancion.id) ?? portada)
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar { Button("Compartir", systemImage: "square.and.arrow.up") { compartiendo = .cancion(k) } }
+      .toolbar {
+        if margen == nil { Button("Compartir", systemImage: "square.and.arrow.up") { compartiendo = .cancion(k) } }
+      }
+      .task(id: cancion.id) { portada = await Fotos.comun.portada(cancion.id) }
       .sheet(item: $compartiendo) { CompartirHoja(que: $0) }
       .task(id: c.todo.ms) {
         if clave == nil { clave = [cancion.titulo, c.autor(k)] }

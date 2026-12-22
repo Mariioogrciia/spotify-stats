@@ -7,6 +7,8 @@ import WidgetKit
 struct EscuchasWidgets: WidgetBundle {
   var body: some Widget {
     MinutosWidget()
+    UltimasWidget()
+    CalendarioWidget()
     WrappedControl()
     IslaMinutos()
   }

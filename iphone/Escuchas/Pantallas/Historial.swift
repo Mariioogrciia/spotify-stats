@@ -6,7 +6,23 @@ struct HistorialPantalla: View {
   @Environment(Modelo.self) private var modelo
   @Namespace private var espacio
   @State private var periodo = Periodo.todo
+  @State private var parte = Parte.resumen
+  @State private var sitio = ScrollPosition(edge: .top)
+  /// Los puestos de antes, con el periodo al que tocan.
+  @State private var cambios: (de: Periodo, xs: Cambios?)?
   @State private var camino = Demo.camino
+
+  enum Parte: Escuchas.Parte {
+    case resumen, rankings, cuando
+    var id: Self { self }
+    var nombre: LocalizedStringKey {
+      switch self {
+      case .resumen: "Resumen"
+      case .rankings: "Rankings"
+      case .cuando: "Cuándo"
+      }
+    }
+  }
 
   var body: some View {
     NavigationStack(path: $camino) {
@@ -17,8 +33,11 @@ struct HistorialPantalla: View {
           SinDatos()
         }
       }
+      .scrollPosition($sitio)
       .fondoEscuchas()
-      .navigationTitle("Historial")
+      .safeAreaBar(edge: .top) { BarraPartes(parte: $parte) }
+      .onChange(of: parte) { sitio.scrollTo(edge: .top) }
+      .navigationTitle("Historial").navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .topBarTrailing) {
           Menu {
@@ -38,6 +57,10 @@ struct HistorialPantalla: View {
         }
       }
       .rutas(espacio)
+      .task(id: "\(periodo) \(modelo.cuentas?.todo.ms ?? 0)") {
+        let p = periodo, xs = await modelo.cuentas?.cambios(p)
+        if !Task.isCancelled { withAnimation(.smooth) { cambios = (p, xs) } }
+      }
       .refreshable { await modelo.refrescar(forzar: true) }
       .sensoryFeedback(.selection, trigger: periodo)
     }
@@ -48,45 +71,62 @@ struct HistorialPantalla: View {
       ContentUnavailableView("Sin música en este periodo", systemImage: "moon.zzz", description: Text("Elige otro arriba a la derecha."))
     } else {
       VStack(alignment: .leading, spacing: 30) {
-        TimelineView(.periodic(from: .now, by: 5)) { t in
-          let minutos = (r.ms + (llegaAHoy(c) ? modelo.vivo.ms(t.date) : 0)).minutos
-          VStack(alignment: .leading, spacing: 0) {
-            Text(minutos, format: .number).letrero(92)
-              .lineLimit(1).minimumScaleFactor(0.4).contentTransition(.numericText(value: Double(minutos)))
-            Text("minutos de música: \((Double(minutos) / 1440).formatted(.number.precision(.fractionLength(1)))) días enteros").font(.headline)
-          }
-          .animation(.smooth, value: minutos)
-        }
-        .foregroundStyle(Color.tinta).accessibilityElement(children: .combine)
-
-        LazyVGrid(columns: [.init(.flexible(), spacing: 12), .init(.flexible())], spacing: 12) {
-          Dato(valor: r.reproducciones.formatted(), nombre: "reproducciones", simbolo: "play.fill")
-          Dato(valor: r.artistas.formatted(), nombre: "artistas", simbolo: "music.microphone")
-          Dato(valor: r.canciones.formatted(), nombre: "canciones", simbolo: "music.note")
-          Dato(valor: r.horaPunta.map { "\($0):00" } ?? "—", nombre: "tu hora punta", simbolo: "clock.fill")
-        }
-
-        if r.tramos.count > 1 { Minutos(resumen: r).id(periodo) }
-
-        lista("Tu cartel", .ranking(periodo, deArtistas: true)) {
-          ForEach(Array(r.todosLosArtistas.prefix(5).enumerated()), id: \.element) { n, p in
-            FilaArtista(cuentas: c, puesto: p, numero: n + 1).buttonStyle(.plain)
-              .matchedTransitionSource(id: Ruta.artista(p.indice), in: espacio)
-          }
-        }
-        lista("Tus canciones", .ranking(periodo, deArtistas: false)) {
-          ForEach(Array(r.todasLasCanciones.prefix(5).enumerated()), id: \.element) { n, p in FilaCancion(cuentas: c, puesto: p, numero: n + 1) }
-        }
-
-        Horas(resumen: r)
-        records(c, r)
-        VStack(spacing: 12) {
-          if !c.etapas.isEmpty { enlace("Tus etapas", "Quién mandó en cada época", "rectangle.stack.fill", .etapas) }
-          enlace("Tus logros", "\(c.logros.count(where: \.conseguido)) de \(c.logros.count)", "trophy.fill", .logros)
+        switch parte {
+        case .resumen: resumen(c, r)
+        case .rankings: rankings(c, r)
+        case .cuando: cuando(c, r)
         }
         Creditos()
       }
-      .padding(.horizontal, 18).padding(.bottom, 24)
+      .padding(.horizontal, 18).padding(.vertical, 12)
+    }
+  }
+
+  @ViewBuilder private func resumen(_ c: Cuentas, _ r: Resumen) -> some View {
+    TimelineView(.periodic(from: .now, by: 5)) { t in
+      let minutos = (r.ms + (llegaAHoy(c) ? modelo.vivo.ms(t.date) : 0)).minutos
+      VStack(alignment: .leading, spacing: 0) {
+        Text(minutos, format: .number).letrero(92)
+          .lineLimit(1).minimumScaleFactor(0.4).contentTransition(.numericText(value: Double(minutos)))
+        Text("minutos de música: \((Double(minutos) / 1440).formatted(.number.precision(.fractionLength(1)))) días enteros").font(.headline)
+      }
+      .animation(.smooth, value: minutos)
+    }
+    .foregroundStyle(Color.tinta).accessibilityElement(children: .combine)
+
+    LazyVGrid(columns: [.init(.flexible(), spacing: 12), .init(.flexible())], spacing: 12) {
+      Dato(valor: r.reproducciones.formatted(), nombre: "reproducciones", simbolo: "play.fill")
+      Dato(valor: r.artistas.formatted(), nombre: "artistas", simbolo: "music.microphone")
+      Dato(valor: r.canciones.formatted(), nombre: "canciones", simbolo: "music.note")
+      Dato(valor: r.horaPunta.map { "\($0):00" } ?? "—", nombre: "tu hora punta", simbolo: "clock.fill")
+    }
+    if r.tramos.count > 1 { Minutos(resumen: r).id(periodo) }
+    Enlace(titulo: "Tus logros", detalle: "\(c.logros.count(where: \.conseguido)) de \(c.logros.count)", simbolo: "trophy.fill", ruta: .logros)
+  }
+
+  @ViewBuilder private func rankings(_ c: Cuentas, _ r: Resumen) -> some View {
+    let antes = cambios?.de == periodo ? cambios?.xs : nil
+    if antes != nil, let que = contraQue(periodo, hoy: c.hoy) { Text(que).font(.subheadline).foregroundStyle(Color.apagado) }
+    lista("Tu cartel", .ranking(periodo, deArtistas: true)) {
+      ForEach(Array(r.todosLosArtistas.prefix(10).enumerated()), id: \.element.id) { n, p in
+        FilaArtista(cuentas: c, puesto: p, numero: n + 1, lista: r.todosLosArtistas, cambio: antes?.artista(p.indice, en: n)).buttonStyle(.plain)
+          .matchedTransitionSource(id: Ruta.artista(p.indice), in: espacio)
+      }
+    }
+    lista("Tus canciones", .ranking(periodo, deArtistas: false)) {
+      ForEach(Array(r.todasLasCanciones.prefix(10).enumerated()), id: \.element.id) { n, p in
+        FilaCancion(cuentas: c, puesto: p, numero: n + 1, lista: r.todasLasCanciones, cambio: antes?.cancion(p.indice, en: n))
+      }
+    }
+    if !c.etapas.isEmpty { Enlace(titulo: "Tus etapas", detalle: "Quién mandó en cada época", simbolo: "rectangle.stack.fill", ruta: .etapas) }
+  }
+
+  @ViewBuilder private func cuando(_ c: Cuentas, _ r: Resumen) -> some View {
+    Horas(resumen: r)
+    records(c, r)
+    VStack(spacing: 12) {
+      Enlace(titulo: "Calendario", detalle: "Cada día, con lo que más sonó", simbolo: "calendar", ruta: .calendario)
+      Enlace(titulo: "Recientes", detalle: "Todo lo que has puesto, rato a rato", simbolo: "clock.arrow.circlepath", ruta: .recientes)
     }
   }
 
@@ -100,26 +140,20 @@ struct HistorialPantalla: View {
     }
   }
 
-  private func enlace(_ titulo: LocalizedStringKey, _ detalle: String, _ simbolo: String, _ ruta: Ruta) -> some View {
-    NavigationLink(value: ruta) {
-      HStack(spacing: 14) {
-        Image(systemName: simbolo).font(.title2).foregroundStyle(Color.acento).frame(width: 36)
-        VStack(alignment: .leading) {
-          Text(titulo).font(.headline)
-          Text(detalle).font(.subheadline).foregroundStyle(Color.apagado)
-        }
-        Spacer()
-        Image(systemName: "chevron.right").foregroundStyle(.tertiary)
-      }
-      .enTarjeta()
-    }
-    .buttonStyle(.plain)
-  }
-
   private func records(_ c: Cuentas, _ r: Resumen) -> some View {
     VStack(alignment: .leading, spacing: 14) {
       Titulo("Tus récords")
-      if let d = r.diaRecord { Label("El día con más música: \(nombreDia(d.dia)), \(d.ms.minutos.enHoras).", systemImage: "calendar.badge.clock") }
+      if let d = r.diaRecord {
+        NavigationLink(value: Ruta.dia(d.dia)) {
+          HStack {
+            Label("El día con más música: \(nombreDia(d.dia)), \(d.ms.minutos.enHoras).", systemImage: "calendar.badge.clock").multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+          }
+          .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+      }
       if let m = r.maraton { Label("La sesión más larga: \(m.ms.minutos.enHoras) seguidas y \(m.canciones) canciones.", systemImage: "figure.run") }
       if let b = r.bucle { Label("En bucle: \(c.titulo(b.cancion)), \(b.veces) veces seguidas.", systemImage: "repeat") }
       if let s = r.racha { Label("La racha más larga: \(s.dias) \(s.dias == 1 ? "día" : "días").", systemImage: "flame.fill") }
@@ -213,22 +247,46 @@ private struct Horas: View {
 struct Ranking: View {
   @Environment(Modelo.self) private var modelo
   let periodo: Periodo, deArtistas: Bool
+  @State private var cambios: Cambios?
 
   var body: some View {
     List {
       if let c = modelo.cuentas {
-        let r = c.resumen(periodo)
-        ForEach(Array((deArtistas ? r.todosLosArtistas : r.todasLasCanciones).enumerated()), id: \.element.id) { n, p in
+        let r = c.resumen(periodo), xs = deArtistas ? r.todosLosArtistas : r.todasLasCanciones
+        if cambios != nil, let que = contraQue(periodo, hoy: c.hoy) {
+          Text(que).font(.footnote).foregroundStyle(Color.apagado).listRowBackground(Color.clear).listRowSeparator(.hidden)
+        }
+        ForEach(Array(xs.enumerated()), id: \.element.id) { n, p in
           Group {
-            if deArtistas { FilaArtista(cuentas: c, puesto: p, numero: n + 1) } else { FilaCancion(cuentas: c, puesto: p, numero: n + 1) }
+            if deArtistas {
+              FilaArtista(cuentas: c, puesto: p, numero: n + 1, lista: xs, cambio: cambios?.artista(p.indice, en: n))
+            } else {
+              FilaCancion(cuentas: c, puesto: p, numero: n + 1, lista: xs, cambio: cambios?.cancion(p.indice, en: n))
+            }
           }
           .listRowBackground(Color.clear)
         }
       }
     }
+    .task(id: modelo.cuentas?.todo.ms) { cambios = await modelo.cuentas?.cambios(periodo) }
     .listStyle(.plain).scrollContentBackground(.hidden).fondoEscuchas()
     .navigationTitle(deArtistas ? "Tu cartel" : "Tus canciones").navigationSubtitle(nombre(periodo))
   }
+}
+
+/// Con qué se comparan las flechas.
+private func contraQue(_ p: Periodo, hoy: Momento) -> String? {
+  let que: String? =
+    switch p {
+    case .hoy: "ayer"
+    case .semana: "la semana pasada a estas alturas"
+    case .mes: "el mes pasado a estas alturas"
+    case .esteAnio: "el año pasado a estas alturas"
+    case .unMes(let k): nombreMes(k - 1)
+    case .anio(let a): a == hoy.anio ? "el año pasado a estas alturas" : String(a - 1)
+    case .todo: nil
+    }
+  return que.map { "Las flechas comparan con \($0)." }
 }
 
 private func nombre(_ p: Periodo) -> String {
