@@ -46,10 +46,15 @@ struct Principal: View {
     .fullScreenCover(isPresented: $navegador.wrapped) { Coleccion() }
     // Al volver a la app se pone al día; al salir, se deja de mirar qué suena.
     .task(id: fase) {
-      if fase == .background { Refresco.pedir() }
+      if fase == .background {
+        Refresco.pedir()
+        await modelo.seguirAlSalir()
+      }
       guard fase == .active else { return }
-      await modelo.refrescar()
+      // A la vez: lo que suena no espera a que baje el historial.
+      async let historial: Void = modelo.refrescar()
       await modelo.seguirSonando()
+      await historial
     }
   }
 }

@@ -131,7 +131,8 @@ enum Spotify {
     let grupo = familia(ruta)
     if let hasta = freno[grupo], hasta > .now { throw Fallo.frenado(hasta: hasta) }
     let url = URL(string: "https://api.spotify.com/v1/\(ruta)")!.appending(queryItems: q.map { .init(name: $0, value: $1) })
-    var p = URLRequest(url: url)
+    // Lo que suena cambia a cada momento: nunca vale una respuesta guardada.
+    var p = URLRequest(url: url, cachePolicy: grupo.hasPrefix("me/player") ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy)
     p.setValue("Bearer \(try await Sesion.comun.token())", forHTTPHeaderField: "Authorization")
     let (d, r) = try await URLSession.shared.data(for: p)
     let http = r as? HTTPURLResponse

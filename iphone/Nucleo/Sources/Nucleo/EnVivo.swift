@@ -10,6 +10,14 @@ public struct EnVivo: Sendable {
 
   public init() {}
 
+  /// Los segundos hasta volver a mirar: cada cinco, y justo al acabar la canción. Con la música parada un rato, menos,
+  /// que Spotify corta a quien pregunta demasiado.
+  public static func espera(suena: Bool, queda: Int?, callado: Double) -> Double {
+    guard suena else { return callado < 120 ? 5 : 15 }
+    guard let queda else { return 5 }
+    return queda > 0 ? min(5, max(1, Double(queda) / 1000 + 0.75)) : 2
+  }
+
   /// Con cada mirada a Spotify. Devuelve si ha acabado una canción que cuenta.
   public mutating func mira(id nuevo: String?, suena: Bool, progreso p: Int, duracion d: Int, ahora: Date) -> Bool {
     let llevaba = actual(ahora)

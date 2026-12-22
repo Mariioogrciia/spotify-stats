@@ -135,6 +135,9 @@ final class Modelo {
   @ObservationIgnored private var refresco: Task<Void, Never>?
   @ObservationIgnored private var alDia = Date.distantPast
   @ObservationIgnored private var ultimaApuntada = 0.0
+  /// La última vez que se supo qué sonaba, y la última que se pidió lo apuntado.
+  @ObservationIgnored private var ultimaMirada = Date.distantPast
+  @ObservationIgnored private var ultimaSuma = Date.distantPast
   /// Lo que viene después de la canción que suena, en segundos, y de qué canción es ese dato.
   @ObservationIgnored private var cola = (de: "", dura: 0.0)
   @ObservationIgnored private var playlistsDe = Date.distantPast
@@ -295,33 +298,52 @@ final class Modelo {
   }
 
   /// Mira qué suena mientras la app está delante, sin gastar cuota de más.
-  func seguirSonando() async {
+  /// `hasta`: solo un rato, con la app recién cerrada.
+  func seguirSonando(hasta: Date = .distantFuture) async {
     guard !Demo.activa else { return }
-    var primera = true
-    while dentro, !Task.isCancelled {
-      var espera = 30.0
+    let cerrada = hasta != .distantFuture
+    var primera = !cerrada, parada = false, sonaba = Date.now
+    while dentro, !Task.isCancelled, Date.now < hasta {
+      var espera = 10.0
       do {
-        sonando = try await Spotify.sonando()
-        if let s = sonando, s.is_playing, let t = s.item {
-          // Al acabar la canción se vuelve a mirar, sin bajar de 10 s.
-          espera = min(30, max(10, Double(t.duration_ms - (s.progress_ms ?? 0)) / 1000 + 2))
-        }
+        let nuevo = try await Spotify.sonando()
+        guard !Task.isCancelled else { return }
+        sonando = nuevo
+        if nuevo?.is_playing == true { sonaba = .now }
+        espera = EnVivo.espera(
+          suena: nuevo?.is_playing == true, queda: nuevo?.item.map { $0.duration_ms - (nuevo?.progress_ms ?? 0) }, callado: Date.now.timeIntervalSince(sonaba))
         // Los pódcast no llevan artistas y no cuentan como música.
         let t = sonando?.item.flatMap { $0.artists?.isEmpty == false ? $0 : nil }
         // Al volver a la app, lo que sonó mientras tanto ya viene en el historial: contarlo aquí lo doblaría.
-        if primera { vivo = EnVivo() }
+        // Si solo ha sido un momento (el centro de control, un aviso), se sigue contando.
+        if primera, ultimaMirada < .now - 60 { vivo = EnVivo() }
+        ultimaMirada = .now
         let acaba = vivo.mira(
           id: t.map { $0.id ?? $0.name }, suena: sonando?.is_playing == true, progreso: sonando?.progress_ms ?? 0, duracion: t?.duration_ms ?? 0, ahora: .now)
-        if primera || acaba || vivo.pendiente(.now) > 0 || alDia < .now - 900 { Task { await sumarUltimas() } }
+        if primera || acaba || ultimaSuma < .now - 20 && vivo.pendiente(.now) > 0 || max(ultimaSuma, alDia) < .now - 900 {
+          ultimaSuma = .now
+          Task { await sumarUltimas() }
+        }
         primera = false
-        await moverIsla(t)
-      } catch Spotify.Fallo.frenado(let hasta) {
-        espera = max(30, hasta.timeIntervalSinceNow)
+        // Con la app cerrada no se puede volver a poner: no se quita por el hueco entre dos canciones.
+        parada = nuevo?.is_playing != true
+        if !(cerrada && parada) { await moverIsla(t) }
+      } catch Spotify.Fallo.frenado(let libre) {
+        espera = max(10, libre.timeIntervalSinceNow)
       } catch {
         revisarSesion()
       }
-      try? await Task.sleep(for: .seconds(espera))
+      try? await Task.sleep(for: .seconds(min(espera, max(0.1, hasta.timeIntervalSinceNow))))
     }
+    if cerrada, parada, !Task.isCancelled { await Isla.quitar() }
+  }
+
+  /// Al salir a Spotify a cambiar de canción, la Isla se entera: iOS deja seguir unos 30 segundos.
+  func seguirAlSalir() async {
+    guard Isla.activada, sonando?.is_playing == true else { return }
+    let permiso = UIApplication.shared.beginBackgroundTask()
+    defer { UIApplication.shared.endBackgroundTask(permiso) }
+    await seguirSonando(hasta: .now + 22)
   }
 
   /// Pone en la Isla Dinámica los minutos de hoy, o la quita si no suena nada.

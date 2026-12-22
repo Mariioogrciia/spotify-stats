@@ -258,6 +258,17 @@ struct EnVivoTests {
   }
 }
 
+struct EsperaTests {
+  @Test func `se mira cada cinco segundos y justo al acabar la canción`() {
+    #expect(EnVivo.espera(suena: true, queda: 100_000, callado: 0) == 5)
+    #expect(EnVivo.espera(suena: true, queda: 2000, callado: 0) == 2.75)
+    #expect(EnVivo.espera(suena: true, queda: 100, callado: 0) == 1)
+    #expect(EnVivo.espera(suena: true, queda: 0, callado: 0) == 2)
+    #expect(EnVivo.espera(suena: false, queda: nil, callado: 10) == 5)
+    #expect(EnVivo.espera(suena: false, queda: nil, callado: 600) == 15)
+  }
+}
+
 struct PiezasTests {
   @Test(arguments: [[-1, 1969, 12, 31], [0, 1970, 1, 1], [11_016, 2000, 2, 29], [20_808, 2026, 12, 21]])
   func `el día desde 1970 y la fecha van y vuelven`(x: [Int]) {

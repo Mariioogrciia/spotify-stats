@@ -35,6 +35,7 @@ struct BarraSonando: View {
     .buttonStyle(.plain)
     .disabled(tema == nil)
     .animation(.smooth, value: tema)
+    .onChange(of: tema == nil) { _, nada in if nada { abierta = false } }
     .sheet(isPresented: $abierta) { if let tema { SonandoPantalla(tema: tema) } }
   }
 }
