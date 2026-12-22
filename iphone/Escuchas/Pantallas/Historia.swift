@@ -47,7 +47,7 @@ struct HistoriaWrapped: View {
   @State private var desde: Date?
   @State private var pulsando = false
   @State private var toque: (cuando: Date, x: CGFloat)?
-
+  /// Cambia cuando se acorta la página en curso.
   @State private var salto = 0
 
   private struct Marcha: Hashable { let pagina: Pagina, parado: Bool, salto: Int }
