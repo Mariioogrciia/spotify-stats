@@ -42,11 +42,14 @@ struct Trayectoria: View {
   /// Para afinar cuando las barras son muy finas.
   private func paso(_ n: Int, desde clave: Int) -> some View {
     let k = (meses.firstIndex { $0.clave == clave } ?? 0) + n, hay = meses.indices.contains(k)
-    return Button(n < 0 ? "Mes anterior" : "Mes siguiente", systemImage: n < 0 ? "chevron.left" : "chevron.right") {
+    return Button {
       withAnimation(.smooth) { dedo = fecha(meses[k].clave) }
+    } label: {
+      Image(systemName: n < 0 ? "chevron.left" : "chevron.right").font(.headline).foregroundStyle(Color.acento)
+        .frame(width: 44, height: 44).contentShape(.rect)
     }
-    .labelStyle(.iconOnly).font(.headline).foregroundStyle(Color.acento).frame(width: 44, height: 44).contentShape(.rect)
     .buttonStyle(.plain).disabled(!hay).opacity(hay ? 1 : 0.3)
+    .accessibilityLabel(n < 0 ? "Mes anterior" : "Mes siguiente")
   }
 
   var body: some View {
