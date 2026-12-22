@@ -50,6 +50,12 @@ while (t < fin) {
   if (entero(40) === 0) pods.push({ t: t + 400, ms: 1500000, show: 'Un pódcast', fuente: 1 });
   t += 3600 * (2 + entero(30));
 }
+// En qué aparato sonó cada una, sin gastar números «al azar»: un móvil Android que da paso al iPhone, y el resto por horas.
+for (const [i, e] of musica.entries()) {
+  const hora = new Date(e.t * 1000).getHours(), movil = e.t < Date.UTC(2024, 5, 1) / 1000 ? 'Android OS 12 API 31 (samsung, SM-G991B)' : 'ios';
+  const cual = i % 50 === 0 ? '' : hora >= 9 && hora < 14 ? 'windows' : hora >= 21 ? 'Partner google cast_tv;Chromecast;;tpapi' : i % 7 === 0 ? 'web_player osx 14.1;chrome 120.0.0.0;desktop' : movil;
+  e.x |= W.aparatoDe(cual) << 7;
+}
 const base = W.juntar(null, { musica, pods, anon }, 1764000000000);
 const diario = [];
 for (let f = Date.UTC(2026, 10, 18, 9), i = 0; i < 400; i++) {
@@ -69,7 +75,7 @@ const cifras = (anio) => {
     anio, ms: r.ms, sinNombreMs: r.sinNombreMs, entradas: r.entradas, reproducciones: r.reproducciones, saltadas: r.saltadas,
     artistas: r.artistas, canciones: r.canciones, tramos: r.periodos.map((p) => [p.clave, p.ms]), calor: r.calor,
     topArtistas: r.topArtistas.slice(0, 5).map((x) => [nombreA(x.a), x.ms]), topCanciones: r.topCanciones.slice(0, 5).map((x) => [nombreC(x.c), x.veces, x.ms]).map(([n, v, ms]) => ({ n, v, ms })),
-    racha: r.racha?.dias ?? 1, diaRecord: [r.diaRecord.dia, r.diaRecord.ms], maraton: [r.maraton.ms, r.maraton.n], bucle: r.bucle?.veces ?? 0,
+    aparatos: r.como.aparatos, racha: r.racha?.dias ?? 1, diaRecord: [r.diaRecord.dia, r.diaRecord.ms], maraton: [r.maraton.ms, r.maraton.n], bucle: r.bucle?.veces ?? 0,
     logros: r.anio === null ? W.logros(r).map((x) => ({ titulo: x.titulo, hecho: x.hecho, llevas: x.llevas })) : [],
   };
 };

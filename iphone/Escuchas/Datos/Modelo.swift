@@ -65,6 +65,7 @@ struct Cuentas: Sendable {
   /// Qué sube y qué baja respecto al periodo de antes.
   @concurrent func cambios(_ p: Periodo) async -> Cambios? { historial.cambios(p, hoy: hoy) }
   @concurrent func olvidados(deArtistas: Bool) async -> [Olvidado] { historial.olvidados(deArtistas: deArtistas, hoy: hoy) }
+  @concurrent func aparatos(_ p: Periodo) async -> Aparatos? { historial.aparatos(p, hoy: hoy) }
   /// Los artistas que han sonado por primera vez este mes.
   @concurrent func nuevos() async -> [Puesto] { historial.novedades(.mes(hoy.claveMes), hoy: hoy) }
 
@@ -479,6 +480,7 @@ enum Demo {
       case "descubre": [.descubre]
       case "olvidados": [.olvidados]
       case "generos": [.generos]
+      case "aparatos": [.aparatos(.todo)]
       default: []
       }
     }

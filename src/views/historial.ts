@@ -15,7 +15,7 @@ import { rachaDe } from '../racha';
 import { abrirWrapped } from '../wrapped';
 import { anioCorto, barras, calendario, carrera, COLORES_SERIE, columnas, DIAS, leyendaCalor, mapaDeCalor, minutos, num, tabla } from '../graficos';
 import {
-  borrarHistorial, cargarHistorial, FIN, INICIO, guardarHistorial, juntar, leerSubida, preparar, resumir, talDiaComoHoy, type Guardado, type Historial,
+  APARATOS, borrarHistorial, cargarHistorial, FIN, INICIO, guardarHistorial, juntar, leerSubida, preparar, resumir, talDiaComoHoy, type Guardado, type Historial,
   type Apunte, type Lectura, type Resumen,
 } from '../history';
 import { state } from '../store';
@@ -58,7 +58,7 @@ let pintado: { r: Resumen; h: Historial; ver: Ver; firma: string; inicial: boole
 
 /** Qué hay que subir y cada cuánto (en la pantalla de subir). */
 const QUE_SUBIR = explicacion('Qué tienes que subir', [
-  'El zip del <strong>«Historial de reproducción ampliado»</strong> (my_spotify_data.zip, con ficheros Streaming_History_Audio_…). Es el bueno: trae todo desde el primer día y cómo escuchas (aleatorio, saltadas, sin conexión).',
+  'El zip del <strong>«Historial de reproducción ampliado»</strong> (my_spotify_data.zip, con ficheros Streaming_History_Audio_…). Es el bueno: trae todo desde el primer día y cómo escuchas (en qué aparato, aleatorio, saltadas, sin conexión).',
   'Basta con <strong>subirlo una vez</strong>: desde ahí, tu diario de escuchas va sumando lo que escuchas después.',
   'Vuelve a pedirlo y subirlo de vez en cuando si quieres recuperar lo que el diario no pilló (más de 50 canciones sin abrir la app) o poner al día «Cómo escuchas», que solo sale de la descarga.',
 ]);
@@ -788,7 +788,12 @@ function pintarComo(vista: HTMLElement, r: Resumen, h: Historial) {
   p.textContent = `En aleatorio, el ${pct(c.aleatorio, c.n)} % de las veces.${off ? ` Sin conexión, el ${off} % de los minutos.` : ' Siempre con conexión.'}`;
   const filas = (nombres: readonly string[], xs: number[]) => nombres.map((nombre, i) => ({ nombre, valor: pct(xs[i], c.n) })).filter((x) => x.valor > 0);
   const unidad = (n: number) => `${n} % de las veces`;
-  dos.innerHTML = `<div><h3 class="como-t">Cómo acaban <span>% de las veces</span></h3>${barras(filas(FIN, c.fin), unidad, true)}</div>
+  // Los aparatos, de más a menos minutos. Lo subido antes de guardarlos no los trae.
+  const conAparato = c.aparatos.reduce((s, ms, i) => (i ? s + ms : s), 0);
+  const aparatos = APARATOS.map((nombre, i) => ({ nombre, valor: i ? pct(c.aparatos[i], conAparato) : 0, ms: c.aparatos[i] })).filter((x) => x.valor > 0).sort((a, b) => b.ms - a.ms);
+  const donde = aparatos.length ? barras(aparatos, (n) => `${n} % de los minutos`, true) : '<p>Vuelve a subir el zip de tu historial ampliado para verlo: antes no se guardaba.</p>';
+  dos.innerHTML = `<div><h3 class="como-t">Dónde suena <span>% de los minutos</span></h3>${donde}</div>
+    <div><h3 class="como-t">Cómo acaban <span>% de las veces</span></h3>${barras(filas(FIN, c.fin), unidad, true)}</div>
     <div><h3 class="como-t">Cómo empiezan <span>% de las veces</span></h3>${barras(filas(INICIO, c.inicio), unidad, true)}</div>`;
 }
 

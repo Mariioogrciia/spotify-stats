@@ -42,12 +42,14 @@ struct Guardado: Decodable, Sendable {
   /// La web deja huecos (`null`) en las canciones sin colaboradores.
   let colab: [[Int]?]?
   let t: Columna, ms: Columna, c: Columna
+  /// Cómo sonó cada una, en bits. No está en lo subido hace tiempo.
+  let x: Columna?
   let pt: Columna, pms: Columna
   let nt: Columna?, nms: Columna?
 
   /// Si las columnas cuadran entre sí: un fichero a medias no debe tumbar la app.
   var cuadra: Bool {
-    t.valores.count == ms.valores.count && t.valores.count == c.valores.count
+    t.valores.count == ms.valores.count && t.valores.count == c.valores.count && x.map { $0.valores.count == t.valores.count } ?? true
       && canciones.count == artistaDe.valores.count && canciones.count == ids.count
       && pt.valores.count == pms.valores.count && nt?.valores.count == nms?.valores.count
       && c.valores.allSatisfy { $0 < canciones.count }

@@ -25,6 +25,8 @@ public struct Escucha: Sendable {
   /// Cuándo acabó (segundos desde 1970) y cuánto sonó (ms).
   public let fin: Int, ms: Int, cancion: Int
   public let cuando: Momento
+  /// Solo lo sabe lo que viene del zip de Spotify.
+  public var aparato: Aparato?
 
   public var empieza: Date { Date(timeIntervalSince1970: Double(fin) - Double(ms) / 1000) }
 }
@@ -65,7 +67,9 @@ public struct Historial: Sendable {
       }
       escuchas = g.t.valores.indices.map { i in
         let t = g.t.valores[i]
-        return Escucha(fin: t, ms: g.ms.valores[i], cancion: cancionNueva[g.c.valores[i]], cuando: reloj.momento(t))
+        return Escucha(
+          fin: t, ms: g.ms.valores[i], cancion: cancionNueva[g.c.valores[i]], cuando: reloj.momento(t),
+          aparato: (g.x?.valores[i]).flatMap { Aparato(rawValue: ($0 >> 7) & 15) })
       }
       if let nt = g.nt, let nms = g.nms {
         sinNombre = zip(nt.valores, nms.valores).map { (reloj.momento($0), $1) }

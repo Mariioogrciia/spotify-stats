@@ -6,7 +6,7 @@ enum Ruta: Hashable, Identifiable {
   case artista(Int), cancion(Int), ranking(Periodo, deArtistas: Bool), etapas, logros, edad, batalla
   /// Una ficha dentro de una lista: deslizando se pasa a la de al lado.
   case fichas(Fichas)
-  case recientes, calendario, dia(Int), descubre, tops(Plazo), nuevos, olvidados, generos
+  case recientes, calendario, dia(Int), descubre, tops(Plazo), nuevos, olvidados, generos, aparatos(Periodo)
   case anadidas(Anadido), playlist(String), amigo(String)
   var id: Self { self }
 }
@@ -45,6 +45,7 @@ extension View {
       case .nuevos: NuevosPantalla()
       case .olvidados: OlvidadosPantalla()
       case .generos: GenerosPantalla()
+      case .aparatos(let p): AparatosPantalla(periodo: p)
       case .anadidas(let que): AnadidasPantalla(que: que)
       case .playlist(let id): PlaylistPantalla(id: id)
       case .amigo(let id): AmigoPantalla(id: id)

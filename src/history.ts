@@ -2,8 +2,8 @@
 // tal cual o de sus .json, y se guarda solo en este navegador (IndexedDB), aparte para cada cuenta de Spotify.
 // Del zip solo se abren los ficheros del historial de escuchas: los demás (tus datos personales) ni se leen.
 // De cada escucha se guarda lo justo: cuándo acabó, cuánto sonó, qué canción y de quién (y el id de la canción, si
-// viene) y, del ampliado, cómo sonó: si iba en aleatorio, sin conexión, y cómo empezó y acabó. Nunca la IP, el país,
-// el dispositivo ni nada más del fichero.
+// viene) y, del ampliado, cómo sonó: si iba en aleatorio, sin conexión, cómo empezó y acabó y en qué tipo de aparato
+// (iPhone, ordenador, altavoz…). Nunca la IP, el país, el modelo ni la versión del aparato, ni nada más del fichero.
 import { claveNombre } from './nombre';
 import { indiceZip, leerTexto, ZipIlegible } from './zip';
 
@@ -23,10 +23,42 @@ interface Escucha { t: number; ms: number; cancion: string; artista: string; id:
 
 /**
  * Cómo sonó (solo el ampliado), en un número: bit 0, que se sabe; 1, aleatorio; 2, sin conexión; 3-4, cómo acabó
- * (FIN); 5-6, cómo empezó (INICIO). 0: no se sabe (los datos de la cuenta, el diario o lo subido antes de guardarlo).
+ * (FIN); 5-6, cómo empezó (INICIO); 7-10, en qué aparato (APARATOS; 0, no se sabe). 0: no se sabe (los datos de la cuenta, el diario o lo subido antes de guardarlo).
  */
 export const FIN = ['Hasta el final', 'Las pasas', 'Vuelves atrás', 'Paras o cierras'] as const;
 export const INICIO = ['Las eliges tú', 'Siguen solas', 'Saltando desde otra', 'Otras'] as const;
+/** Los tipos de aparato, por su número en `x`. El orden no se toca: es lo que está guardado (también lo lee la app de
+ *  iPhone, en Aparatos.swift). «ios» a secas, lo que dice Spotify desde hace años, cuenta como iPhone. */
+export const APARATOS = ['', 'iPhone', 'iPad', 'Móvil Android', 'Tableta Android', 'Windows', 'Mac', 'Linux', 'Navegador', 'Altavoz', 'Tele', 'Consola', 'Coche', 'Reloj', 'Otros'] as const;
+/** De más concreto a menos: «Partner android_tv…» es una tele, y «web_player windows 10», un navegador. */
+const DE_PLATAFORMA: [RegExp, (typeof APARATOS)[number]][] = [
+  [/web_?player/, 'Navegador'],
+  [/playstation|\bps[345]\b|xbox|nintendo/, 'Consola'],
+  [/watch|wear_?os|garmin|fitbit|tizen_wearable/, 'Reloj'],
+  [/car_?thing|carplay|android_?auto|automotive|tesla|\bcar\b/, 'Coche'],
+  [/cast_audio|google_?home|\bnest|sonos|echo|alexa|amazon_salmon|homepod|speaker|\bbose|denon|heos|yamaha|bluesound|marshall|libratone|\bjbl|harman/, 'Altavoz'],
+  [/[_ ]tv\b|^tv|\btv[_;]|webos|tizen|roku|chromecast|\bcast|fire_?tv|appletv|tvos/, 'Tele'],
+  [/ipad/, 'iPad'],
+  [/^ios|iphone|ipod/, 'iPhone'],
+  [/android[-_ ]tablet/, 'Tableta Android'],
+  [/android/, 'Móvil Android'],
+  [/windows phone/, 'Otros'],
+  [/^windows/, 'Windows'],
+  [/os ?x|macos|darwin/, 'Mac'],
+  [/linux/, 'Linux'],
+];
+const yaVistas = new Map<string, number>();
+/** El tipo de aparato de lo que pone en `platform`, como posición en APARATOS. */
+export function aparatoDe(platform: unknown): number {
+  if (typeof platform !== 'string' || !platform.trim() || platform === 'not_applicable') return 0;
+  let n = yaVistas.get(platform);
+  if (n === undefined) {
+    const p = platform.trim().toLowerCase();
+    n = APARATOS.indexOf(DE_PLATAFORMA.find(([r]) => r.test(p))?.[1] ?? 'Otros');
+    yaVistas.set(platform, n);
+  }
+  return n;
+}
 function como(x: Record<string, unknown>): number {
   const fin = x.reason_end, ini = x.reason_start;
   const f = fin === 'trackdone' ? 0 : fin === 'fwdbtn' ? 1 : fin === 'backbtn' ? 2 : 3;
@@ -93,7 +125,7 @@ function leerEscuchas(datos: unknown, musica: Escucha[], pods: Podcast[], anon: 
       show = x.episode_show_name || x.audiobook_title;
       id = ID.exec(String(x.spotify_track_uri ?? ''))?.[1] ?? '';
       fuente = AMPLIADO;
-      cx = 'reason_end' in x || 'shuffle' in x ? como(x) : 0;
+      cx = ('reason_end' in x || 'shuffle' in x ? como(x) : 0) | (aparatoDe(x.platform) << 7);
     } else if ('endTime' in x) {
       t = finDeCuenta(x.endTime);
       ms = Number(x.msPlayed);
@@ -394,7 +426,7 @@ export interface Resumen {
   /** Solo en un año con historial de antes: artistas que suenan por primera vez y el que más minutos se llevó. */
   nuevos: { cuantos: number; a: number; c: number; ms: number } | null;
   /** Cómo escuchas, de las escuchas que lo traen (`n`): en aleatorio, sin conexión (ms), y cómo acaban y empiezan. */
-  como: { n: number; ms: number; aleatorio: number; offlineMs: number; fin: number[]; inicio: number[] } | null;
+  como: { n: number; ms: number; aleatorio: number; offlineMs: number; fin: number[]; inicio: number[]; /** ms en cada uno de APARATOS. */ aparatos: number[] } | null;
   /** ms de cada día (días desde 1970) con música. */
   porDia: Map<number, number>;
   /** La sesión más larga (se corta tras más de 30 min sin música): cuánto duró, cuándo empezó y acabó (ms) y cuántas sonaron. */
@@ -546,7 +578,7 @@ export function resumir(h: Historial, anio: number | null): Resumen {
 
   let comoR: Resumen['como'] = null;
   if (g.x) {
-    const cm = { n: 0, ms: 0, aleatorio: 0, offlineMs: 0, fin: [0, 0, 0, 0], inicio: [0, 0, 0, 0] };
+    const cm = { n: 0, ms: 0, aleatorio: 0, offlineMs: 0, fin: [0, 0, 0, 0], inicio: [0, 0, 0, 0], aparatos: APARATOS.map(() => 0) };
     for (let i = i0; i < i1; i++) {
       const x = g.x[i];
       if (!(x & 1)) continue;
@@ -554,6 +586,7 @@ export function resumir(h: Historial, anio: number | null): Resumen {
       if (x & 2) cm.aleatorio++;
       if (x & 4) cm.offlineMs += g.ms[i];
       cm.fin[(x >> 3) & 3]++; cm.inicio[(x >> 5) & 3]++;
+      cm.aparatos[(x >> 7) & 15] += g.ms[i];
     }
     if (cm.n) comoR = cm;
   }

@@ -10,6 +10,7 @@ struct HistorialPantalla: View {
   @State private var sitio = ScrollPosition(edge: .top)
   /// Los puestos de antes, con el periodo al que tocan.
   @State private var cambios: (de: Periodo, xs: Cambios?)?
+  @State private var aparatos: (de: Periodo, xs: Aparatos?)?
   @State private var camino = Demo.camino
 
   enum Parte: Escuchas.Parte {
@@ -42,17 +43,17 @@ struct HistorialPantalla: View {
         ToolbarItem(placement: .topBarTrailing) {
           Menu {
             Picker("Periodo", selection: $periodo.animation(.smooth)) {
-              ForEach([Periodo.todo, .semana, .mes], id: \.self) { Text(nombre($0)).tag($0) }
+              ForEach([Periodo.todo, .semana, .mes], id: \.self) { Text($0.nombre).tag($0) }
             }
             Picker("Año", selection: $periodo.animation(.smooth)) {
               ForEach(modelo.cuentas?.historial.anios ?? [], id: \.self) { Text(String($0)).tag(Periodo.anio($0)) }
             }
           } label: {
             HStack(spacing: 6) {
-              Text(nombre(periodo))
+              Text(periodo.nombre)
               Image(systemName: "chevron.down").font(.caption.weight(.bold))
             }
-            .accessibilityLabel("Periodo: \(nombre(periodo))")
+            .accessibilityLabel("Periodo: \(periodo.nombre)")
           }
         }
       }
@@ -60,6 +61,8 @@ struct HistorialPantalla: View {
       .task(id: "\(periodo) \(modelo.cuentas?.todo.ms ?? 0)") {
         let p = periodo, xs = await modelo.cuentas?.cambios(p)
         if !Task.isCancelled { withAnimation(.smooth) { cambios = (p, xs) } }
+        let suyos = await modelo.cuentas?.aparatos(p)
+        if !Task.isCancelled { withAnimation(.smooth) { aparatos = (p, suyos) } }
       }
       .refreshable { await modelo.refrescar(forzar: true) }
       .sensoryFeedback(.selection, trigger: periodo)
@@ -101,6 +104,7 @@ struct HistorialPantalla: View {
       Dato(valor: r.horaPunta.map { "\($0):00" } ?? "—", nombre: "tu hora punta", simbolo: "clock.fill")
     }
     if r.tramos.count > 1 { Minutos(resumen: r).id(periodo) }
+    if let a = aparatos, a.de == periodo { DondeSuena(aparatos: a.xs, periodo: periodo) }
     Enlace(titulo: "Tus logros", detalle: "\(c.logros.count(where: \.conseguido)) de \(c.logros.count)", simbolo: "trophy.fill", ruta: .logros)
   }
 
@@ -270,7 +274,7 @@ struct Ranking: View {
     }
     .task(id: modelo.cuentas?.todo.ms) { cambios = await modelo.cuentas?.cambios(periodo) }
     .listStyle(.plain).scrollContentBackground(.hidden).fondoEscuchas()
-    .navigationTitle(deArtistas ? "Tu cartel" : "Tus canciones").navigationSubtitle(nombre(periodo))
+    .navigationTitle(deArtistas ? "Tu cartel" : "Tus canciones").navigationSubtitle(periodo.nombre)
   }
 }
 
@@ -289,14 +293,16 @@ private func contraQue(_ p: Periodo, hoy: Momento) -> String? {
   return que.map { "Las flechas comparan con \($0)." }
 }
 
-private func nombre(_ p: Periodo) -> String {
-  switch p {
-  case .hoy: "Hoy"
-  case .semana: "Esta semana"
-  case .mes: "Este mes"
-  case .esteAnio: "Este año"
-  case .unMes(let k): nombreMes(k)
-  case .anio(let a): String(a)
-  case .todo: "Todo"
+extension Periodo {
+  var nombre: String {
+    switch self {
+    case .hoy: "Hoy"
+    case .semana: "Esta semana"
+    case .mes: "Este mes"
+    case .esteAnio: "Este año"
+    case .unMes(let k): nombreMes(k)
+    case .anio(let a): String(a)
+    case .todo: "Todo"
+    }
   }
 }

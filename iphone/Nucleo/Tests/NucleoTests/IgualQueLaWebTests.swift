@@ -18,7 +18,7 @@ private struct Esperado: Decodable {
     }
     let anio: Int?, ms: Int, sinNombreMs: Int, entradas: Int, reproducciones: Int, saltadas: Int, artistas: Int, canciones: Int
     let tramos: [[Int]], calor: [[Int]], topArtistas: [Par], topCanciones: [Tema]
-    let racha: Int, diaRecord: [Int], maraton: [Int], bucle: Int, logros: [Meta]
+    let aparatos: [Int], racha: Int, diaRecord: [Int], maraton: [Int], bucle: Int, logros: [Meta]
   }
   struct Epoca: Decodable { let artista: String, desde: Int, hasta: Int, ms: Int, totalMs: Int, veces: Int }
   struct DeArtista: Decodable { let ms: Int, veces: Int, puesto: Int, canciones: [Int] }
@@ -66,6 +66,30 @@ struct IgualQueLaWebTests {
       #expect(maraton == e.maraton)
       #expect(r.bucle?.veces ?? 0 == e.bucle)
     }
+  }
+
+  @Test func `los minutos de cada aparato dan lo mismo que en la web`() throws {
+    for e in esperado.resumenes {
+      let r = try #require(h.aparatos(e.anio.map(Periodo.anio) ?? .todo, hoy: hoy))
+      let mios = Dictionary(uniqueKeysWithValues: r.usos.map { ($0.aparato.rawValue, $0.ms) })
+      let suyos = Dictionary(uniqueKeysWithValues: e.aparatos.enumerated().dropFirst().filter { $1 > 0 }.map { ($0, $1) })
+      #expect(mios == suyos)
+      #expect(r.usos.map(\.ms) == r.usos.map(\.ms).sorted(by: >))
+      #expect(abs(r.usos.reduce(0) { $0 + r.parte($1) } - 1) < 1e-9)
+    }
+    let todo = try #require(h.aparatos(hoy: hoy)), windows = try #require(todo.usos.first { $0.aparato == .windows })
+    #expect((9..<14).contains(windows.hora))
+    #expect(windows.primero <= windows.ultimo)
+    #expect(windows.porAnio.values.reduce(0, +) == windows.ms)
+    // El iPhone de los datos llega en junio de 2024.
+    let iphone = try #require(todo.usos.first { $0.aparato == .iphone })
+    #expect(todo.parte(iphone, en: 2023) == 0)
+    #expect(todo.parte(iphone, en: 1999) == nil)
+  }
+
+  @Test func `lo que solo está en el diario no dice en qué aparato`() {
+    let h = Historial(diario: [Apunte(f: 1_000_000_000, d: 60_000, n: "A", a: "B", id: "")], paquete: nil, zona: .gmt)
+    #expect(h.aparatos() == nil)
   }
 
   @Test func `los logros y la racha dan lo mismo que en la web`() {

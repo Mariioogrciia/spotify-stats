@@ -31,7 +31,7 @@ Se pide en la [privacidad de tu cuenta de Spotify](https://www.spotify.com/es/ac
 
 Se sube el zip tal cual (o sus .json), con el botón o arrastrándolo a la pestaña. Al juntar, del ampliado se queda todo y de los datos de la cuenta solo lo posterior; lo que ya estaba no cuenta dos veces. Una escucha es una reproducción si sonó al menos 30 s; si no, cuenta como saltada.
 
-Se lee y se guarda solo en el navegador (IndexedDB), aparte para cada cuenta de Spotify, y se puede borrar desde la propia pestaña. Del zip solo se abren los ficheros de escuchas (no `Userdata.json` ni los demás), y de cada escucha se guarda lo justo: cuándo acabó, cuánto sonó, la canción, el artista y el id de la canción. Nunca la IP, el país ni el dispositivo.
+Se lee y se guarda solo en el navegador (IndexedDB), aparte para cada cuenta de Spotify, y se puede borrar desde la propia pestaña. Del zip solo se abren los ficheros de escuchas (no `Userdata.json` ni los demás), y de cada escucha se guarda lo justo: cuándo acabó, cuánto sonó, la canción, el artista, el id de la canción, cómo sonó (aleatorio, sin conexión, cómo empezó y acabó) y en qué tipo de aparato. Nunca la IP, el país ni el modelo del aparato.
 
 ### Paletas
 
