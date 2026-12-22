@@ -87,6 +87,11 @@ enum Video {
       return capas
     }
 
+    func cifra(_ v: Int, _ nombre: String, _ n: Int, _ f: Mundo.Fondo) -> [Capa] {
+      let fila = HStack(alignment: .firstTextBaseline, spacing: 10) { grande(v.formatted(), 64, f, color: f.acento); normal(nombre, f, 24) }
+      return capa(fila, 26, 262 + CGFloat(n) * 76, entra: 0.4 + 0.15 * Double(n), .lado)
+    }
+
     var xs: [Toma?] = []
     xs.append(toma(0, 2.6) { f in
       [
@@ -132,14 +137,10 @@ enum Video {
       xs.append(toma(4, 3.6) { f in [lista("Mis canciones", f, filas, redondas: false)] })
     }
     xs.append(toma(5, 2.8) { f in
-      func cifra(_ v: Int, _ nombre: String, _ n: Int) -> [Capa] {
-        let fila = HStack(alignment: .firstTextBaseline, spacing: 10) { grande(v.formatted(), 64, f, color: f.acento); normal(nombre, f, 24) }
-        return capa(fila, 26, 262 + CGFloat(n) * 76, entra: 0.4 + 0.15 * Double(n), .lado)
-      }
       let creditos = HStack(spacing: 6) { normal("Datos de", f, 13); Image("Spotify").resizable().scaledToFit().frame(height: 20) }
       return [
         capa(grande("ESCUCHAS.", 88, f), 26, 150, entra: 0.1, .escala),
-        cifra(r.artistas, "artistas", 0), cifra(r.canciones, "canciones", 1), cifra(d.novedades.count, "descubrimientos", 2),
+        cifra(r.artistas, "artistas", 0, f), cifra(r.canciones, "canciones", 1, f), cifra(d.novedades.count, "descubrimientos", 2, f),
         capa(creditos, 26, 560, entra: 0.9),
       ]
     })
