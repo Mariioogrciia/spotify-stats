@@ -93,6 +93,18 @@ struct Cuentas: Sendable {
   }
 }
 
+/// Lo que tiene la copia de este iPhone y no la nube.
+struct PorSubir: Sendable {
+  let escuchas: Int, historial: Bool
+  /// La nube y la copia, juntas y listas para subir.
+  let paquete: Data
+
+  @concurrent static func mirar(copia: Data, nube: Data?, apuntes: [Apunte] = []) async throws -> PorSubir? {
+    guard let u = try Union(copia: copia.sinGzip(), nube: nube?.sinGzip(), apuntes: apuntes) else { return nil }
+    return PorSubir(escuchas: u.escuchas, historial: u.historial, paquete: try u.json.conGzip())
+  }
+}
+
 @MainActor @Observable
 final class Modelo {
   static let comun = Modelo()
@@ -107,6 +119,8 @@ final class Modelo {
   private(set) var canciones: [Plazo: [Tema]] = [:]
   private(set) var amigos: MisAmigos?
   private(set) var aviso: String?
+  /// Lo que este iPhone tiene y la nube no.
+  private(set) var porSubir: PorSubir?
   private(set) var avisoAmigos: String?
   /// Por qué no hay tops, si no los hay.
   private(set) var avisoTops: String?
@@ -147,6 +161,7 @@ final class Modelo {
     Instantanea.borrar()
     WidgetCenter.shared.reloadAllTimelines()
     (cuentas, usuario, sonando, amigos, aviso, avisoAmigos) = (nil, nil, nil, nil, nil, nil)
+    porSubir = nil
     avisoTops = nil
     (artistas, canciones, alDia, dentro) = ([:], [:], .distantPast, false)
     (vivo, ultimaApuntada) = (EnVivo(), 0)
@@ -179,13 +194,18 @@ final class Modelo {
     revisarSesion()
     guard dentro, !Task.isCancelled else { return }
 
-    let datos: Data?
+    var datos: Data?, falta: PorSubir?
     switch n {
-    case .success(let d): datos = d
+    // Si a la nube le falta algo de la copia (porque la han vaciado, o es nueva), la copia no se pisa: se enseña todo junto
+    // y quien manda decide si se sube.
+    case .success(let d):
+      if let copia = Copia.leer(), copia != d { falta = try? await PorSubir.mirar(copia: copia, nube: d) }
+      datos = falta?.paquete ?? d
+      guard dentro, !Task.isCancelled else { return }
     // Sin la nube no se enseñan solo las 50 últimas como si fueran todo: se sigue con la copia.
     case .failure(let e):
       registro.error("Nube: \(e)")
-      datos = Copia.leer()
+      (datos, falta) = (Copia.leer(), porSubir)
       guard datos != nil else {
         if case .success(let xs) = r { _ = await Diario.comun.sumar(xs) }
         aviso = e.localizedDescription
@@ -195,12 +215,31 @@ final class Modelo {
         ? "La nube está parada. Ves la copia de este iPhone, y lo nuevo se sigue contando aquí." : e.localizedDescription
     }
     if await calcular(nube: datos, recientes: (try? r.get()) ?? []) {
-      if case .success(let d) = n {
-        if let d { Copia.guardar(d) }
+      porSubir = falta
+      if case .success = n {
+        if let datos { Copia.guardar(datos) }
         aviso = nil
         alDia = .now
       }
     }
+  }
+
+  /// Sube a la nube lo que solo está en este iPhone, junto con lo que ya haya allí.
+  func subirCopia() async throws {
+    guard let copia = Copia.leer() else { return }
+    let nube = try await Nube.historial(), apuntes = await Diario.comun.sumar([])
+    let junto = try await PorSubir.mirar(copia: copia, nube: nube, apuntes: apuntes)
+    if let junto { try await Nube.subir(historial: junto.paquete) }
+    porSubir = nil
+    await refrescar(forzar: true)
+  }
+
+  /// Se queda con lo de la nube y olvida lo que solo estaba en este iPhone.
+  func quitarCopia() async {
+    Copia.borrar()
+    await Diario.comun.borrar()
+    porSubir = nil
+    await refrescar(forzar: true)
   }
 
   @discardableResult

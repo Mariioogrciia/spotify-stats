@@ -22,6 +22,7 @@ struct Inicio: View {
             if let aviso = modelo.aviso {
               Label(aviso, systemImage: "exclamationmark.triangle").font(.footnote.weight(.semibold)).frame(maxWidth: .infinity, alignment: .leading)
             }
+            if let falta = modelo.porSubir { SubirCopia(falta: falta) }
             if let nuevo = c.repasos.first, visto != nuevo.clave { AnuncioWrapped(repaso: nuevo) { navegador.wrapped = true } }
             Hoy(cuentas: c)
             SugerirAvisos()
@@ -280,7 +281,11 @@ private struct Ajustes: View {
           Button("Cerrar sesión", role: .destructive) { saliendo = true }
             .confirmationDialog("¿Cerrar la sesión en este iPhone?", isPresented: $saliendo, titleVisibility: .visible) {
               Button("Cerrar sesión", role: .destructive) { cerrar(); modelo.salir() }
-            } message: { Text("Tu historial sigue guardado en la nube de Escuchas.") }
+            } message: {
+              Text(modelo.porSubir == nil && modelo.aviso == nil
+                ? "Tu historial sigue guardado en la nube de Escuchas."
+                : "Ahora mismo la nube no tiene todo lo de este iPhone: si sales, lo que falte se pierde.")
+            }
         }
       }
       .navigationTitle("Cuenta").navigationBarTitleDisplayMode(.inline)

@@ -278,3 +278,50 @@ struct PiezasTests {
     #expect(throws: Paquete.Fallo.self) { try Paquete(json: Data(json.utf8)) }
   }
 }
+
+struct UnionTests {
+  private func paquete(_ horas: [Int], subido: Int? = nil) -> Data {
+    let diario = horas.map { #"{"f":\#($0),"d":5,"n":"A/B","a":"B","id":"\#($0)","x":1}"# }.joined(separator: ",")
+    let historial = subido.map { #"{"subido":\#($0),"otro":[null,1],"t":{"$t":"Uint32Array","b":"AA/A"}}"# } ?? "null"
+    return Data(#"{"v":1,"diario":[\#(diario)],"historial":\#(historial)}"#.utf8)
+  }
+  private func leer(_ d: Data) throws -> (horas: [Int], historial: [String: Any]?) {
+    let x = try #require(try JSONSerialization.jsonObject(with: d) as? [String: Any]), diario = try #require(x["diario"] as? [[String: Any]])
+    return (diario.compactMap { $0["f"] as? Int }, x["historial"] as? [String: Any])
+  }
+
+  @Test func `con la nube vacía se sube la copia entera`() throws {
+    let u = try #require(try Union(copia: paquete([1000, 2000], subido: 7), nube: nil))
+    let x = try leer(u.json)
+    #expect(u.escuchas == 2)
+    #expect(u.historial)
+    #expect(x.horas == [1000, 2000])
+    #expect(x.historial?["subido"] as? Int == 7)
+    // Lo que la app no conoce también va, y el texto sale igual que lo escribe la web.
+    #expect(x.historial?["otro"] != nil)
+    #expect(String(decoding: u.json, as: UTF8.self).contains(#""b":"AA/A""#))
+  }
+
+  @Test func `si la nube lo tiene todo no hay nada que subir`() throws {
+    #expect(try Union(copia: paquete([1000], subido: 7), nube: paquete([1000, 2000], subido: 7)) == nil)
+    #expect(try Union(copia: paquete([1000], subido: 7), nube: paquete([1000], subido: 9), apuntes: [Apunte(f: 9000, d: 5, n: "C", a: "B", id: "9")]) == nil)
+  }
+
+  @Test func `junta lo de los dos sitios sin repetir`() throws {
+    let nuevas = [Apunte(f: 3000, d: 5, n: "C", a: "B", id: "3"), Apunte(f: 2000, d: 5, n: "A/B", a: "B", id: "2000")]
+    let u = try #require(try Union(copia: paquete([1000, 2000]), nube: paquete([2000, 2500], subido: 9), apuntes: nuevas))
+    let x = try leer(u.json)
+    #expect(u.escuchas == 1)
+    #expect(!u.historial)
+    #expect(x.horas == [1000, 2000, 2500, 3000])
+    #expect(x.historial?["subido"] as? Int == 9)
+  }
+
+  @Test func `una nube ilegible no se da por vacía`() {
+    #expect(throws: (any Error).self) { try Union(copia: paquete([1000]), nube: Data("{}".utf8)) }
+  }
+
+  @Test func `la suma de comprobación es la de siempre`() {
+    #expect(Data("123456789".utf8).crc32 == 0xCBF4_3926)
+  }
+}

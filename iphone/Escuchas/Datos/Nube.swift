@@ -13,7 +13,8 @@ struct Peticion: Decodable, Sendable, Identifiable { let id: String, nombre: Str
 
 struct MisAmigos: Decodable, Sendable { let codigo: String, semana: Semana?, amigos: [Amigo], pendientes: [Peticion] }
 
-/// La nube de Escuchas (la misma de la web). El historial solo se lee: la app nunca lo sube ni lo borra.
+/// La nube de Escuchas (la misma de la web). La app nunca borra el historial de la nube, y solo lo sube si se le pide
+/// (ver `Modelo.subirCopia`).
 @MainActor
 enum Nube {
   struct Fallo: LocalizedError {
@@ -31,6 +32,8 @@ enum Nube {
     return codigo == 204 ? nil : d
   }
 
+  static func subir(historial: Data) async throws { _ = try await pedir("sync", metodo: "PUT", cuerpo: historial, tipo: "application/octet-stream") }
+
   static func amigos() async throws -> MisAmigos {
     // La nube espera el huso como lo da JavaScript: minutos que hay que sumar para llegar a UTC.
     let tz = -TimeZone.current.secondsFromGMT() / 60
@@ -39,18 +42,18 @@ enum Nube {
   }
 
   static func responder(_ p: Peticion, aceptar: Bool) async throws {
-    _ = try await pedir("amigos", ["accion": aceptar ? "aceptar" : "rechazar"], metodo: "PUT", cuerpo: ["id": p.id])
+    _ = try await pedir("amigos", ["accion": aceptar ? "aceptar" : "rechazar"], metodo: "PUT", cuerpo: JSONEncoder().encode(["id": p.id]))
   }
 
-  private static func pedir(_ ruta: String, _ q: [String: String] = [:], metodo: String = "GET", cuerpo: [String: String]? = nil) async throws -> (Data, Int) {
+  private static func pedir(_ ruta: String, _ q: [String: String] = [:], metodo: String = "GET", cuerpo: Data? = nil, tipo: String = "application/json") async throws -> (Data, Int) {
     var url = raiz.appending(path: ruta)
     if !q.isEmpty { url.append(queryItems: q.map { .init(name: $0, value: $1) }) }
     var p = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
     p.httpMethod = metodo
     p.setValue("Bearer \(try await Sesion.comun.token())", forHTTPHeaderField: "Authorization")
     if let cuerpo {
-      p.setValue("application/json", forHTTPHeaderField: "Content-Type")
-      p.httpBody = try JSONEncoder().encode(cuerpo)
+      p.setValue(tipo, forHTTPHeaderField: "Content-Type")
+      p.httpBody = cuerpo
     }
     let (d, r) = try await URLSession.shared.data(for: p)
     let codigo = (r as? HTTPURLResponse)?.statusCode ?? 0
@@ -107,6 +110,14 @@ extension URL {
 }
 
 extension Data {
+  /// Lo mismo, en un gzip.
+  func conGzip() throws -> Data {
+    var d = Data([0x1F, 0x8B, 8, 0, 0, 0, 0, 0, 0, 0x13])
+    d.append(try (self as NSData).compressed(using: .zlib) as Data)
+    for x in [crc32, UInt32(truncatingIfNeeded: count)] { Swift.withUnsafeBytes(of: x.littleEndian) { d.append(contentsOf: $0) } }
+    return d
+  }
+
   /// Deshace un gzip (RFC 1952). Si no lo es, se devuelve igual: a veces ya lo ha deshecho el sistema.
   func sinGzip() throws -> Data {
     let b = [UInt8](self)
