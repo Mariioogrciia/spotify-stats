@@ -170,6 +170,8 @@ struct Inicio: View {
 private struct Hoy: View {
   @Environment(Modelo.self) private var modelo
   let cuentas: Cuentas
+  /// La barra tocada, por su inicial.
+  @State private var tocada: String?
 
   var body: some View {
     // Mientras suena música, los minutos avanzan solos.
@@ -185,6 +187,7 @@ private struct Hoy: View {
 
   private func tarjeta(_ x: Instantanea) -> some View {
     let media = x.ultimos.reduce(0, +) / 7
+    let elegida = tocada.flatMap { t in (0..<7).first { inicial(cuentas.hoy.dia - 6 + $0) == t } }
     return VStack(alignment: .leading, spacing: 14) {
       HStack(alignment: .top) {
         VStack(alignment: .leading, spacing: 0) {
@@ -212,17 +215,26 @@ private struct Hoy: View {
       }
       Chart(Array(x.ultimos.enumerated()), id: \.offset) { i, min in
         BarMark(x: .value("Día", inicial(cuentas.hoy.dia - 6 + i)), y: .value("Minutos", min), width: .ratio(0.7))
-          .foregroundStyle(i == 6 ? Color.acento : Color.tinta.opacity(0.25))
+          .foregroundStyle(i == elegida ?? 6 ? Color.acento : Color.tinta.opacity(0.25))
           .cornerRadius(5)
       }
       .chartXScale(domain: (0..<7).map { inicial(cuentas.hoy.dia - 6 + $0) })
+      .chartXSelection(value: $tocada).barrasConUnToque()
       .chartYAxis(.hidden)
       .chartXAxis { AxisMarks { _ in AxisValueLabel() } }
       .frame(height: 96)
+      if let elegida {
+        Text("\(diaEntero(cuentas.hoy.dia - 6 + elegida)): \(x.ultimos[elegida].enHoras).").font(.footnote.weight(.semibold)).foregroundStyle(Color.acento)
+      }
       Text(media == 0 ? "Sin música en los últimos siete días." : "Media de los últimos siete días: \(media.enHoras).").font(.footnote).foregroundStyle(Color.apagado)
     }
     .foregroundStyle(Color.tinta)
     .enTarjeta()
+    .sensoryFeedback(.selection, trigger: tocada)
+  }
+
+  private func diaEntero(_ dia: Int) -> String {
+    ["El lunes", "El martes", "El miércoles", "El jueves", "El viernes", "El sábado", "El domingo"][((dia + 3) % 7 + 7) % 7]
   }
 
   /// Dos letras, para que martes y miércoles no compartan barra.

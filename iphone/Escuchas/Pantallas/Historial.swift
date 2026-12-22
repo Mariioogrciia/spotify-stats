@@ -141,7 +141,7 @@ private struct Dato: View {
   }
 }
 
-/// Minutos por año o por mes. Al pasar el dedo se ve cada uno.
+/// Minutos por año o por mes. Al tocar una barra se ve cada uno.
 private struct Minutos: View {
   let resumen: Resumen
   @State private var elegido: String?
@@ -165,7 +165,7 @@ private struct Minutos: View {
           .foregroundStyle(t.clave == visto?.clave ? Color.acento : Color.tinta.opacity(0.3))
           .cornerRadius(5)
       }
-      .chartXSelection(value: $elegido)
+      .chartXSelection(value: $elegido).barrasConUnToque()
       .chartXAxis { AxisMarks(values: etiquetas) { _ in AxisValueLabel() } }
       .chartYAxis {
         AxisMarks(values: .automatic(desiredCount: 4)) { v in

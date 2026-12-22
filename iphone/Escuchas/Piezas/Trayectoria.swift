@@ -2,7 +2,14 @@ import Charts
 import Nucleo
 import SwiftUI
 
-/// Una barra por mes, con los años escritos debajo. Al tocar o arrastrar se ve qué mes es cada una.
+extension View {
+  /// Con un toque se elige la barra y se queda elegida: lo del sistema pide mantener pulsado y se borra al soltar.
+  func barrasConUnToque() -> some View {
+    chartGesture { grafico in SpatialTapGesture().onEnded { grafico.selectXValue(at: $0.location.x) } }
+  }
+}
+
+/// Una barra por mes, con los años escritos debajo. Al tocar una se ve qué mes es.
 struct Trayectoria: View {
   enum Unidad { case tiempo, veces, canciones }
   let meses: [MesContigo], unidad: Unidad
@@ -28,18 +35,36 @@ struct Trayectoria: View {
   private var tocado: MesContigo? {
     guard let dedo else { return nil }
     let c = Self.calendario.dateComponents([.year, .month], from: dedo), k = (c.year ?? 0) * 12 + (c.month ?? 1) - 1
-    return meses.first { $0.clave == k }
+    // Con muchos meses las barras son finas: vale la más cercana.
+    return meses.min { abs($0.clave - k) < abs($1.clave - k) }
+  }
+
+  /// Para afinar cuando las barras son muy finas.
+  private func paso(_ n: Int, desde clave: Int) -> some View {
+    let k = (meses.firstIndex { $0.clave == clave } ?? 0) + n, hay = meses.indices.contains(k)
+    return Button(n < 0 ? "Mes anterior" : "Mes siguiente", systemImage: n < 0 ? "chevron.left" : "chevron.right") {
+      withAnimation(.smooth) { dedo = fecha(meses[k].clave) }
+    }
+    .labelStyle(.iconOnly).font(.headline).foregroundStyle(Color.acento).frame(width: 44, height: 44).contentShape(.rect)
+    .buttonStyle(.plain).disabled(!hay).opacity(hay ? 1 : 0.3)
   }
 
   var body: some View {
     let mejor = meses.max { valor($0) < valor($1) }, visto = tocado ?? mejor
     VStack(alignment: .leading, spacing: 10) {
       if let visto {
-        VStack(alignment: .leading, spacing: 0) {
-          Text(tocado == nil ? "El mejor mes: \(nombreMes(visto.clave))" : nombreMes(visto.clave)).font(.subheadline).foregroundStyle(Color.apagado)
-          Text(cuanto(visto)).cartel(.title2).foregroundStyle(Color.acento).contentTransition(.numericText())
+        HStack(spacing: 0) {
+          VStack(alignment: .leading, spacing: 0) {
+            Text(tocado == nil ? "El mejor mes: \(nombreMes(visto.clave))" : nombreMes(visto.clave)).font(.subheadline).foregroundStyle(Color.apagado)
+            Text(cuanto(visto)).cartel(.title2).foregroundStyle(Color.acento).contentTransition(.numericText())
+          }
+          .accessibilityElement(children: .combine)
+          if meses.count > 14 {
+            Spacer()
+            paso(-1, desde: visto.clave)
+            paso(1, desde: visto.clave)
+          }
         }
-        .accessibilityElement(children: .combine)
       }
       Chart(meses) { m in
         BarMark(x: .value("Mes", fecha(m.clave), unit: .month), y: .value("Cuánto", valor(m)))
@@ -47,7 +72,7 @@ struct Trayectoria: View {
           .cornerRadius(meses.count > 40 ? 1 : 3)
           .accessibilityLabel(nombreMes(m.clave)).accessibilityValue(cuanto(m))
       }
-      .chartXSelection(value: $dedo)
+      .chartXSelection(value: $dedo).barrasConUnToque()
       .chartXAxis { eje }
       .chartYAxis {
         AxisMarks(values: .automatic(desiredCount: 3)) { v in
