@@ -3,7 +3,7 @@ import Nucleo
 
 /// Lo que enseñan los widgets de últimas escuchas y del calendario. La app lo deja en la carpeta compartida con las portadas ya
 /// reducidas: un widget no puede ponerse a descargarlas.
-struct Escaparate: Codable, Sendable {
+struct Escaparate: Codable, Sendable, Hashable {
   struct Escucha: Codable, Sendable, Hashable {
     let titulo: String, artista: String, cuando: Date
     /// El nombre del fichero de su portada, si se tiene.

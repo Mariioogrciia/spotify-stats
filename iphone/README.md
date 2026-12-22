@@ -2,12 +2,16 @@
 
 App nativa en SwiftUI, sin web dentro. Pide iOS 26, por Liquid Glass.
 
-- `Nucleo/`: leer la nube y hacer las cuentas, sin pantallas. Sus pruebas comparan el resultado con el de la web, con los datos de `Datos-origen/generar.mjs`.
+- `Nucleo/`: leer la nube y hacer las cuentas, sin pantallas. Sus pruebas comparan el resultado con el de la web, con los datos de `Datos-origen/generar.mjs` y, para la afinidad con los amigos, los de `Datos-origen/tarjetas.mjs`.
 - `Escuchas/`: la app. `Siri/Atajos.swift` tiene las frases de Siri.
-- `Widgets/`: inicio, pantalla de bloqueo y Centro de control.
+- `Widgets/`: minutos, últimas escuchas y calendario para la pantalla de inicio, los de la pantalla de bloqueo y el Centro de control. Las portadas se las deja la app ya reducidas (`Comun/Escaparate.swift`): un widget no las descarga.
 - `Comun/`: lo que comparten la app y los widgets.
 
-El historial de la nube solo se lee: la app nunca lo sube ni lo borra. Usa el mismo identificador y la misma Redirect URI (`com.mariioogrciia.escuchas://callback`) que la app anterior, así que la sustituye al instalarla.
+La app lee el historial de la nube: nunca lo borra, y solo lo sube si tú se lo pides. Al abrir Amigos sube tu tarjeta de gustos, como la web.
+
+Biblioteca pide `user-library-read` y `user-follow-read`. Quien entró antes de que existiera sigue con sus playlists, y en Me gusta, Álbumes y Artistas se le pide aceptarlos una vez.
+
+Usa el mismo identificador y la misma Redirect URI (`com.mariioogrciia.escuchas://callback`) que la app anterior, así que la sustituye al instalarla.
 
 ## Compilar
 

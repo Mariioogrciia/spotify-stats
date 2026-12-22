@@ -27,6 +27,7 @@ enum PonerEscaparate {
       x.dias.append(.init(dia: d.dia, portada: await portada(h.canciones[d.cancion].id)))
       if Task.isCancelled { return }
     }
+    guard x != Escaparate.leer() else { return }
     x.guardar()
     WidgetCenter.shared.reloadTimelines(ofKind: "ultimas")
     WidgetCenter.shared.reloadTimelines(ofKind: "calendario")
