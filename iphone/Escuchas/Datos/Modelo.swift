@@ -137,6 +137,7 @@ final class Modelo {
     refresco = nil
     Sesion.comun.cerrar()
     Copia.borrar()
+    Task { await Diario.comun.borrar() }
     Biblioteca.borrar()
     Fotos.comun.borrar()
     Generos.comun.borrar()
@@ -183,10 +184,15 @@ final class Modelo {
     case .success(let d): datos = d
     // Sin la nube no se enseñan solo las 50 últimas como si fueran todo: se sigue con la copia.
     case .failure(let e):
-      aviso = e.localizedDescription
       registro.error("Nube: \(e)")
       datos = Copia.leer()
-      if datos == nil { return }
+      guard datos != nil else {
+        if case .success(let xs) = r { _ = await Diario.comun.sumar(xs) }
+        aviso = e.localizedDescription
+        return
+      }
+      aviso = (e as? Nube.Fallo).map { $0.codigo >= 500 } == true
+        ? "La nube está parada. Ves la copia de este iPhone, y lo nuevo se sigue contando aquí." : e.localizedDescription
     }
     if await calcular(nube: datos, recientes: (try? r.get()) ?? []) {
       if case .success(let d) = n {
@@ -200,7 +206,8 @@ final class Modelo {
   @discardableResult
   private func calcular(nube: Data?, recientes: [Apunte]) async -> Bool {
     do {
-      let c = try await Cuentas.hacer(nube: nube, recientes: recientes, ahora: Demo.ahora)
+      let suyas = Demo.activa ? recientes : await Diario.comun.sumar(recientes)
+      let c = try await Cuentas.hacer(nube: nube, recientes: suyas, ahora: Demo.ahora)
       guard dentro, !Task.isCancelled else { return false }
       withAnimation(.smooth) {
         if let antes = cuentas, c.todo.ms > antes.todo.ms { vivo.apuntadas() }

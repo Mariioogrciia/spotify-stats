@@ -18,7 +18,9 @@ struct MisAmigos: Decodable, Sendable { let codigo: String, semana: Semana?, ami
 enum Nube {
   struct Fallo: LocalizedError {
     let codigo: Int
-    var errorDescription: String? { "La nube de Escuchas no responde bien (\(codigo))." }
+    var errorDescription: String? {
+      codigo >= 500 ? "La nube de Escuchas está parada ahora mismo (\(codigo))." : "La nube de Escuchas no responde bien (\(codigo))."
+    }
   }
 
   private static let raiz = URL(string: "https://escuchas-nube.vercel.app/api")!
@@ -59,11 +61,49 @@ enum Nube {
 
 /// La última copia de la nube en este iPhone, para abrir al momento y sin conexión.
 enum Copia {
-  private static var fichero: URL { .cachesDirectory.appending(path: "historial.gz") }
+  /// Fuera de las cachés, que iOS vacía cuando falta sitio: con la nube parada, esta copia es lo único que hay.
+  private static let fichero = {
+    let nuevo = URL.propia("historial.gz"), viejo = URL.cachesDirectory.appending(path: "historial.gz")
+    if !FileManager.default.fileExists(atPath: nuevo.path) { try? FileManager.default.moveItem(at: viejo, to: nuevo) }
+    return nuevo
+  }()
 
   static func leer() -> Data? { try? Data(contentsOf: fichero) }
   static func guardar(_ d: Data) { try? d.write(to: fichero, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
   static func borrar() { try? FileManager.default.removeItem(at: fichero) }
+}
+
+/// Lo que ha ido dando Spotify en este iPhone. Spotify solo recuerda las 50 últimas: si la nube falla unos días, aquí
+/// no se pierde nada.
+actor Diario {
+  static let comun = Diario()
+  private static let fichero = URL.propia("diario.json")
+  /// Muchos meses de música, sin que el fichero crezca para siempre.
+  private static let tope = 20_000
+
+  private lazy var apuntes: [Apunte] = (try? JSONDecoder().decode([Apunte].self, from: Data(contentsOf: Self.fichero))) ?? []
+
+  /// Apunta las que falten y las devuelve todas.
+  func sumar(_ nuevas: [Apunte]) -> [Apunte] {
+    let todas = apuntes.juntando(nuevas)
+    guard todas.count > apuntes.count, !Task.isCancelled else { return apuntes }
+    apuntes = Array(todas.suffix(Self.tope))
+    try? JSONEncoder().encode(apuntes).write(to: Self.fichero, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    return apuntes
+  }
+
+  func borrar() {
+    apuntes = []
+    try? FileManager.default.removeItem(at: Self.fichero)
+  }
+}
+
+extension URL {
+  /// Un fichero de la app que iOS no borra por su cuenta.
+  static func propia(_ nombre: String) -> URL {
+    try? FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
+    return .applicationSupportDirectory.appending(path: nombre)
+  }
 }
 
 extension Data {
