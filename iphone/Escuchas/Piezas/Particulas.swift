@@ -5,11 +5,12 @@ import SwiftUI
 struct FondoVivo: View {
   @Environment(\.accessibilityReduceMotion) private var quieto
   let mundo: Mundo, pagina: Int
+  var suave = false
 
   var body: some View {
     let f = mundo.fondo(pagina)
     LinearGradient(colors: [f.a, f.b], startPoint: .topLeading, endPoint: .bottomTrailing)
-      .overlay { Particulas(mundo: mundo, fondo: f, quieto: quieto) }
+      .overlay { Particulas(mundo: mundo, fondo: f, quieto: quieto).opacity(suave ? 0.4 : 0.8) }
       .ignoresSafeArea()
       .allowsHitTesting(false).accessibilityHidden(true)
   }

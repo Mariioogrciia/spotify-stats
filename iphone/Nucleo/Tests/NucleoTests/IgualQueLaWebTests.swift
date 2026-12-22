@@ -116,10 +116,13 @@ struct IgualQueLaWebTests {
     }
   }
 
-  @Test func `cada mes tiene un carácter con valores posibles`() throws {
-    let c = try #require(h.caracter(.mes(2025 * 12 + 9), hoy: hoy))
-    #expect((0...1).contains(c.valor))
-    #expect((0...1).contains(c.normal))
+  @Test func `el carácter de un mes siempre se sale de lo normal`() {
+    let xs = h.repasos(hoy: hoy).compactMap { h.caracter($0, hoy: hoy) }
+    #expect(!xs.isEmpty)
+    for c in xs {
+      #expect((0...1).contains(c.valor))
+      #expect(c.valor - c.normal >= 0.04)
+    }
   }
 
   @Test func `se encuentra a un artista sin poner tildes`() {

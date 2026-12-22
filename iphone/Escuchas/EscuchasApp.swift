@@ -37,7 +37,7 @@ struct Principal: View {
       Tab(value: Pantalla.buscar, role: .search) { Buscar() }
     }
     .tabBarMinimizeBehavior(.onScrollDown)
-    .tabViewBottomAccessory { BarraSonando() }
+    .modifier(ConBarraSonando(suena: modelo.sonando?.item != nil))
     .sensoryFeedback(.selection, trigger: navegador.pestana)
     .fullScreenCover(isPresented: $navegador.wrapped) { Coleccion() }
     // Al volver a la app se pone al día; al salir, se deja de mirar qué suena.
@@ -45,6 +45,19 @@ struct Principal: View {
       guard fase == .active else { return }
       await modelo.refrescar()
       await modelo.seguirSonando()
+    }
+  }
+}
+
+/// La barra de lo que suena, solo cuando suena algo. En iOS 26.0 no se puede quitar sin fallos: ahí se queda siempre.
+private struct ConBarraSonando: ViewModifier {
+  let suena: Bool
+
+  func body(content: Content) -> some View {
+    if #available(iOS 26.1, *) {
+      content.tabViewBottomAccessory(isEnabled: suena) { BarraSonando() }
+    } else {
+      content.tabViewBottomAccessory { BarraSonando() }
     }
   }
 }

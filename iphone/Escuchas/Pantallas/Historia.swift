@@ -5,6 +5,9 @@ import SwiftUI
 enum Pagina: String, CaseIterable {
   case portada, minutos, contraste, dias, reloj, caracter, artista, artistas, carrera, canciones, generos, nuevos, final
 
+  /// Si lleva una escena. En las demás todo es texto, y el fondo se apaga para que se lea.
+  var en3D: Bool { [.portada, .minutos, .dias, .artista, .final].contains(self) }
+
   /// Los segundos que se queda si no se toca nada.
   var dura: Double {
     switch self {
@@ -65,7 +68,7 @@ struct HistoriaWrapped: View {
   var body: some View {
     GeometryReader { g in
       ZStack(alignment: .top) {
-        FondoVivo(mundo: mundo, pagina: numero(pagina)).id(pagina).transition(.opacity)
+        FondoVivo(mundo: mundo, pagina: numero(pagina), suave: !pagina.en3D).id(pagina).transition(.opacity)
         if let d = datos {
           Escena(motor: motor, cuadro: d.cuadro(pagina, mundo, repaso))
             .frame(height: g.size.height * 0.56).padding(.top, 64)
@@ -267,7 +270,7 @@ struct DatosRepaso: Sendable {
       }
     case .dias:
       return Cuadro(id: p.rawValue, picado: m.dias == 2 ? 0.25 : 0.62, giro: 0.4) { raiz in
-        [Pieza.dias(torres, modo: m.dias, color: f.letra, destaca: f.acento, base: f.clara ? .white : .noche, en: raiz)]
+        [Pieza.dias(torres, modo: m.dias, color: f.clara ? f.letra : f.letra.mix(with: f.b, by: 0.3), destaca: f.acento, base: f.clara ? .white : .noche, en: raiz)]
       }
     case .artista:
       guard let a = resumen.todosLosArtistas.first else { return nil }

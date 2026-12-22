@@ -17,7 +17,7 @@ struct PaginaWrapped: View {
     case .minutos:
       abajo {
         Text("minutos de música").cartel().modifier(Entra(orden: 4))
-        Text("Son \((Double(r.minutos) / 1440).formatted(.number.precision(.fractionLength(1)))) días enteros sin parar.\(puesto)").font(.title3.weight(.medium)).modifier(Entra(orden: 6))
+        Text("Son \(seguidos) sin parar.\(puesto)").font(.title3.weight(.medium)).modifier(Entra(orden: 6))
       }
     case .contraste: contraste
     case .dias:
@@ -57,6 +57,11 @@ struct PaginaWrapped: View {
   }
 
   private var clave: Int { if case .mes(let k) = repaso { k } else { 0 } }
+
+  /// En días solo si pasa de dos: «0,4 días» no dice nada.
+  private var seguidos: String {
+    r.minutos < 2880 ? r.minutos.enHoras : "\((Double(r.minutos) / 1440).formatted(.number.precision(.fractionLength(1)))) días enteros"
+  }
 
   private var puesto: String {
     guard datos.entre > 2 else { return "" }
@@ -104,8 +109,11 @@ struct PaginaWrapped: View {
     if let x = datos.antes { xs.append((enCorto(repaso.anterior), x, false)) }
     xs.append((enCorto(repaso), r, true))
     let maximo = max(1, xs.map(\.r.ms).max() ?? 1)
-    return VStack(alignment: .leading, spacing: 20) {
-      titular("Tú contra tú")
+    let otro = xs.count > 1 ? xs[xs.count - 2] : nil, d = otro.map { cambia(r.ms, $0.r.ms) } ?? 0
+    return VStack(alignment: .leading, spacing: 18) {
+      if let otro {
+        texto("Tú contra tú", d == 0 ? "Igual" : "\(d > 0 ? "+" : "−")\(abs(d)) %", d == 0 ? "que en \(otro.nombre)." : "\(d > 0 ? "más" : "menos") música que en \(otro.nombre).")
+      }
       ForEach(Array(xs.enumerated()), id: \.offset) { n, x in
         VStack(alignment: .leading, spacing: 4) {
           HStack(alignment: .firstTextBaseline) {
@@ -133,8 +141,10 @@ struct PaginaWrapped: View {
     }
   }
 
+  private func cambia(_ ahora: Int, _ antes: Int) -> Int { antes == 0 ? 0 : Int((Double(ahora - antes) / Double(antes) * 100).rounded()) }
+
   private func cambio(_ nombre: String, _ ahora: Int, _ antes: Int) -> some View {
-    let d = antes == 0 ? 0 : Int((Double(ahora - antes) / Double(antes) * 100).rounded())
+    let d = cambia(ahora, antes)
     return HStack {
       Text(nombre).lineLimit(1).minimumScaleFactor(0.8)
       Spacer()
@@ -158,7 +168,7 @@ struct PaginaWrapped: View {
       case .explorador: ("Exploración", "safari.fill", "es lo que cambias: artistas distintos por cada cien canciones")
       case .impaciente: ("Impaciencia", "forward.fill", "de las canciones las quitaste antes de medio minuto")
       }
-    let sube = x.valor >= x.normal, pct = { (v: Double) in v.formatted(.percent.precision(.fractionLength(0))) }
+    let pct = { (v: Double) in v.formatted(.percent.precision(.fractionLength(0))) }
     return VStack(alignment: .leading, spacing: 10) {
       Spacer(minLength: 0)
       Image(systemName: simbolo == "owl" ? "moon.stars.fill" : simbolo).font(.system(size: 130, weight: .black)).foregroundStyle(fondo.acento)
@@ -170,7 +180,7 @@ struct PaginaWrapped: View {
         medida("Lo normal en ti", x.normal, fondo.letra.opacity(0.5))
       }
       .padding(.top, 12)
-      Text(sube ? "Es en lo que más te has salido de lo tuyo." : "Menos de lo que sueles.").font(.subheadline.weight(.medium)).modifier(Entra(orden: 6))
+      Text("Es en lo que más te has salido de lo tuyo.").font(.subheadline.weight(.medium)).modifier(Entra(orden: 6))
     }
   }
 
@@ -197,6 +207,7 @@ struct PaginaWrapped: View {
               .overlay(alignment: .bottomLeading) {
                 Text(n + 1, format: .number).font(.system(size: n == 0 ? 30 : 20, weight: .black)).fontWidth(.compressed).foregroundStyle(fondo.clara ? Color.white : .noche)
                   .frame(width: n == 0 ? 38 : 28, height: n == 0 ? 38 : 28).background(fondo.acento, in: .circle)
+                  .overlay { Circle().stroke(fondo.a, lineWidth: 3) }
               }
             VStack(alignment: .leading, spacing: 4) {
               Text(c.artista(p)).cartel(n == 0 ? .largeTitle : .title2).lineLimit(1).minimumScaleFactor(0.5)
@@ -456,7 +467,7 @@ private struct CarreraVista: View {
     VStack(alignment: .leading, spacing: 18) {
       VStack(alignment: .leading, spacing: 0) {
         Text("La carrera").cartel()
-        Text(nombreDia(carrera.dias[paso])).font(.title3.weight(.semibold)).monospacedDigit().contentTransition(.numericText())
+        Text(nombreDia(carrera.dias[paso])).font(.title3.weight(.semibold)).monospacedDigit().contentTransition(.identity)
       }
       .modifier(Entra(orden: 0))
       Spacer(minLength: 0)

@@ -99,7 +99,7 @@ extension Historial {
     return Carrera(artistas: artistas, pasos: pasos, dias: finales)
   }
 
-  /// En qué se salió ese periodo de lo normal en ti: se compara con hasta doce anteriores (o posteriores) del mismo tipo.
+  /// En qué se pasó ese periodo de lo normal en ti, si se nota: se compara con hasta doce anteriores (o posteriores) del mismo tipo.
   public func caracter(_ repaso: Repaso, hoy: Momento) -> Caracter? {
     guard let dias = repaso.periodo.dias(hoy: hoy) else { return nil }
     let r = resumen(dias: dias)
@@ -115,6 +115,8 @@ extension Historial {
     return Rasgo.allCases.map { x in
       Caracter(rasgo: x, valor: r.valor(x), normal: otros.reduce(0) { $0 + $1.valor(x) } / Double(otros.count))
     }
+    // Una diferencia de un punto o dos no es carácter: es ruido.
+    .filter { $0.valor - $0.normal >= 0.04 }
     // Se suma un poco a los dos para que pasar del 1 % al 2 % no gane a todo.
     .max { ($0.valor + 0.06) / ($0.normal + 0.06) < ($1.valor + 0.06) / ($1.normal + 0.06) }
   }

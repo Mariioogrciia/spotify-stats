@@ -126,16 +126,21 @@ enum Pieza {
     return m
   }
 
-  /// Pinta una vista en una lámina. Si no se puede, la lámina queda del color de reserva.
-  static func lamina(_ vista: some View, puntos: CGSize, ancho: Float, esquina: Float, reserva: Color) -> ModelEntity {
-    let alto = ancho * Float(puntos.height / puntos.width)
+  /// Una vista pintada, para pegarla en una o varias láminas. Si no se puede pintar, queda el color de reserva.
+  struct Estampa { let pintura: PhysicallyBasedMaterial, proporcion: Float }
+
+  static func estampa(_ vista: some View, puntos: CGSize, reserva: Color) -> Estampa {
     let pintor = ImageRenderer(content: vista.frame(width: puntos.width, height: puntos.height))
     pintor.scale = 2
     var m = material(reserva, brillo: 0.8)
     if let imagen = pintor.cgImage, let textura = try? TextureResource(image: imagen, options: .init(semantic: .color)) {
       m.baseColor = .init(texture: .init(textura))
     }
-    return ModelEntity(mesh: .generatePlane(width: ancho, height: alto, cornerRadius: esquina), materials: [m])
+    return Estampa(pintura: m, proporcion: Float(puntos.height / puntos.width))
+  }
+
+  static func lamina(_ e: Estampa, ancho: Float, esquina: Float) -> ModelEntity {
+    ModelEntity(mesh: .generatePlane(width: ancho, height: ancho * e.proporcion, cornerRadius: esquina), materials: [e.pintura])
   }
 
   /// Una figura maciza a partir de su silueta: dos caras y el canto.
@@ -212,9 +217,9 @@ enum Pieza {
     let grupo = Entity(), color = Mundo.de(repaso).fondo(1)
     let caja = ModelEntity(mesh: .generateBox(width: 0.8, height: 0.8, depth: 0.03, cornerRadius: 0.008), materials: [material(color.a)])
     let puntos = CGSize(width: 300, height: 300)
-    let delante = lamina(Funda(repaso: repaso), puntos: puntos, ancho: 0.8, esquina: 0.008, reserva: color.a)
+    let delante = lamina(estampa(Funda(repaso: repaso), puntos: puntos, reserva: color.a), ancho: 0.8, esquina: 0.008)
     delante.position.z = 0.016
-    let detras = lamina(Funda(repaso: repaso, detras: true), puntos: puntos, ancho: 0.8, esquina: 0.008, reserva: color.a)
+    let detras = lamina(estampa(Funda(repaso: repaso, detras: true), puntos: puntos, reserva: color.a), ancho: 0.8, esquina: 0.008)
     detras.position.z = -0.016
     detras.orientation = .init(angle: .pi, axis: [0, 1, 0])
     let disco = disco(foto: foto, color: color.acento, galleta: 0.36)
@@ -233,8 +238,9 @@ enum Pieza {
     let vinilo = ModelEntity(mesh: .generateCylinder(height: 0.012, radius: 0.375), materials: [material(.fijo(0x0D0D10), brillo: 1)])
     vinilo.orientation = .init(angle: .pi / 2, axis: [1, 0, 0])
     disco.addChild(vinilo)
+    let dibujo = estampa(CaraDisco(color: color, foto: foto, galleta: galleta), puntos: .init(width: 300, height: 300), reserva: .noche)
     for (z, vuelta) in [(0.0065, 0), (-0.0065, Float.pi)] as [(Float, Float)] {
-      let cara = lamina(CaraDisco(color: color, foto: foto, galleta: galleta), puntos: .init(width: 300, height: 300), ancho: 0.75, esquina: 0.375, reserva: .noche)
+      let cara = lamina(dibujo, ancho: 0.75, esquina: 0.375)
       cara.position.z = z
       cara.orientation = .init(angle: vuelta, axis: [0, 1, 0])
       disco.addChild(cara)
@@ -295,6 +301,10 @@ enum Pieza {
         mesh: .generateBox(width: celda * Float(columnas) + 0.06, height: 0.03, depth: celda * Float(filas) + 0.06, cornerRadius: 0.01), materials: [material(base, brillo: 1)])
       suelo.position.y = -0.015
       grupo.addChild(suelo)
+    } else {
+      let eje = ModelEntity(mesh: .generateCylinder(height: 0.86, radius: 0.045), materials: [material(base, brillo: 1)])
+      eje.position.y = 0.08
+      grupo.addChild(eje)
     }
     let torres = minutos.enumerated().map { i, m -> (Entity, Transform, Float) in
       let torre = Entity(), cuerpo = ModelEntity(mesh: malla, materials: [Float(m) == maximo ? alta : normal])
@@ -311,11 +321,11 @@ enum Pieza {
         let x = (Float(i % columnas) - Float(columnas - 1) / 2) * celda, z = (Float(i / columnas) - Float(filas - 1) / 2) * celda
         return (torre, Transform(scale: [celda * 0.78, 1, celda * 0.78], translation: [x, 0, z]), 0.012 + 0.5 * parte)
       default:
-        // Los peldaños salen hacia fuera, así que lo que crece es el largo.
+        // Los peldaños salen hacia fuera, así que lo que crece es el largo. Entre uno y otro queda aire.
         cuerpo.position.z = 0.5
-        let vueltas: Float = n > 62 ? 6 : 2, a = 2 * .pi * vueltas * f / Float(n)
-        let alto = min(0.05, 0.9 / Float(n) * 1.4)
-        return (torre, Transform(scale: [n > 62 ? 0.03 : 0.11, alto, 1], rotation: .init(angle: a, axis: [0, 1, 0]), translation: [0, -0.32 + 0.8 * f / Float(n), 0]), 0.06 + 0.5 * parte)
+        let vueltas: Float = 1.5, a = 2 * .pi * vueltas * f / Float(n)
+        let alto = min(0.05, 0.8 / Float(n) * 0.72)
+        return (torre, Transform(scale: [0.13, alto, 1], rotation: .init(angle: a, axis: [0, 1, 0]), translation: [0, -0.32 + 0.8 * f / Float(n), 0]), 0.06 + 0.5 * parte)
       }
     }
     return { t in
@@ -337,9 +347,9 @@ enum Pieza {
     case 0:
       let tamano = CGSize(width: 260, height: 364), ancho: Float = 0.86
       grupo.addChild(ModelEntity(mesh: .generateBox(width: ancho * 0.985, height: ancho * 1.38, depth: 0.024, cornerRadius: 0.01), materials: [material(.amarillo, brillo: 1)]))
-      let delante = lamina(CaraCromo(nombre: nombre, detalle: detalle, foto: foto, color: color), puntos: tamano, ancho: ancho, esquina: 0.05, reserva: color)
+      let delante = lamina(estampa(CaraCromo(nombre: nombre, detalle: detalle, foto: foto, color: color), puntos: tamano, reserva: color), ancho: ancho, esquina: 0.05)
       delante.position.z = 0.013
-      let detras = lamina(DorsoCromo(), puntos: tamano, ancho: ancho, esquina: 0.05, reserva: .noche)
+      let detras = lamina(estampa(DorsoCromo(), puntos: tamano, reserva: .noche), ancho: ancho, esquina: 0.05)
       detras.position.z = -0.013
       detras.orientation = .init(angle: .pi, axis: [0, 1, 0])
       grupo.addChild(delante)
@@ -354,8 +364,9 @@ enum Pieza {
     case 1:
       let l: Float = 0.66
       grupo.addChild(ModelEntity(mesh: .generateBox(size: l * 0.985, cornerRadius: 0.02), materials: [material(color, brillo: 1)]))
+      let dibujo = estampa(Retrato(foto: foto, inicial: nombre), puntos: .init(width: 260, height: 260), reserva: color)
       for i in 0..<6 {
-        let cara = lamina(Retrato(foto: foto, inicial: nombre), puntos: .init(width: 260, height: 260), ancho: l * 0.93, esquina: 0.03, reserva: color)
+        let cara = lamina(dibujo, ancho: l * 0.93, esquina: 0.03)
         let giro = i < 4 ? simd_quatf(angle: Float(i) * .pi / 2, axis: [0, 1, 0]) : simd_quatf(angle: i == 4 ? -.pi / 2 : .pi / 2, axis: [1, 0, 0])
         cara.orientation = giro
         cara.position = giro.act([0, 0, l / 2 + 0.001])

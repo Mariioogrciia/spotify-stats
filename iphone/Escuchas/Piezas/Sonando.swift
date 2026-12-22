@@ -1,7 +1,7 @@
 import Nucleo
 import SwiftUI
 
-/// La barra de cristal sobre las pestañas. Se queda siempre puesta: ponerla y quitarla da fallos en iOS 26.0.
+/// La barra de cristal sobre las pestañas.
 struct BarraSonando: View {
   @Environment(Modelo.self) private var modelo
   @Environment(\.tabViewBottomAccessoryPlacement) private var sitio

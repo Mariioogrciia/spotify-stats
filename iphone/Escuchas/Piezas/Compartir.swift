@@ -28,15 +28,21 @@ enum Formato: String, CaseIterable, Identifiable {
 enum Tinte: String, CaseIterable, Identifiable {
   case cartel = "Amarillo", noche = "Noche", rosa = "Rosa", azul = "Azul"
   var id: Self { self }
-  var fondo: Color { [.cartel: Color.amarillo, .noche: .noche, .rosa: .rosa, .azul: .azul][self]! }
-  var letra: Color { claro ? .noche : .white }
-  var detalle: Color { claro ? .rojo : .amarillo }
-  var claro: Bool { self == .cartel || self == .rosa }
+  var fondo: Mundo.Fondo {
+    let c: Color = switch self {
+    case .cartel: .amarillo
+    case .noche: .noche
+    case .rosa: .rosa
+    case .azul: .azul
+    }
+    let claro = self == .cartel || self == .rosa
+    return .init(a: c, b: c, clara: claro, acento: claro ? .rojo : .amarillo)
+  }
 }
 
 /// El cartel: todo son valores fijos, así que sale igual en cualquier iPhone.
 struct Cartel: View {
-  let contenido: Contenido, formato: Formato, tinte: Tinte
+  let contenido: Contenido, formato: Formato, fondo: Mundo.Fondo
 
   var body: some View {
     let x = contenido, alto = formato == .historia, lado: CGFloat = x.listas.isEmpty ? (alto ? 290 : 190) : (alto ? 210 : 118)
@@ -48,7 +54,7 @@ struct Cartel: View {
       }
       // La foto como funda y el disco asomando detrás.
       ZStack(alignment: .leading) {
-        CaraDisco(color: tinte.detalle, foto: x.foto).frame(width: lado * 0.94).offset(x: min(lado * 0.42, 308 - lado * 0.94))
+        CaraDisco(color: fondo.acento, foto: x.foto).frame(width: lado * 0.94).offset(x: min(lado * 0.42, 308 - lado * 0.94))
         Retrato(foto: x.foto, inicial: x.inicial).frame(width: lado, height: lado).clipShape(.rect(cornerRadius: 6)).shadow(color: .black.opacity(0.35), radius: 10, x: 4, y: 4)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -60,7 +66,7 @@ struct Cartel: View {
         HStack(alignment: .top, spacing: 14) {
           ForEach(x.cifras, id: \.nombre) { c in
             VStack(alignment: .leading, spacing: 0) {
-              Text(c.valor).font(.system(size: 30, weight: .black)).fontWidth(.compressed).foregroundStyle(tinte.detalle).lineLimit(1).minimumScaleFactor(0.5)
+              Text(c.valor).font(.system(size: 30, weight: .black)).fontWidth(.compressed).foregroundStyle(fondo.acento).lineLimit(1).minimumScaleFactor(0.5)
               Text(c.nombre).font(.system(size: 11, weight: .semibold))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -71,7 +77,7 @@ struct Cartel: View {
         HStack(alignment: .top, spacing: 14) {
           ForEach(x.listas, id: \.titulo) { l in
             VStack(alignment: .leading, spacing: alto ? 4 : 1) {
-              Text(l.titulo).font(.system(size: 12, weight: .bold)).foregroundStyle(tinte.detalle)
+              Text(l.titulo).font(.system(size: 12, weight: .bold)).foregroundStyle(fondo.acento)
               ForEach(Array(l.cosas.enumerated()), id: \.offset) { n, c in Text("\(n + 1). \(c)").font(.system(size: 13, weight: .semibold)).lineLimit(1) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -84,11 +90,11 @@ struct Cartel: View {
         Image("Spotify").resizable().scaledToFit().frame(height: 17)
       }
     }
-    .foregroundStyle(tinte.letra)
+    .foregroundStyle(fondo.letra)
     .padding(alto ? 26 : 20)
     .frame(width: formato.tamano.width, height: formato.tamano.height, alignment: .topLeading)
-    .background(tinte.fondo)
-    .environment(\.colorScheme, tinte.claro ? .light : .dark)
+    .background(LinearGradient(colors: [fondo.a, fondo.b], startPoint: .topLeading, endPoint: .bottomTrailing))
+    .environment(\.colorScheme, fondo.clara ? .light : .dark)
     .dynamicTypeSize(.large)
   }
 }
@@ -101,10 +107,25 @@ struct CompartirHoja: View {
 
   @AppStorage("cartelFormato") private var formato = Formato.historia
   @AppStorage("cartelTinte") private var tinte = Tinte.cartel
+  /// Un Wrapped sale con los colores de su mes, si no se elige otro.
+  @State private var delMes = true
   @State private var contenido: Contenido?
   @State private var imagen: Image?
 
-  private struct Clave: Hashable { let formato: Formato, tinte: Tinte, listo: Bool }
+  private struct Clave: Hashable { let formato: Formato, tinte: Tinte?, listo: Bool }
+
+  private var suyo: Mundo.Fondo? { if case .repaso(let r) = que { Mundo.de(r).fondo(0) } else { nil } }
+  /// El color elegido; `nil`, el del mes.
+  private var elegido: Tinte? { delMes && suyo != nil ? nil : tinte }
+
+  private func bola(_ f: Mundo.Fondo, _ nombre: String, puesta: Bool, alTocar: @escaping () -> Void) -> some View {
+    Button(action: alTocar) {
+      Circle().fill(LinearGradient(colors: [f.a, f.b], startPoint: .topLeading, endPoint: .bottomTrailing)).frame(width: 38, height: 38)
+        .overlay { Circle().strokeBorder(.white.opacity(0.7), lineWidth: 2) }
+        .padding(4).overlay { if puesta { Circle().strokeBorder(Color.tinta, lineWidth: 3) } }
+    }
+    .buttonStyle(.plain).accessibilityLabel(nombre).accessibilityAddTraits(puesta ? .isSelected : [])
+  }
 
   var body: some View {
     NavigationStack {
@@ -121,14 +142,8 @@ struct CompartirHoja: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         Picker("Formato", selection: $formato) { ForEach(Formato.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
         HStack(spacing: 18) {
-          ForEach(Tinte.allCases) { t in
-            Button { tinte = t } label: {
-              Circle().fill(t.fondo).frame(width: 38, height: 38)
-                .overlay { Circle().strokeBorder(.white.opacity(0.7), lineWidth: 2) }
-                .padding(4).overlay { if t == tinte { Circle().strokeBorder(Color.tinta, lineWidth: 3) } }
-            }
-            .buttonStyle(.plain).accessibilityLabel(t.rawValue).accessibilityAddTraits(t == tinte ? .isSelected : [])
-          }
+          if let suyo { bola(suyo, "Sus colores", puesta: elegido == nil) { delMes = true } }
+          ForEach(Tinte.allCases) { t in bola(t.fondo, t.rawValue, puesta: elegido == t) { (tinte, delMes) = (t, false) } }
         }
         if let imagen {
           ShareLink(item: imagen, preview: SharePreview(contenido?.grande ?? "Escuchas", image: imagen)) {
@@ -146,12 +161,12 @@ struct CompartirHoja: View {
           ToolbarItem(placement: .topBarTrailing) { ShareLink(item: url) { Label("Mandar solo el enlace", systemImage: "link") } }
         }
       }
-      .sensoryFeedback(.selection, trigger: tinte)
+      .sensoryFeedback(.selection, trigger: elegido)
     }
     .task { if let c = modelo.cuentas { contenido = await que.contenido(c) } }
-    .task(id: Clave(formato: formato, tinte: tinte, listo: contenido != nil)) {
+    .task(id: Clave(formato: formato, tinte: elegido, listo: contenido != nil)) {
       guard let contenido else { return }
-      let pintor = ImageRenderer(content: Cartel(contenido: contenido, formato: formato, tinte: tinte))
+      let pintor = ImageRenderer(content: Cartel(contenido: contenido, formato: formato, fondo: elegido?.fondo ?? suyo ?? tinte.fondo))
       pintor.scale = 3
       withAnimation(.smooth) { imagen = pintor.uiImage.map(Image.init(uiImage:)) }
     }
