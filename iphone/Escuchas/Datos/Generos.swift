@@ -103,19 +103,23 @@ final class Generos {
     return datos.lista
   }
 
-  /// Como mucho una petición por segundo, como pide MusicBrainz.
+  /// Como mucho una petición por segundo, como pide MusicBrainz. Está saturado a menudo (503): se insiste un poco.
   private func pedir(_ ruta: String, _ q: [URLQueryItem]) async throws -> Data? {
-    let turno = max(Date.now, ultima + 1.1)
-    ultima = turno
-    try await Task.sleep(for: .seconds(max(0, turno.timeIntervalSinceNow)))
     var p = URLRequest(url: URL(string: "https://musicbrainz.org/ws/2/\(ruta)")!.appending(queryItems: q), timeoutInterval: 15)
     p.setValue("Escuchas/2.0 (iOS)", forHTTPHeaderField: "User-Agent")
-    let (d, r) = try await URLSession.shared.data(for: p)
-    switch (r as? HTTPURLResponse)?.statusCode ?? 0 {
-    case 200: return d
-    case 404: return nil
-    default: throw URLError(.badServerResponse)
+    for intento in 0..<5 {
+      let turno = max(Date.now, ultima + 1.1 + Double(intento))
+      ultima = turno
+      try await Task.sleep(for: .seconds(max(0, turno.timeIntervalSinceNow)))
+      let (d, r) = try await URLSession.shared.data(for: p)
+      switch (r as? HTTPURLResponse)?.statusCode ?? 0 {
+      case 200: return d
+      case 404: return nil
+      case 503: continue
+      default: throw URLError(.badServerResponse)
+      }
     }
+    throw URLError(.timedOut)
   }
 
   private func guardar() { try? JSONEncoder().encode(datos).write(to: Self.fichero, options: .atomic) }
