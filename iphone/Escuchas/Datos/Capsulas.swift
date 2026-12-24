@@ -26,6 +26,12 @@ final class Capsulas {
   func cerrar(_ c: Capsula) -> Bool { cambiar(todas.filter { $0.repaso != c.repaso } + [c]) }
   func romper(_ c: Capsula) { _ = cambiar(todas.filter { $0 != c }) }
 
+  /// Al cerrar la sesión: son de esa cuenta.
+  func borrar() {
+    todas = []
+    try? FileManager.default.removeItem(at: Self.fichero)
+  }
+
   private func cambiar(_ xs: [Capsula]) -> Bool {
     do {
       try FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
@@ -38,7 +44,7 @@ final class Capsulas {
 
 /// Las veces que has acertado tu número uno. De cada Wrapped cuenta solo la primera.
 enum Aciertos {
-  private static let clave = "adivinados"
+  static let clave = "adivinados"
   private static var xs: [String: Bool] { UserDefaults.standard.dictionary(forKey: clave) as? [String: Bool] ?? [:] }
 
   static func apuntar(_ repaso: Repaso, _ bien: Bool) {

@@ -92,6 +92,11 @@ export function tocaSubir(): boolean {
   return Date.now() - Number(localStorage.getItem(SUBIDA) ?? 0) > CADA;
 }
 
+/** En un iPhone, el enlace de amigo para abrirlo en la app; si no, null. */
+export function enApp(codigo: string): string | null {
+  return !esNativa && /iPhone/.test(navigator.userAgent) && /^[a-z2-9]{8}$/.test(codigo) ? `com.mariioogrciia.escuchas://amigo/${codigo}` : null;
+}
+
 /** El enlace de tu código: el público si se ha configurado; en la web, esta misma dirección; en la app, la web de Escuchas. */
 export function enlaceAmigo(codigo: string): string {
   const publica = import.meta.env.VITE_URL_PUBLICA as string | undefined;

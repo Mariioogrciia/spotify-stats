@@ -32,12 +32,13 @@ enum PeriodoSiri: String, AppEnum {
 }
 
 enum FalloSiri: Error, CustomLocalizedStringResourceConvertible {
-  case sinSesion, sinDatos
+  case sinSesion, sinDatos, sinArtista(String)
 
   var localizedStringResource: LocalizedStringResource {
     switch self {
     case .sinSesion: "Abre Escuchas y entra con Spotify primero."
     case .sinDatos: "Ahora no puedo leer tu historial. Prueba en un rato."
+    case .sinArtista(let nombre): "\(nombre) no está en tu historial."
     }
   }
 }
@@ -144,7 +145,7 @@ struct ArtistaIntent: AppIntent {
 
   @MainActor func perform() async throws -> some IntentResult & ReturnsValue<Int> & ProvidesDialog & ShowsSnippetView {
     let c = try await Modelo.comun.paraSiri(), xs = c.todo.todosLosArtistas
-    guard let n = xs.firstIndex(where: { claveNombre(c.artista($0)) == artista.id }) else { throw FalloSiri.sinDatos }
+    guard let n = xs.firstIndex(where: { claveNombre(c.artista($0)) == artista.id }) else { throw FalloSiri.sinArtista(artista.nombre) }
     let p = xs[n]
     return .result(
       value: p.minutos, dialog: "Llevas \(p.minutos.enHoras) con \(artista.nombre). Es tu número \(n + 1).",

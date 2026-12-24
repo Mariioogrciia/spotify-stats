@@ -18,6 +18,11 @@ import { apuntarEnNube, guardarLlave, hayClave, leerLlave, LlaveMuerta, reciente
 
 const RELOJ = 'fondo/_reloj.json';
 const ENTRE = 50 * 60_000;
+/**
+ * Lo que ya sabe esta instancia: cuándo fue la última vuelta y hasta cuándo no hace falta apuntar más llamadas vacías.
+ * Así, llamar muchas veces seguidas no lee ni escribe nada en Firestore (gratis hay un tope al día).
+ */
+let sabida = 0, calladoHasta = 0;
 /** Quién despierta al reloj: el cron de Vercel (lo dice su User-Agent), GitHub (?de=github), la app al abrirse (?de=app)… */
 function quienLlama(req: Request): string {
   if (/vercel-cron/i.test(req.headers.get('user-agent') ?? '')) return 'vercel';
@@ -30,15 +35,20 @@ async function recoger(req: Request): Promise<Response> {
   if (secreto && req.headers.get('authorization') !== `Bearer ${secreto}`) return responder(req, 401);
   if (!(await hayClave())) return json(req, 200, { cuentas: 0, nota: 'Falta CLAVE_FONDO' });
 
+  const espera = (ultima: number) => json(req, 200, { espera: Math.ceil((ultima + ENTRE - Date.now()) / 1000) });
+  if (Date.now() - sabida < ENTRE && Date.now() < calladoHasta) return espera(sabida);
   const r = await get(RELOJ);
   const ultima = r ? (JSON.parse(r.texto()) as { t?: number }).t ?? 0 : 0;
+  sabida = ultima;
   const de = quienLlama(req);
   console.log('reloj', de, ultima ? `última vuelta hace ${Math.round((Date.now() - ultima) / 60_000)} min` : 'sin vueltas');
   if (Date.now() - ultima < ENTRE) {
+    calladoHasta = Date.now() + 10 * 60_000;
     await apuntarLlamada({ t: Date.now(), de, vuelta: false });
-    return json(req, 200, { espera: Math.ceil((ultima + ENTRE - Date.now()) / 1000) });
+    return espera(ultima);
   }
-  await put(RELOJ, JSON.stringify({ t: Date.now() }));
+  sabida = Date.now();
+  await put(RELOJ, JSON.stringify({ t: sabida }));
 
   const hashes = (await list('fondo/')).flatMap((b) => b.ruta.match(/^fondo\/([0-9a-f]{64})\.bin$/)?.[1] ?? []);
 

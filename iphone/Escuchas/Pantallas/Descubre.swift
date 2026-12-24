@@ -16,7 +16,9 @@ struct ParteTops: View {
         ForEach(Plazo.allCases) { Text($0.nombre).tag($0) }
       }
       .pickerStyle(.segmented)
-      if artistas.isEmpty && canciones.isEmpty { EsperaTops(plazo: plazo) }
+      if artistas.isEmpty && canciones.isEmpty { EsperaTops(plazo: plazo) } else if modelo.avisoTops != nil {
+        Label("Ahora no se pueden poner al día: son los últimos que dio Spotify.", systemImage: "wifi.exclamationmark").font(.footnote.weight(.semibold))
+      }
       if !artistas.isEmpty {
         VStack(spacing: 6) {
           Titulo(texto: "Tus artistas") { NavigationLink("Ver todo", value: Ruta.tops(plazo, .artistas)) }
@@ -236,6 +238,7 @@ struct TopsPantalla: View {
     .listStyle(.plain).scrollContentBackground(.hidden).fondoEscuchas()
     .safeAreaBar(edge: .top) { BarraPartes(parte: $que) }
     .navigationTitle("Lo más escuchado").navigationBarTitleDisplayMode(.inline)
+    .refreshable { await modelo.renovarTops(forzar: true) }
     .toolbar {
       Menu {
         Picker("Periodo", selection: $plazo.animation(.smooth)) { ForEach(Plazo.allCases) { Text($0.nombre).tag($0) } }
@@ -428,7 +431,7 @@ struct GenerosPantalla: View {
     // Los meses, de uno en uno y después: cada uno puede pedir artistas nuevos.
     for k in (c.hoy.claveMes - 5)...c.hoy.claveMes where !meses.contains(where: { $0.clave == k }) {
       let r = c.resumen(.unMes(k))
-      guard r.ms > 0, let xs = await Generos.comun.pesos(c, r, cuantos: 40), !Task.isCancelled else { continue }
+      guard r.ms > 0, let xs = await Generos.comun.pesos(c, r, cuantos: 40), !xs.isEmpty, !Task.isCancelled else { continue }
       withAnimation(.smooth) { meses = (meses + [Mes(clave: k, pesos: xs)]).sorted { $0.clave < $1.clave } }
     }
   }

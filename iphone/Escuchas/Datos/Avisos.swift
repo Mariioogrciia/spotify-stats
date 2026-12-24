@@ -119,7 +119,9 @@ struct SeccionAvisos: View {
 /// Se ofrece una vez en Inicio.
 struct SugerirAvisos: View {
   @Environment(Modelo.self) private var modelo
+  @Environment(\.openURL) private var abrir
   @AppStorage("avisosOfrecidos") private var ofrecidos = false
+  @State private var negado = false
 
   var body: some View {
     if !ofrecidos, !Demo.activa {
@@ -128,14 +130,23 @@ struct SugerirAvisos: View {
         Text("Escuchas puede avisarte si vas a perderla y cuando salga tu Wrapped.").font(.subheadline).foregroundStyle(Color.apagado)
         HStack {
           Button {
-            withAnimation(.smooth) { ofrecidos = true }
-            Task { for t in Avisos.Tipo.allCases { _ = await Avisos.poner(t, true, modelo.cuentas) } }
+            Task {
+              // Solo los dos que dice el texto. El de la semana se enciende en Cuenta.
+              for t in [Avisos.Tipo.racha, .wrapped] {
+                guard await Avisos.poner(t, true, modelo.cuentas) else { return negado = true }
+              }
+              withAnimation(.smooth) { ofrecidos = true }
+            }
           } label: { Text("Avísame").foregroundStyle(Color.sobreAcento) }
           .buttonStyle(.glassProminent).tint(.acento)
           Button("Ahora no") { withAnimation(.smooth) { ofrecidos = true } }.buttonStyle(.glass)
         }
       }
       .foregroundStyle(Color.tinta).enTarjeta()
+      .alert("El iPhone no deja avisar", isPresented: $negado) {
+        Button("Abrir Ajustes") { if let u = URL(string: UIApplication.openNotificationSettingsURLString) { abrir(u) } }
+        Button("Ahora no", role: .cancel) {}
+      } message: { Text("Permite los avisos de Escuchas en los Ajustes del iPhone.") }
     }
   }
 }

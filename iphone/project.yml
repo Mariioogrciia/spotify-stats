@@ -37,6 +37,10 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ClienteSpotify: $(SPOTIFY_CLIENT_ID)
         ITSAppUsesNonExemptEncryption: false
+        # Para que la web pueda abrir la app con el enlace de un amigo.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.mariioogrciia.escuchas
+            CFBundleURLSchemes: [com.mariioogrciia.escuchas]
         NSPhotoLibraryAddUsageDescription: Para guardar en Fotos tus carteles.
         NSSupportsLiveActivities: true
         BGTaskSchedulerPermittedIdentifiers: [com.mariioogrciia.escuchas.refresco]

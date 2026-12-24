@@ -6,7 +6,7 @@ import { claveNombre } from '../nombre';
 import { artistasOidos } from '../conocidos';
 import { racha } from '../racha';
 import {
-  aceptar, codigoNuevo, enlaceAmigo, misAmigos, pedirAmistad, quienEs, quitar, recordados, rechazar, SinNube, subirTarjeta,
+  aceptar, codigoNuevo, enApp, enlaceAmigo, misAmigos, pedirAmistad, quienEs, quitar, recordados, rechazar, SinNube, subirTarjeta,
   verMinutos, type Amigo, type MisAmigos, type Semana,
 } from '../amigos';
 import { comparar, decodificar, frase, rellenarGeneros, type Comparacion, type Tarjeta } from '../compat';
@@ -340,7 +340,7 @@ async function invitacion(el: HTMLElement, codigo: string, vigente: () => boolea
   if (q.yo) { caja('<p><b>Este es tu propio enlace.</b> Mándaselo a tus amigos para que te añadan.</p>'); fuera(); return; }
   if (q.amigos) { caja(`<p><b>${esc(q.nombre)} y tú ya sois amigos.</b> Mira abajo cómo vais.</p>`); fuera(); return; }
   caja(`${cara(q.nombre, q.foto, 64, 2)}<div><b>${esc(q.nombre)} te ha pasado su enlace</b><p>Si le añades, os veréis los minutos de la semana y cuánto os parecéis. Le llegará tu petición.</p></div>
-    <div class="actions"><button class="btn btn-ink" type="button" id="am-pedir">AÑADIR A ${esc(nombreCorto(q.nombre).toLocaleUpperCase('es'))}</button><button class="btn btn-line" type="button" id="am-no">AHORA NO</button></div>`);
+    <div class="actions"><button class="btn btn-ink" type="button" id="am-pedir">AÑADIR A ${esc(nombreCorto(q.nombre).toLocaleUpperCase('es'))}</button><button class="btn btn-line" type="button" id="am-no">AHORA NO</button>${enApp(codigo) ? `<a class="btn btn-line" href="${enApp(codigo)}">ABRIR EN LA APP</a>` : ''}</div>`);
   el.querySelector('#am-no')!.addEventListener('click', () => { el.innerHTML = ''; fuera(); });
   el.querySelector<HTMLButtonElement>('#am-pedir')!.addEventListener('click', async (e) => {
     (e.currentTarget as HTMLButtonElement).disabled = true;

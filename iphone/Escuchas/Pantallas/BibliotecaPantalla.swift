@@ -240,29 +240,16 @@ private struct PartePlaylists: View {
       if !listas.isEmpty {
         Seccion(titulo: "Tus playlists", ruta: mas(listas.count, .listas)) { ForEach(listas.prefix(5), id: \.id) { FilaLista(lista: $0, yo: modelo.usuario?.id) } }
       }
-      if let x = modelo.cruce { vuelves(c, x) }
-      if let primero = a.donde.first {
-        Seccion(titulo: "Dónde más añades", ruta: mas(a.donde.count, .donde)) { ForEach(a.donde.prefix(5)) { FilaBarra(cuenta: $0, maximo: primero.n) } }.enTarjeta()
-      }
-      Seccion(titulo: "A quién más añades", ruta: mas(a.aQuien.count, .aQuien)) { ForEach(a.aQuien.prefix(5)) { FilaCuenta(cuentas: c, cuenta: $0) } }
-      if !a.ultimas.isEmpty {
-        Seccion(titulo: "Lo último que has añadido", ruta: mas(a.ultimas.count, .ultimas)) {
-          ForEach(Array(a.ultimas.prefix(5).enumerated()), id: \.offset) { FilaAnadida(cuentas: c, anadida: $1, detalle: AnadidasPantalla.cuandoYDonde($1)) }
-        }
-      }
-      if !a.repetidas.isEmpty {
-        Seccion(titulo: "Las que repites", ruta: mas(a.repetidas.count, .repetidas)) {
-          ForEach(a.repetidas.prefix(5)) { FilaAnadida(cuentas: c, anadida: $0.cancion, detalle: AnadidasPantalla.enCuales($0)) }
-        }
-      }
+      if let x = modelo.cruce { vuelves(x) }
+      demas(a)
       Creditos()
     }
   }
 
   private func mas(_ n: Int, _ que: Anadido) -> Ruta? { n > 5 ? .anadidas(que) : nil }
 
-  /// Cuánto de lo que añades vuelves a poner, y lo que pones sin tenerlo guardado.
-  @ViewBuilder private func vuelves(_ c: Cuentas, _ x: Cruce) -> some View {
+  /// Cuánto de lo que añades vuelves a poner.
+  @ViewBuilder private func vuelves(_ x: Cruce) -> some View {
     if x.consideradas > 0 {
       let parte = Double(x.puestas) / Double(x.consideradas)
       HStack(spacing: 18) {
@@ -275,17 +262,37 @@ private struct PartePlaylists: View {
       }
       .enTarjeta().accessibilityElement(children: .combine)
     }
-    if !x.masPuestas.isEmpty {
-      Seccion(titulo: "Las que más has puesto tras añadirlas", ruta: mas(x.masPuestas.count, .masPuestas)) {
-        ForEach(x.masPuestas.prefix(5), id: \.self) { FilaAnadida(cuentas: c, anadida: $0.cancion, detalle: AnadidasPantalla.deQuien($0)) }
-      }
+  }
+
+  /// Lo demás, cada cosa en su pantalla: todo seguido no se acababa nunca.
+  private func demas(_ a: Anadidas) -> some View {
+    let x = modelo.cruce
+    return VStack(alignment: .leading, spacing: 4) {
+      Titulo("Más de tus playlists")
+      if let t = a.ultimas.first { enlace("Lo último que has añadido", t.titulo, "clock", .ultimas) }
+      if let t = x?.masPuestas.first { enlace("Las que más has puesto tras añadirlas", t.cancion.titulo, "repeat", .masPuestas) }
+      if let n = x?.teFaltan.count, n > 0 { enlace("Te faltan en tus playlists", "\(n) que pones mucho sin tenerlas guardadas", "plus.circle", .teFaltan) }
+      if let t = a.donde.first { enlace("Dónde más añades", t.nombre, "music.note.list", .donde) }
+      if let t = a.aQuien.first { enlace("A quién más añades", t.nombre, "music.microphone", .aQuien) }
+      if !a.repetidas.isEmpty { enlace("Las que repites", "\(a.repetidas.count.formatted()) en más de una playlist", "square.on.square", .repetidas) }
     }
-    if !x.teFaltan.isEmpty {
-      Seccion(titulo: "Te faltan en tus playlists", ruta: mas(x.teFaltan.count, .teFaltan)) {
-        Text("Las que más pones este último año sin tenerlas guardadas.").font(.subheadline).foregroundStyle(Color.apagado).frame(maxWidth: .infinity, alignment: .leading)
-        ForEach(Array(x.teFaltan.prefix(5).enumerated()), id: \.element.id) { FilaCancion(cuentas: c, puesto: $1, numero: $0 + 1, lista: x.teFaltan) }
+    .enTarjeta()
+  }
+
+  private func enlace(_ titulo: LocalizedStringKey, _ detalle: String, _ simbolo: String, _ que: Anadido) -> some View {
+    NavigationLink(value: Ruta.anadidas(que)) {
+      HStack(spacing: 14) {
+        Image(systemName: simbolo).font(.title3).foregroundStyle(Color.acento).frame(width: 30)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(titulo).font(.body.weight(.semibold)).foregroundStyle(Color.tinta).multilineTextAlignment(.leading)
+          Text(detalle).font(.subheadline).foregroundStyle(Color.apagado).lineLimit(1)
+        }
+        Spacer(minLength: 0)
+        Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary)
       }
+      .padding(.vertical, 9).contentShape(.rect)
     }
+    .buttonStyle(.plain).accessibilityElement(children: .combine)
   }
 }
 

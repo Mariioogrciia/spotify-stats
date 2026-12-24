@@ -279,6 +279,8 @@ struct SinDatos: View {
       ContentUnavailableView(
         "Aún no hay escuchas", systemImage: "waveform",
         description: Text("Pon música en Spotify y vuelve en un rato. Para ver años atrás, sube tu historial en la web de Escuchas."))
+    } else if modelo.caducada {
+      SesionCaducada().padding(18)
     } else if let aviso = modelo.aviso {
       ContentUnavailableView {
         Label("No se ha podido cargar", systemImage: "wifi.exclamationmark")

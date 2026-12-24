@@ -26,7 +26,7 @@ struct Coleccion: View {
         }
       }
       .fondoEscuchas()
-      .navigationTitle("Tus Wrapped")
+      .navigationTitle("Tus Wrapped").navigationBarTitleDisplayMode(.inline)
       .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Cerrar", systemImage: "xmark") { cerrar() } } }
       .fullScreenCover(item: $abierto) { r in
         HistoriaWrapped(repaso: r).navigationTransition(.zoom(sourceID: r, in: espacio))

@@ -141,7 +141,7 @@ struct CalendarioPantalla: View {
         SinDatos()
       }
     }
-    .fondoEscuchas().navigationTitle("Calendario")
+    .fondoEscuchas().navigationTitle("Calendario").navigationBarTitleDisplayMode(.inline)
   }
 }
 

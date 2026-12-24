@@ -8,6 +8,7 @@ struct ArtistaPantalla: View {
   @State private var clave: String?
   @State private var ficha: Ficha?
   @State private var foto: URL?
+  @State private var enlace: URL?
   private let alAbrir: Int
   /// Dentro de `FichasPantalla`: el hueco de las barras, y los botones los pone ella.
   private let margen: EdgeInsets?
@@ -51,6 +52,10 @@ struct ArtistaPantalla: View {
               ForEach(Array(f.canciones.prefix(10).enumerated()), id: \.element) { n, p in FilaCancion(cuentas: c, puesto: p, numero: n + 1, lista: f.canciones) }
             }
             }
+            if let enlace {
+              Link(destination: enlace) { Label("Abrir en Spotify", systemImage: "arrow.up.forward.app").font(.headline).foregroundStyle(Color.sobreAcento).frame(maxWidth: .infinity).padding(.vertical, 8) }
+                .buttonStyle(.glassProminent)
+            }
           }
           .padding(.horizontal, 18)
         }
@@ -63,7 +68,10 @@ struct ArtistaPantalla: View {
         if margen == nil { Button("Compartir", systemImage: "square.and.arrow.up") { compartiendo = .artista(indice) } }
       }
       .sheet(item: $compartiendo) { CompartirHoja(que: $0) }
-      .task(id: nombre) { foto = await Fotos.comun.ficha(c, indice)?.foto }
+      .task(id: nombre) {
+        let x = await Fotos.comun.ficha(c, indice)
+        (foto, enlace) = (x?.foto, x?.id.flatMap { URL(string: "https://open.spotify.com/artist/\($0)") })
+      }
       // Las cuentas, fuera del hilo principal: la pantalla se abre al momento.
       .task(id: c.todo.ms) {
         if clave == nil { clave = nombre }
@@ -104,7 +112,7 @@ struct EtapasPantalla: View {
         .padding(18)
       }
     }
-    .fondoEscuchas().navigationTitle("Tus etapas")
+    .fondoEscuchas().navigationTitle("Tus etapas").navigationBarTitleDisplayMode(.inline)
   }
 }
 
@@ -140,7 +148,7 @@ struct LogrosPantalla: View {
       }
       .padding(18)
     }
-    .fondoEscuchas().navigationTitle("Tus logros")
+    .fondoEscuchas().navigationTitle("Tus logros").navigationBarTitleDisplayMode(.inline)
     .sheet(item: $compartiendo) { CompartirHoja(que: $0) }
   }
 }
@@ -160,7 +168,7 @@ struct Buscar: View {
         }
       }
       .fondoEscuchas()
-      .navigationTitle("Buscar")
+      .navigationTitle("Buscar").navigationBarTitleDisplayMode(.inline)
       .rutas(espacio)
     }
     .searchable(text: $texto, prompt: "Artistas y canciones")

@@ -25,7 +25,7 @@ struct Proveedor: TimelineProvider {
 
   /// La app avisa cuando hay datos nuevos, también desde el segundo plano; aquí solo hace falta otra entrada a medianoche, con el día a cero.
   func getTimeline(in context: Context, completion: @escaping (Timeline<Momentanea>) -> Void) {
-    let manana = Calendar.current.startOfDay(for: .now + 86_400 + 7200)
+    let manana = Reloj.medianoche()
     completion(
       Timeline(
         entries: [.init(date: .now, datos: Instantanea.leer()), .init(date: manana, datos: Instantanea.leer(hoy: Reloj.hoy(manana)))],

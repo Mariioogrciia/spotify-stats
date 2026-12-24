@@ -4,7 +4,9 @@ import SwiftUI
 
 struct AmigosPantalla: View {
   @Environment(Modelo.self) private var modelo
+  @Environment(Navegador.self) private var navegador
   @Namespace private var espacio
+  @State private var anadiendo = false
 
   private struct Puesto: Identifiable {
     let id: String, nombre: String, foto: URL?, semana: Semana?
@@ -23,6 +25,13 @@ struct AmigosPantalla: View {
                 description: Text("Comparte tu enlace. Cuando lo abran y les aceptes, veréis quién escucha más cada semana."))
             }
             if let aviso = modelo.avisoAmigos { Label(aviso, systemImage: "exclamationmark.triangle").font(.footnote) }
+            Toggle(isOn: Binding(get: { a.minutos ?? true }, set: { si in Task { await modelo.enseniar(minutos: si) } })) {
+              VStack(alignment: .leading, spacing: 2) {
+                Text("Mis amigos ven mis minutos").font(.headline)
+                Text("Si lo quitas, sales de su clasificación y no hay duelos.").font(.subheadline).foregroundStyle(Color.apagado)
+              }
+            }
+            .tint(.acento).foregroundStyle(Color.tinta).enTarjeta()
           }
           .padding(.horizontal, 18).padding(.bottom, 24)
         } else if let aviso = modelo.avisoAmigos {
@@ -36,13 +45,13 @@ struct AmigosPantalla: View {
         }
       }
       .fondoEscuchas()
-      .navigationTitle("Amigos")
+      .navigationTitle("Amigos").navigationBarTitleDisplayMode(.inline)
       .rutas(espacio)
       .toolbar {
-        if let codigo = modelo.amigos?.codigo, let url = URL(string: "https://escuchas-seven.vercel.app/#amigo/\(codigo)") {
-          ShareLink(item: url, message: Text("Añádeme en Escuchas")) { Label("Añadir amigo", systemImage: "person.badge.plus") }
-        }
+        Button("Añadir amigo", systemImage: "person.badge.plus") { anadiendo = true }.disabled(modelo.amigos == nil && navegador.invitacion == nil)
       }
+      .sheet(isPresented: $anadiendo, onDismiss: { navegador.invitacion = nil }) { AnadirAmigo() }
+      .onChange(of: navegador.invitacion, initial: true) { if navegador.invitacion != nil { anadiendo = true } }
       .refreshable { await modelo.cargarAmigos() }
       .task {
         await modelo.cargarAmigos()
@@ -104,6 +113,85 @@ struct AmigosPantalla: View {
   }
 }
 
+// MARK: Añadir
+
+/// Tu enlace, para mandarlo, y el de otro, para pedirle ser amigos. También se abre con el enlace desde la web.
+private struct AnadirAmigo: View {
+  @Environment(Modelo.self) private var modelo
+  @Environment(Navegador.self) private var navegador
+  @Environment(\.dismiss) private var cerrar
+  @State private var texto = ""
+  @State private var estado = Estado.nada
+
+  private enum Estado: Equatable { case nada, mirando, hallado(String, foto: URL?), pidiendo, dicho(String) }
+
+  private var codigo: String? { codigoDeAmigo(texto) }
+
+  var body: some View {
+    NavigationStack {
+      List {
+        Section {
+          HStack {
+            TextField("Enlace o código", text: $texto).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+            PasteButton(payloadType: String.self) { xs in Task { @MainActor in texto = xs.first ?? "" } }.labelStyle(.iconOnly).buttonBorderShape(.circle)
+          }
+          respuesta
+        } header: { Text("Su enlace") } footer: { Text("Pega el enlace que te haya mandado. Os veréis los minutos de la semana y cuánto os parecéis.") }
+        if let mio = modelo.amigos?.codigo, let url = URL(string: "https://escuchas-seven.vercel.app/#amigo/\(mio)") {
+          Section {
+            ShareLink(item: url, message: Text("Añádeme en Escuchas")) { Label("Compartir mi enlace", systemImage: "square.and.arrow.up") }
+          } header: { Text("El tuyo") } footer: { Text("Quien lo abra podrá pedirte ser tu amigo. Tú decides si aceptas.") }
+        }
+      }
+      .navigationTitle("Añadir amigo").navigationBarTitleDisplayMode(.inline)
+      .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cerrar", systemImage: "xmark") { cerrar() } } }
+    }
+    .presentationDetents([.medium, .large])
+    .preferredColorScheme(Colores.comun.paleta.esquema)
+    .onChange(of: navegador.invitacion, initial: true) { if let c = navegador.invitacion { texto = c } }
+    .task(id: codigo) { await mirar() }
+  }
+
+  @ViewBuilder private var respuesta: some View {
+    switch estado {
+    case .nada: if !texto.isEmpty, codigo == nil { Text("Eso no es un enlace de Escuchas.").foregroundStyle(.secondary) }
+    case .mirando, .pidiendo: ProgressView()
+    case .dicho(let que): Text(que)
+    case .hallado(let nombre, let foto):
+      HStack(spacing: 12) {
+        Foto(url: foto, simbolo: "person.fill").frame(width: 48, height: 48).clipShape(.circle)
+        Text(nombre).font(.headline)
+        Spacer(minLength: 0)
+        Button { Task { await pedir(nombre) } } label: { Text("Añadir").foregroundStyle(Color.sobreAcento) }.buttonStyle(.glassProminent).tint(.acento)
+      }
+    }
+  }
+
+  private func mirar() async {
+    guard let codigo else { return estado = .nada }
+    estado = .mirando
+    do {
+      let x = try await Nube.deQuien(codigo: codigo)
+      guard !Task.isCancelled else { return }
+      estado = if let x {
+        x.yo ? .dicho("Este es tu propio enlace.") : x.amigos ? .dicho("\(x.nombre) y tú ya sois amigos.") : .hallado(x.nombre, foto: URL(string: x.foto))
+      } else { .dicho("Este enlace ya no vale. Pídele el nuevo.") }
+    } catch {
+      if !Task.isCancelled { estado = .dicho(error.localizedDescription) }
+    }
+  }
+
+  private func pedir(_ nombre: String) async {
+    guard let codigo else { return }
+    estado = .pidiendo
+    do {
+      let ya = try await Nube.pedirAmistad(codigo: codigo)
+      estado = .dicho(ya ? "¡Ya sois amigos!" : "Petición mandada. Cuando \(nombre) te acepte, os veréis aquí.")
+      await modelo.cargarAmigos()
+    } catch { estado = .dicho(error.localizedDescription) }
+  }
+}
+
 // MARK: Cara a cara
 
 /// Una pregunta de la semana: quién de los dos gana.
@@ -146,6 +234,8 @@ struct AmigoPantalla: View {
   let id: String
   @State private var afinidad: Afinidad?
   @State private var comparado = false
+  @State private var quitando = false
+  @Environment(\.dismiss) private var volver
 
   var body: some View {
     ScrollView {
@@ -163,10 +253,19 @@ struct AmigoPantalla: View {
           } else {
             ProgressView("Comparando vuestros gustos…").frame(maxWidth: .infinity).padding(.vertical, 30)
           }
+          Button("Quitar a \(a.nombre) de tus amigos", role: .destructive) { quitando = true }
+            .buttonStyle(.glass).frame(maxWidth: .infinity)
+            .confirmationDialog("¿Quitar a \(a.nombre) de tus amigos?", isPresented: $quitando, titleVisibility: .visible) {
+              Button("Quitar", role: .destructive) { Task { if await modelo.quitar(a) { volver() } } }
+            } message: { Text("Tampoco te verá a ti. Para volver a ser amigos, uno tendrá que pedírselo al otro.") }
           Creditos()
         }
         .padding(.horizontal, 18).padding(.vertical, 12)
         .task { await comparar(a) }
+      } else if modelo.amigos != nil {
+        ContentUnavailableView("Ya no sois amigos", systemImage: "person.slash")
+      } else {
+        ProgressView().controlSize(.large).frame(maxWidth: .infinity).padding(.vertical, 160)
       }
     }
     .fondo(deFoto: modelo.amigos?.amigos.first { $0.id == id }.flatMap { URL(string: $0.foto) })

@@ -10,9 +10,12 @@ export async function leerBitacora(): Promise<Llamada[]> {
   const b = await get(BITACORA);
   return b ? (JSON.parse(b.texto()) as Llamada[]) : [];
 }
+/** Las llamadas sin vuelta, como mucho una cada 10 minutos: cualquiera puede llamar, y cada apunte gasta una escritura. */
+const ENTRE_VACIAS = 10 * 60_000;
 export async function apuntarLlamada(l: Llamada): Promise<void> {
   try {
     const xs = await leerBitacora();
+    if (!l.vuelta && l.t - (xs.at(-1)?.t ?? 0) < ENTRE_VACIAS) return;
     await put(BITACORA, JSON.stringify([...xs, l].slice(-200)));
   } catch (e) { console.error('bitácora', e); }
 }

@@ -19,7 +19,8 @@ final class Generos {
 
   private init() { datos = (try? JSONDecoder().decode(Guardado.self, from: Data(contentsOf: Self.fichero))) ?? Guardado() }
 
-  /// Lo que pesa cada género en un periodo, según los minutos de sus artistas. `nil` si no se ha podido saber.
+  /// Lo que pesa cada género en un periodo, según los minutos de sus artistas. Vacío si de esos artistas no hay géneros
+  /// apuntados; `nil` si no se ha podido preguntar.
   func pesos(_ c: Cuentas, _ r: Resumen, cuantos: Int = 5) async -> [Peso]? {
     let suyos = Array(r.todosLosArtistas.prefix(12))
     var ids: [Int: String] = [:]
@@ -32,7 +33,12 @@ final class Generos {
       }
       for await (a, id) in grupo { ids[a] = id }
     }
-    if !Demo.activa { try? await mirar(Array(ids.values)) }
+    var falla = false
+    if !Demo.activa {
+      do { try await mirar(Array(ids.values)) } catch { falla = true }
+      // Sin saber quiénes son en Spotify no se ha llegado a preguntar por ninguno.
+      if ids.isEmpty, !suyos.isEmpty { falla = true }
+    }
     var suma: [String: Double] = [:], total = 0.0
     for p in suyos {
       let g = Demo.activa ? Demo.generos(c.artista(p)) : ids[p.indice].flatMap { datos.de[$0]?.g } ?? []
@@ -42,7 +48,7 @@ final class Generos {
       let reparto = g.indices.map { 1 / Double($0 + 1) }, entero = reparto.reduce(0, +)
       for (nombre, parte) in zip(g, reparto) { suma[nombre, default: 0] += Double(p.ms) * parte / entero }
     }
-    guard total > 0 else { return nil }
+    guard total > 0 else { return falla ? nil : [] }
     return suma.map { Peso(nombre: $0.key, parte: $0.value / total) }.sorted { ($1.parte, $0.nombre) < ($0.parte, $1.nombre) }.prefix(cuantos).map(\.self)
   }
 

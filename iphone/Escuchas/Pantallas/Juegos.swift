@@ -121,10 +121,12 @@ struct EdadPantalla: View {
         } else {
           ProgressView("Mirando de qué año es tu música…").controlSize(.large).frame(maxWidth: .infinity).padding(.vertical, 160)
         }
+      } else {
+        SinDatos()
       }
     }
     .fondoEscuchas().navigationTitle("Edad musical").navigationBarTitleDisplayMode(.inline)
-    .task(id: intento) {
+    .task(id: "\(intento) \(modelo.cuentas == nil)") {
       guard edad == nil, let c = modelo.cuentas else { return }
       falla = false
       let e = await Fechas.comun.edad(c, c.todo, anio: c.hoy.anio)
@@ -162,10 +164,12 @@ struct BatallaPantalla: View {
           }
         }
         .padding(18)
+      } else {
+        SinDatos()
       }
     }
     .fondoEscuchas().navigationTitle("Batalla").navigationBarTitleDisplayMode(.inline)
-    .onChange(of: deAnios, initial: true) { elegir() }
+    .onChange(of: "\(deAnios) \(modelo.cuentas == nil)", initial: true) { elegir() }
     .task(id: Cartelera(uno: uno, otro: otro, pelea: pelea)) { await pelear() }
   }
 

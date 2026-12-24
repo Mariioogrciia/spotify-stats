@@ -117,6 +117,8 @@ struct AparatosPantalla: View {
             Text("El aparato solo lo dice el zip de Spotify: lo que has escuchado después de pedirlo no cuenta aquí.").font(.footnote).foregroundStyle(Color.apagado)
           } else if mirado {
             ContentUnavailableView("No se sabe", systemImage: "hifispeaker.and.homepod", description: Text("De este periodo no hay datos de tus aparatos."))
+          } else {
+            ProgressView("Mirando dónde escuchas…").controlSize(.large).frame(maxWidth: .infinity).padding(.vertical, 120)
           }
         }
         .padding(.horizontal, 18).padding(.vertical, 12)

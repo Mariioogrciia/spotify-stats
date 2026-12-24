@@ -274,7 +274,7 @@ struct Ranking: View {
     }
     .task(id: modelo.cuentas?.todo.ms) { cambios = await modelo.cuentas?.cambios(periodo) }
     .listStyle(.plain).scrollContentBackground(.hidden).fondoEscuchas()
-    .navigationTitle(deArtistas ? "Tu cartel" : "Tus canciones").navigationSubtitle(periodo.nombre)
+    .navigationTitle(deArtistas ? "Tu cartel" : "Tus canciones").navigationSubtitle(periodo.nombre).navigationBarTitleDisplayMode(.inline)
   }
 }
 

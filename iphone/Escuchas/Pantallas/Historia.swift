@@ -122,6 +122,8 @@ struct HistoriaWrapped: View {
         .padding(.horizontal, 26).padding(.bottom, 8)
       }
     }
+    // Las páginas no se desplazan: con la letra más grande del iPhone, el texto se salía.
+    .dynamicTypeSize(...DynamicTypeSize.xLarge)
     .foregroundStyle(fondo.letra)
     .environment(\.colorScheme, fondo.clara ? .light : .dark)
     .sensoryFeedback(.impact(weight: .light), trigger: pagina)
@@ -219,7 +221,7 @@ struct HistoriaWrapped: View {
     // Los géneros tardan unos segundos la primera vez: se piden ya y su página los espera.
     Task {
       let g = await Generos.comun.pesos(c, d.resumen)
-      withAnimation(.smooth) { (generos, sinGeneros) = (g, g == nil) }
+      withAnimation(.smooth) { (generos, sinGeneros) = (g, g?.isEmpty ?? true) }
       let p = await Poster.hacer(d, repaso, generos: g)
       withAnimation(.smooth) { poster = p }
     }

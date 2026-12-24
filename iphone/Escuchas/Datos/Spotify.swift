@@ -27,7 +27,7 @@ struct DiscoGuardado: Decodable, Sendable { let album: Disco }
 
 struct Sonando: Codable, Sendable { let is_playing: Bool, progress_ms: Int?, item: Tema? }
 
-enum Plazo: String, CaseIterable, Identifiable, Sendable {
+enum Plazo: String, Codable, CaseIterable, Identifiable, Sendable {
   case corto = "short_term", medio = "medium_term", largo = "long_term"
   var id: Self { self }
   var nombre: LocalizedStringResource {
@@ -151,8 +151,13 @@ enum Spotify {
     let url = URL(string: "https://api.spotify.com/v1/\(ruta)")!.appending(queryItems: q.map { .init(name: $0, value: $1) })
     // Lo que suena cambia a cada momento: nunca vale una respuesta guardada.
     var p = URLRequest(url: url, cachePolicy: grupo.hasPrefix("me/player") ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy)
-    p.setValue("Bearer \(try await Sesion.comun.token())", forHTTPHeaderField: "Authorization")
-    let (d, r) = try await URLSession.shared.data(for: p)
+    let token = try await Sesion.comun.token()
+    p.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+    var (d, r) = try await URLSession.shared.data(for: p)
+    if (r as? HTTPURLResponse)?.statusCode == 401 {
+      p.setValue("Bearer \(try await Sesion.comun.token(enVezDe: token))", forHTTPHeaderField: "Authorization")
+      (d, r) = try await URLSession.shared.data(for: p)
+    }
     let http = r as? HTTPURLResponse
     switch http?.statusCode ?? 0 {
     case 200: return d

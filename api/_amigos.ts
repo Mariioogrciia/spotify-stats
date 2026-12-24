@@ -173,11 +173,12 @@ export function semanaDe(diario: Apunte[], ahora: number, tz: number, base: Base
   const porCancion = new Map<string, { nombre: string; artista: string; veces: number }>();
   const conMusica = new Set<number>();
   let escuchas = 0, madruga: number | null = null, trasnocha: number | null = null;
-  for (const x of diario) {
+  for (const [i, x] of diario.entries()) {
     const t = local(x.f), d = Math.floor(t / DIA);
     conMusica.add(d);
     if (d < lunes || d > diaHoy) continue;
-    dias[d - lunes] += (x.m ?? x.d) / 60_000;
+    // Como en la app y en _resumen.ts: suma lo que dura o, si la siguiente empezó antes, hasta ahí. Las saltadas no cuentan enteras.
+    dias[d - lunes] += (x.m ?? Math.max(0, Math.min(x.d, i ? x.f - diario[i - 1].f : Infinity))) / 60_000;
     if (x.m !== undefined) continue; // las saltadas suman sus minutos, pero no cuentan como escucha
     escuchas++;
     const ka = x.a.toLocaleLowerCase('es');

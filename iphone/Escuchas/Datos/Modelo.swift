@@ -117,8 +117,13 @@ struct PorSubir: Sendable {
 @MainActor @Observable
 final class Modelo {
   static let comun = Modelo()
+  private static let claveCaducada = "sesionCaducada"
+  /// De quién es lo que hay guardado en este iPhone.
+  private static let claveCuenta = "cuentaSpotify"
 
-  private(set) var dentro = Sesion.comun.abierta || Demo.activa
+  private(set) var dentro = Sesion.comun.abierta || UserDefaults.standard.bool(forKey: Modelo.claveCaducada) || Demo.activa
+  /// Spotify ha retirado el permiso (lo hace a los seis meses). Se sigue viendo lo de este iPhone hasta volver a entrar.
+  private(set) var caducada = !Sesion.comun.abierta && UserDefaults.standard.bool(forKey: Modelo.claveCaducada)
   private(set) var cuentas: Cuentas?
   private(set) var usuario: Usuario?
   private(set) var sonando: Sonando? { didSet { sonandoDe = .now } }
@@ -150,26 +155,73 @@ final class Modelo {
   @ObservationIgnored private var ultimaMirada = Date.distantPast
   @ObservationIgnored private var ultimaSuma = Date.distantPast
   @ObservationIgnored private var playlistsDe = Date.distantPast
+  @ObservationIgnored private var topsDe: [Plazo: Date] = [:]
 
   // MARK: Sesión
 
   func entrar(_ entrada: Sesion.Entrada, vuelta: URL) async throws {
     try await Sesion.comun.acabar(entrada, vuelta: vuelta)
+    try await comprobarCuenta()
+    let volvia = caducada
+    caducada = false
+    UserDefaults.standard.removeObject(forKey: Self.claveCaducada)
     (dentro, faltaPermiso, playlistsDe) = (true, !Sesion.comun.leePlaylists, .distantPast)
     Estanteria.comun.reiniciar()
+    if volvia { Task { await refrescar(forzar: true) } }
+  }
+
+  /// Si entra otra cuenta de Spotify, lo guardado en este iPhone es de otra persona: se borra antes de seguir.
+  private func comprobarCuenta() async throws {
+    let antes = UserDefaults.standard.string(forKey: Self.claveCuenta)
+    let yo: Usuario
+    do { yo = try await Spotify.yo() } catch {
+      guard caducada || antes != nil else { return }
+      // Sin saber quién es, no se arriesga a mezclar a dos personas.
+      Sesion.comun.cerrar()
+      revisarSesion()
+      throw error
+    }
+    if antes.map({ $0 != yo.id }) ?? caducada {
+      refresco?.cancel()
+      refresco = nil
+      await Diario.comun.borrar()
+      olvidar()
+    }
+    apuntar(yo)
+  }
+
+  private func apuntar(_ yo: Usuario) {
+    usuario = yo
+    UserDefaults.standard.set(yo.id, forKey: Self.claveCuenta)
   }
 
   func salir() {
     refresco?.cancel()
     refresco = nil
     Sesion.comun.cerrar()
-    Copia.borrar()
     Task { await Diario.comun.borrar() }
+    olvidar()
+    dentro = false
+  }
+
+  /// Borra de la nube todo lo tuyo y sale. No se puede deshacer.
+  func borrarDatos() async throws {
+    try await Nube.borrarTodo()
+    salir()
+  }
+
+  /// Quita de este iPhone todo lo de la cuenta, menos el diario, que va aparte.
+  private func olvidar() {
+    Copia.borrar()
     Biblioteca.borrar()
     Estanteria.comun.reiniciar()
     PonerEscaparate.parar()
     Escaparate.borrar()
-    UserDefaults.standard.removeObject(forKey: "tarjetaSubida")
+    TopsGuardados.borrar()
+    Capsulas.comun.borrar()
+    for clave in ["tarjetaSubida", "wrappedVisto", "plazoTops", Aciertos.clave, Self.claveCaducada, Self.claveCuenta] {
+      UserDefaults.standard.removeObject(forKey: clave)
+    }
     Fotos.comun.borrar()
     Generos.comun.borrar()
     Fechas.comun.borrar()
@@ -180,12 +232,19 @@ final class Modelo {
     (cuentas, usuario, sonando, amigos, aviso, avisoAmigos) = (nil, nil, nil, nil, nil, nil)
     porSubir = nil
     avisoTops = nil
-    (artistas, canciones, alDia, dentro) = ([:], [:], .distantPast, false)
+    caducada = false
+    (artistas, canciones, topsDe, alDia) = ([:], [:], [:], .distantPast)
     (vivo, ultimaApuntada) = (EnVivo(), 0)
     (anadidas, cruce, avisoPlaylists, leyendo, playlistsDe, faltaPermiso) = (nil, nil, nil, nil, .distantPast, true)
   }
 
-  private func revisarSesion() { if !Sesion.comun.abierta, !Demo.activa, dentro { salir() } }
+  /// La sesión la ha cerrado Spotify, no tú: no se borra nada, que puede haber escuchas que aún no están en la nube.
+  private func revisarSesion() {
+    guard !Sesion.comun.abierta, !Demo.activa, dentro, !caducada else { return }
+    UserDefaults.standard.set(true, forKey: Self.claveCaducada)
+    withAnimation(.smooth) { (caducada, sonando, vivo, aviso) = (true, nil, EnVivo(), nil) }
+    Task { await Isla.quitar() }
+  }
 
   // MARK: Historial
 
@@ -225,10 +284,11 @@ final class Modelo {
       (datos, falta) = (Copia.leer(), porSubir)
       guard datos != nil else {
         if case .success(let xs) = r { _ = await Diario.comun.sumar(xs) }
-        aviso = e.localizedDescription
+        aviso = caducada ? nil : e.localizedDescription
         return
       }
-      aviso = (e as? Nube.Fallo).map { $0.codigo >= 500 } == true
+      // Con la sesión caducada ya hay un aviso propio, con el botón para volver a entrar.
+      aviso = caducada ? nil : (e as? Nube.Fallo).map { $0.codigo >= 500 } == true
         ? "La nube está parada. Ves la copia de este iPhone, y lo nuevo se sigue contando aquí." : e.localizedDescription
     }
     if await calcular(nube: datos, recientes: (try? r.get()) ?? []) {
@@ -295,15 +355,23 @@ final class Modelo {
 
   // MARK: Spotify
 
-  func cargarTops(_ p: Plazo) async {
+  /// Spotify los rehace cada día: los de hace más de seis horas se vuelven a pedir.
+  func cargarTops(_ p: Plazo, forzar: Bool = false) async {
     guard dentro, !Demo.activa else { return }
-    if usuario == nil { usuario = try? await Spotify.yo() }
-    guard artistas[p] == nil || canciones[p] == nil else { return }
+    if topsDe.isEmpty, let g = TopsGuardados.leer() { (artistas, canciones, topsDe) = (g.artistas, g.canciones, g.de) }
+    if usuario == nil, let yo = try? await Spotify.yo() { apuntar(yo) }
+    let hay = artistas[p] != nil && canciones[p] != nil
+    let viejos = (topsDe[p] ?? .distantPast).timeIntervalSinceNow < -6 * 3600
+    guard !hay || forzar || viejos else { return }
     do {
       async let a = Spotify.artistas(p)
       async let c = Spotify.canciones(p)
-      (artistas[p], canciones[p]) = try await (a, c)
-      Fotos.comun.anotar(artistas[p] ?? [])
+      let (deArtistas, deCanciones) = try await (a, c)
+      guard dentro else { return }
+      withAnimation(hay ? Animation.smooth : nil) { (artistas[p], canciones[p]) = (deArtistas, deCanciones) }
+      topsDe[p] = .now
+      Fotos.comun.anotar(deArtistas)
+      TopsGuardados(artistas: artistas, canciones: canciones, de: topsDe).guardar()
       avisoTops = nil
     } catch is CancellationError {
     } catch let e as URLError where e.code == .cancelled {
@@ -311,6 +379,11 @@ final class Modelo {
       avisoTops = error.localizedDescription
     }
     revisarSesion()
+  }
+
+  /// Al volver a la app o al tirar hacia abajo: los que ya se han visto, al día.
+  func renovarTops(forzar: Bool = false) async {
+    for p in Plazo.allCases where artistas[p] != nil { await cargarTops(p, forzar: forzar) }
   }
 
   /// Mira qué suena mientras la app está delante, sin gastar cuota de más.
@@ -396,7 +469,7 @@ final class Modelo {
     leyendo = (0, 0)
     defer { leyendo = nil }
     do {
-      if usuario == nil { usuario = try await Spotify.yo() }
+      if usuario == nil { apuntar(try await Spotify.yo()) }
       guard let yo = usuario?.id else { return }
       let xs = try await Biblioteca.anadidas(yo: yo, hoy: c.hoy) { leyendo = ($0, $1) }
       let cruzadas = await Self.cruzar(c.historial, xs.todas)
@@ -445,12 +518,26 @@ final class Modelo {
     UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: "tarjetaSubida")
   }
 
-  func responder(_ p: Peticion, aceptar: Bool) async {
+  func responder(_ p: Peticion, aceptar: Bool) async { await cambiarAmigos { try await Nube.responder(p, aceptar: aceptar) } }
+
+  /// Devuelve si se ha quitado.
+  func quitar(_ a: Amigo) async -> Bool { await cambiarAmigos { try await Nube.quitar(amigo: a.id) } }
+
+  func enseniar(minutos: Bool) async {
+    amigos?.minutos = minutos
+    if await !cambiarAmigos({ try await Nube.enseniar(minutos: minutos) }) { amigos?.minutos = !minutos }
+  }
+
+  @discardableResult
+  private func cambiarAmigos(_ como: @MainActor () async throws -> Void) async -> Bool {
     do {
-      try await Nube.responder(p, aceptar: aceptar)
+      try await como()
       await cargarAmigos()
+      return true
     } catch {
       avisoAmigos = error.localizedDescription
+      revisarSesion()
+      return false
     }
   }
 }

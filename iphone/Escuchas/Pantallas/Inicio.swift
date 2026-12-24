@@ -30,6 +30,7 @@ struct Inicio: View {
       ScrollView {
         if let c = modelo.cuentas, !c.historial.estaVacio {
           VStack(spacing: 30) {
+            if modelo.caducada { SesionCaducada() }
             // Con historial en pantalla, un fallo al ponerlo al día no puede quedarse callado.
             if let aviso = modelo.aviso {
               Label(aviso, systemImage: "exclamationmark.triangle").font(.footnote.weight(.semibold)).frame(maxWidth: .infinity, alignment: .leading)
@@ -61,7 +62,10 @@ struct Inicio: View {
         }
       }
       .rutas(espacio)
-      .refreshable { await modelo.refrescar(forzar: true) }
+      .refreshable {
+        await modelo.refrescar(forzar: true)
+        if parte == .tops { await modelo.renovarTops(forzar: true) }
+      }
       .task { await modelo.cargarTops(.corto) }
       .sheet(isPresented: $ajustes) { Ajustes() }
     }
@@ -194,6 +198,29 @@ private struct Ajustes: View {
   @Environment(Modelo.self) private var modelo
   @Environment(\.dismiss) private var cerrar
   @State private var saliendo = false
+  @State private var borrando = false
+  @State private var ocupado = false
+  @State private var fallo: String?
+
+  /// Lo que se pierde al salir.
+  private var alSalir: String {
+    let nube = modelo.porSubir == nil && modelo.aviso == nil && !modelo.caducada
+      ? "Tu historial sigue guardado en la nube de Escuchas."
+      : "Ahora mismo la nube puede no tener todo lo de este iPhone: si sales, lo que falte se pierde."
+    let n = Capsulas.comun.todas.count
+    return n == 0 ? nube : "\(nube) \(n == 1 ? "Tu cápsula del tiempo solo está en este iPhone y se borra." : "Tus \(n) cápsulas del tiempo solo están en este iPhone y se borran.")"
+  }
+
+  private func borrar() {
+    ocupado = true
+    Task {
+      defer { ocupado = false }
+      do {
+        try await modelo.borrarDatos()
+        cerrar()
+      } catch { fallo = error.localizedDescription }
+    }
+  }
 
   var body: some View {
     NavigationStack {
@@ -206,6 +233,7 @@ private struct Ajustes: View {
         }
         Section("Colores") { SelectorPaleta() }
         SeccionAvisos()
+        SeccionFondo()
         Section("Pídeselo a Siri") {
           Label("«¿Cuánto he escuchado hoy en Escuchas?»", systemImage: "clock")
           Label("«¿Cómo va mi racha en Escuchas?»", systemImage: "flame")
@@ -219,18 +247,82 @@ private struct Ajustes: View {
           Button("Cerrar sesión", role: .destructive) { saliendo = true }
             .confirmationDialog("¿Cerrar la sesión en este iPhone?", isPresented: $saliendo, titleVisibility: .visible) {
               Button("Cerrar sesión", role: .destructive) { cerrar(); modelo.salir() }
-            } message: {
-              Text(modelo.porSubir == nil && modelo.aviso == nil
-                ? "Tu historial sigue guardado en la nube de Escuchas."
-                : "Ahora mismo la nube no tiene todo lo de este iPhone: si sales, lo que falte se pierde.")
+            } message: { Text(alSalir) }
+        }
+        Section {
+          Button(role: .destructive) { borrando = true } label: {
+            HStack {
+              Text("Borrar todos mis datos")
+              if ocupado { Spacer(); ProgressView() }
             }
+          }
+          .disabled(ocupado)
+          .confirmationDialog("¿Borrar todos tus datos de Escuchas?", isPresented: $borrando, titleVisibility: .visible) {
+            Button("Borrar todo", role: .destructive, action: borrar)
+          } message: {
+            Text("Se borran de la nube tu historial, tus amigos y el permiso para contar con la app cerrada, y se cierra la sesión en este iPhone. No se puede deshacer.")
+          }
+        } footer: {
+          Text("Si también usas la web de Escuchas, borra allí tu historial: guarda su propia copia y volvería a subirla.")
         }
       }
       .navigationTitle("Cuenta").navigationBarTitleDisplayMode(.inline)
       .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Hecho", systemImage: "checkmark") { cerrar() } } }
+      .alert("No se han podido borrar", isPresented: .constant(fallo != nil), presenting: fallo) { _ in
+        Button("Vale") { fallo = nil }
+      } message: { Text($0) }
     }
     .presentationDetents([.medium, .large])
     .preferredColorScheme(Colores.comun.paleta.esquema)
+  }
+}
+
+/// Que la nube apunte lo que suena aunque no se abra la app. Pide otra llave a Spotify, solo para eso.
+private struct SeccionFondo: View {
+  @Environment(\.webAuthenticationSession) private var autenticar
+  @State private var estado: Fondo?
+  @State private var ocupado = false
+  @State private var parando = false
+  @State private var aviso: String?
+
+  var body: some View {
+    Section {
+      if let e = estado {
+        if !e.disponible {
+          Text("Ahora mismo no está disponible.").foregroundStyle(.secondary)
+        } else if e.activo {
+          LabeledContent("Activo, miró por última vez") { if let v = e.visto, v > 0 { Text(Date(timeIntervalSince1970: v / 1000), format: .relative(presentation: .named)) } }
+          Button("Dejar de contar", role: .destructive) { parando = true }.disabled(ocupado)
+            .confirmationDialog("¿Dejar de contar con la app cerrada?", isPresented: $parando, titleVisibility: .visible) {
+              Button("Dejar de contar", role: .destructive) { hacer { try await Nube.apagarFondo(); estado = try await Nube.fondo() } }
+            } message: { Text("Spotify solo recuerda tus 50 últimas canciones: lo que suene de más entre una visita y otra se pierde.") }
+        } else {
+          Button(e.caducada == true ? "Volver a activarlo" : "Contar aunque no abra Escuchas") { hacer(activar) }.disabled(ocupado)
+        }
+      } else if aviso == nil { ProgressView() }
+      if let aviso { Label(aviso, systemImage: "exclamationmark.triangle").font(.footnote) }
+    } header: {
+      Text("Con la app cerrada")
+    } footer: {
+      Text(estado?.caducada == true
+        ? "Se dejó de contar: Spotify retira el permiso a los seis meses."
+        : "La nube mira cada hora lo último que ha sonado en tu Spotify y lo apunta. Para eso guarda, cifrado, un permiso tuyo que puedes quitar cuando quieras.")
+    }
+    .task { if !Demo.activa { hacer { estado = try await Nube.fondo() } } }
+  }
+
+  private func activar() async throws {
+    guard let (entrada, vuelta) = try await autenticar.pasarPorSpotify() else { return }
+    estado = try await Nube.activarFondo(try await Sesion.comun.llaveAparte(entrada, vuelta: vuelta))
+  }
+
+  private func hacer(_ que: @escaping @MainActor () async throws -> Void) {
+    guard !ocupado else { return }
+    (ocupado, aviso) = (true, nil)
+    Task {
+      defer { ocupado = false }
+      do { try await que() } catch { aviso = error.localizedDescription }
+    }
   }
 }
 

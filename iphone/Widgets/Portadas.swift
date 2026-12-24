@@ -13,7 +13,7 @@ struct ProveedorPortadas: TimelineProvider {
 
   /// La app avisa cuando hay algo nuevo; a medianoche cambia el día señalado.
   func getTimeline(in context: Context, completion: @escaping (Timeline<Expuesta>) -> Void) {
-    let manana = Calendar.current.startOfDay(for: .now + 86_400 + 7200), datos = Escaparate.leer()
+    let manana = Reloj.medianoche(), datos = Escaparate.leer()
     completion(Timeline(entries: [.init(date: .now, datos: datos), .init(date: manana, datos: datos)], policy: .atEnd))
   }
 }

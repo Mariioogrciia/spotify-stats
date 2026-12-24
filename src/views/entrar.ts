@@ -1,4 +1,5 @@
 // Entrar: la portada de la app sin sesión. Un cartel con lo que vas a ver y el botón para entrar con Spotify.
+import { enApp } from '../amigos';
 import { clavePropia, redirectUri } from '../auth';
 import { pieAutor } from '../autor';
 import { marca } from '../logo';
@@ -15,6 +16,8 @@ const punto = '<span class="dot" aria-hidden="true"></span>';
  */
 export function pintarEntrar(app: HTMLElement, { conClientId, error, reintentar = false }: { conClientId: boolean; error?: unknown; reintentar?: boolean }) {
   const propia = !!clavePropia();
+  // Con el enlace de un amigo en un iPhone, quien ya tiene la app no necesita entrar aquí.
+  const enlaceApp = enApp(location.hash.match(/^#amigo\/(\w+)$/)?.[1]?.toLowerCase() ?? '');
   app.innerHTML = `
     <header class="top"><a class="brand" href="${esNativa ? '#' : esc(redirectUri())}">${marca}</a></header>
     <main class="entrar">
@@ -24,7 +27,7 @@ export function pintarEntrar(app: HTMLElement, { conClientId, error, reintentar 
           <p>Tus artistas y canciones de las últimas 4 semanas, de 6 meses y del último año, y lo que suena ahora. Sin esperar a diciembre.</p>
           ${error ? avisoHtml(error, { donde: 'cuenta', reintentar }) : ''}
           ${reintentar ? '' : conClientId ? `
-          <div class="actions"><button class="btn btn-ink" type="button" data-action="login">CONTINUAR CON SPOTIFY ${icon('out')}</button></div>
+          <div class="actions"><button class="btn btn-ink" type="button" data-action="login">CONTINUAR CON SPOTIFY ${icon('out')}</button>${enlaceApp ? `<a class="btn btn-line" href="${enlaceApp}">ABRIR EN LA APP</a>` : ''}</div>
           <p class="entrar-nota">Entras en la web de Spotify. Aquí no hay contraseñas. Tu historial se guarda en la nube de Escuchas para verlo en todos tus dispositivos, y el dueño de la app puede consultarlo. La nube apunta cada hora lo que escuchas aunque no abras la app; se quita en Historial.</p>` : `
           <div class="actions"><a class="btn btn-ink" href="#tu-clave">CONECTAR CON MI CLAVE ${icon('out')}</a></div>
           <p class="entrar-nota">Para entrar, crea en un minuto tu app en developer.spotify.com y pega aquí su Client ID. Te guiamos paso a paso.</p>`}

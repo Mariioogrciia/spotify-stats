@@ -69,7 +69,8 @@ struct Mundo {
   ) {
     (self.forma, self.aire, self.lema) = (forma, aire, lema)
     (portada, cifras, dias, artista, canciones) = orden
-    // Se alternan claros y oscuros. `claro` y `oscuro`: el color que destaca sobre cada uno.
+    // Se alternan claros y oscuros. `claro` y `oscuro`: el color que destaca sobre cada uno, con un
+    // contraste de 3,3 como poco en los dos extremos del degradado.
     fondos = xs.enumerated().map { i, x in
       Fondo(a: .fijo(x.0), b: .fijo(x.1), clara: i % 2 == 0, acento: .fijo(i % 2 == 0 ? claro : oscuro))
     }
@@ -83,25 +84,25 @@ struct Mundo {
   }
 
   private static let anio = Mundo(
-    .destello, .estalla, "Doce meses en un disco.", (0, 2, 0, 0, 2), claro: 0xD42A24, oscuro: 0xFFC72C,
+    .destello, .estalla, "Doce meses en un disco.", (0, 2, 0, 0, 2), claro: 0x991E1A, oscuro: 0xFFC72C,
     [(0xFFC72C, 0xFFDB7A), (0x17154A, 0x2D2570), (0xFF7AB6, 0xFFA3CB), (0x2138D9, 0x17154A)])
 
   private static let meses: [Mundo] = [
     .init(.copo, .cae, "Frío fuera, música dentro.", (2, 0, 1, 1, 0), claro: 0x2443FF, oscuro: 0xBFE3FF,
       [(0xBFE3FF, 0x8CC8FF), (0x0B2A5B, 0x17508F), (0xE8F5FF, 0xB9DCF7), (0x123C7A, 0x0A1F4A)]),
-    .init(.corazon, .sube, "Corto, pero intenso.", (1, 1, 2, 0, 1), claro: 0xD6174F, oscuro: 0xFFB0CD,
+    .init(.corazon, .sube, "Corto, pero intenso.", (1, 1, 2, 0, 1), claro: 0x9C113A, oscuro: 0xFFB0CD,
       [(0xFF9EC4, 0xFF7AB6), (0x8E0F3C, 0xB51B40), (0xFFD3E2, 0xFFB0CD), (0x5A0A33, 0x9A1250)]),
     .init(.trebol, .viento, "Aires nuevos.", (0, 2, 1, 2, 2), claro: 0x0B7A53, oscuro: 0xCBEE8A,
       [(0xB8F2C8, 0x7FE0A0), (0x0B4A3A, 0x0F6B4F), (0xE9FBC9, 0xCBEE8A), (0x073B4C, 0x0E5E6F)]),
-    .init(.gota, .cae, "Canciones mil.", (2, 1, 0, 1, 1), claro: 0x5B3DF5, oscuro: 0xBDE8FF,
+    .init(.gota, .cae, "Canciones mil.", (2, 1, 0, 1, 1), claro: 0x4A31C6, oscuro: 0xBDE8FF,
       [(0xC9C2FF, 0xA99BFF), (0x2B1B6B, 0x4A2FA8), (0xBDE8FF, 0x93CDF5), (0x16324F, 0x27527D)]),
     .init(.flor, .flota, "En plena flor.", (1, 0, 2, 2, 0), claro: 0xC2246B, oscuro: 0xFFE08A,
       [(0xFFC4DD, 0xFFE08A), (0x0F5132, 0x1B7A48), (0xFFF0A8, 0xFFD24D), (0x7A1248, 0xB0226C)]),
-    .init(.sol, .flota, "Ya huele a verano.", (2, 2, 0, 0, 2), claro: 0xC43E05, oscuro: 0xFFD24D,
+    .init(.sol, .flota, "Ya huele a verano.", (2, 2, 0, 0, 2), claro: 0xB03805, oscuro: 0xFFD24D,
       [(0xFFD24D, 0xFFB238), (0xA8370B, 0x8E2A08), (0xFFE9A3, 0xFFC861), (0x0B3C5D, 0x14608F)]),
-    .init(.estrellaDeMar, .sube, "Con sabor a sal.", (0, 0, 2, 1, 1), claro: 0xC93A1C, oscuro: 0xFFE3A8,
+    .init(.estrellaDeMar, .sube, "Con sabor a sal.", (0, 0, 2, 1, 1), claro: 0xB13319, oscuro: 0xFFE3A8,
       [(0x8DEBE3, 0x5CD0DC), (0x064663, 0x0A6E8A), (0xFFE3A8, 0xFFC98A), (0x043A54, 0x0B5C7A)]),
-    .init(.confeti, .estalla, "De fiesta en fiesta.", (1, 2, 1, 2, 0), claro: 0x7B1FE0, oscuro: 0x3DF5C4,
+    .init(.confeti, .estalla, "De fiesta en fiesta.", (1, 2, 1, 2, 0), claro: 0x761ED7, oscuro: 0x3DF5C4,
       [(0xFF8FD0, 0xFFB35C), (0x3B0A63, 0x6A1B9A), (0xFFF06B, 0xFFD13B), (0x14063A, 0x3A1078)]),
     .init(.hexagono, .flota, "Vuelta a la rutina.", (0, 1, 1, 0, 2), claro: 0xB51F1A, oscuro: 0xFFC72C,
       [(0xFFC72C, 0xFFB400), (0x1C2FB8, 0x2443FF), (0xFFE9C2, 0xFFD08F), (0xA31A16, 0xC4271F)]),
@@ -109,7 +110,7 @@ struct Mundo {
       [(0xFF9A3D, 0xFFB35C), (0x1A0B2E, 0x3A1655), (0xC9F25E, 0xA4DB3A), (0x2A0E0A, 0x5E1E0B)]),
     .init(.hoja, .viento, "Para poner en bucle bajo la manta.", (1, 1, 0, 1, 0), claro: 0x8E2F12, oscuro: 0xF0B46A,
       [(0xF0B46A, 0xE0985A), (0x4A1D12, 0x73311B), (0xF7DFB5, 0xEBC27E), (0x23321F, 0x3E5434)]),
-    .init(.estrella, .cae, "Y que no pare la fiesta.", (0, 2, 2, 0, 2), claro: 0xB3141F, oscuro: 0xFFD24D,
+    .init(.estrella, .cae, "Y que no pare la fiesta.", (0, 2, 2, 0, 2), claro: 0xAC131E, oscuro: 0xFFD24D,
       [(0xFFB3AE, 0xFF938C), (0x0B3D2E, 0x13603F), (0xF3E6C8, 0xE8CF95), (0x7C0F1B, 0xA81D2A)]),
   ]
 }

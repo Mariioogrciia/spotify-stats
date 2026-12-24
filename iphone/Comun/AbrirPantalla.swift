@@ -1,4 +1,6 @@
 import AppIntents
+import Foundation
+import Nucleo
 import Observation
 
 /// A dónde se puede ir desde Siri, un widget o el Centro de control.
@@ -17,14 +19,20 @@ final class Navegador {
 
   var pestana = Pantalla.inicio
   var wrapped = false
+  /// El código del enlace de un amigo, hasta que Amigos lo enseña.
+  var invitacion: String?
 
   func ir(a pantalla: Pantalla) {
     wrapped = pantalla == .wrapped
     if pantalla != .wrapped { pestana = pantalla }
   }
 
-  /// `com.mariioogrciia.escuchas://ir/historial`, desde los widgets.
+  /// `com.mariioogrciia.escuchas://ir/historial`, desde los widgets, o `…://amigo/<código>`, desde la web.
   func abrir(_ url: URL) {
+    if url.host() == "amigo", let codigo = codigoDeAmigo(url.absoluteString) {
+      invitacion = codigo
+      ir(a: .amigos)
+    }
     if url.host() == "ir", let p = Pantalla(rawValue: url.lastPathComponent) { ir(a: p) }
   }
 }

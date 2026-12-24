@@ -28,6 +28,13 @@ struct FichasPantalla: View {
     _visible = State(initialValue: f.en)
   }
 
+  private func nombre(_ k: Int) -> String {
+    guard let h = modelo.cuentas?.historial else { return "" }
+    let i = fichas.xs[k]
+    if fichas.deArtistas { return h.artistas.indices.contains(i) ? h.artistas[i] : "" }
+    return h.canciones.indices.contains(i) ? h.canciones[i].titulo : ""
+  }
+
   var body: some View {
     let k = visible ?? fichas.en
     GeometryReader { g in
@@ -48,7 +55,7 @@ struct FichasPantalla: View {
       .ignoresSafeArea()
     }
     .fondoEscuchas()
-    .navigationTitle("Nº \(fichas.desde + k + 1)").navigationBarTitleDisplayMode(.inline)
+    .navigationTitle(nombre(k)).navigationSubtitle("Nº \(fichas.desde + k + 1)").navigationBarTitleDisplayMode(.inline)
     .toolbar {
       Button("Compartir", systemImage: "square.and.arrow.up") {
         // El índice puede haber cambiado si el historial se ha recalculado: solo se comparte lo que sigue en él.

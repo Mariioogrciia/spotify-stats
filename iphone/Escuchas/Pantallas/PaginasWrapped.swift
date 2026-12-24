@@ -172,7 +172,7 @@ struct PaginaWrapped: View {
       case .finde: ("party.popper.fill", "de tu música sonó en sábado o domingo")
       case .fiel: ("heart.fill", "de tu música fue de \(r.todosLosArtistas.first.map(c.artista) ?? "tu número uno")")
       case .bucle: ("repeat", "de lo que pusiste fueron las mismas cinco canciones")
-      case .explorador: ("safari.fill", "es lo que cambias: artistas distintos por cada cien canciones")
+      case .explorador: ("safari.fill", "")
       case .impaciente: ("forward.fill", "de las canciones las quitaste antes de medio minuto")
       }
     let pct = { (v: Double) in v.formatted(.percent.precision(.fractionLength(0))) }
@@ -181,7 +181,8 @@ struct PaginaWrapped: View {
       Image(systemName: simbolo == "owl" ? "moon.stars.fill" : simbolo).font(.system(size: 130, weight: .black)).foregroundStyle(fondo.acento)
         .symbolEffect(.bounce, options: .repeat(.periodic(delay: 2.5))).frame(maxWidth: .infinity).modifier(Entra(orden: 0))
       Spacer(minLength: 0)
-      texto(esMes ? "Tu mes ha sido de" : "Tu año ha sido de", x.rasgo.nombre, "El \(pct(x.valor)) \(frase).")
+      texto(esMes ? "Tu mes ha sido de" : "Tu año ha sido de", x.rasgo.nombre, x.rasgo == .explorador
+        ? "Pones \(Int((x.valor * 100).rounded())) artistas distintos por cada cien canciones." : "El \(pct(x.valor)) \(frase).")
       HStack(spacing: 14) {
         medida("Ahora", x.valor, fondo.acento)
         medida("Lo normal en ti", x.normal, fondo.letra.opacity(0.5))
@@ -331,7 +332,7 @@ struct PaginaWrapped: View {
     } else {
       VStack(spacing: 16) {
         if sinGeneros {
-          Text("No se han podido saber tus géneros ahora.")
+          Text(generos == nil ? "No se han podido saber tus géneros ahora." : "De tus artistas no hay géneros apuntados.")
         } else {
           ProgressView().controlSize(.large)
           Text("Buscando tus géneros…")

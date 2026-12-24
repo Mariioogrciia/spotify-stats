@@ -177,7 +177,7 @@ img.art { object-fit: cover; aspect-ratio: 1; }
 .entrar-texto { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
 .entrar h1 { font: 900 104px/0.9 var(--display); color: var(--on-paper); letter-spacing: .005em; }
 .entrar .hero p { max-width: 44ch; }
-.entrar .actions { margin-top: 26px; }
+.entrar .actions { margin-top: 26px; display: flex; flex-wrap: wrap; gap: 10px; }
 .entrar .btn-ink .ico { width: 18px; height: 18px; }
 .entrar-nota { font-size: var(--fs-2) !important; margin-top: 14px !important; }
 .entrar .aviso { margin-top: 22px; }

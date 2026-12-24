@@ -61,11 +61,20 @@ final class Sesion {
     return Entrada(url: url.url!, verificador: verificador, estado: estado)
   }
 
-  func acabar(_ entrada: Entrada, vuelta: URL) async throws {
+  func acabar(_ entrada: Entrada, vuelta: URL) async throws { _ = try await pedir(campos(entrada, vuelta)) }
+
+  /// Otra llave de Spotify, solo para que la nube cuente con la app cerrada. La de este iPhone no se toca: si las dos
+  /// fueran la misma, se pisarían al renovarla.
+  func llaveAparte(_ entrada: Entrada, vuelta: URL) async throws -> [String: String] {
+    guard let rt = try await canjear(campos(entrada, vuelta)).refresh_token else { throw Fallo.rechazada }
+    return ["rt": rt, "cid": cliente]
+  }
+
+  private func campos(_ entrada: Entrada, _ vuelta: URL) throws -> [String: String] {
     let datos = URLComponents(url: vuelta, resolvingAgainstBaseURL: false)?.queryItems ?? []
     func dato(_ n: String) -> String? { datos.first { $0.name == n }?.value }
     guard dato("state") == entrada.estado, let codigo = dato("code") else { throw Fallo.vueltaInvalida }
-    _ = try await pedir(["grant_type": "authorization_code", "code": codigo, "redirect_uri": Self.vuelta, "code_verifier": entrada.verificador])
+    return ["grant_type": "authorization_code", "code": codigo, "redirect_uri": Self.vuelta, "code_verifier": entrada.verificador]
   }
 
   func cerrar() {
@@ -76,9 +85,10 @@ final class Sesion {
   }
 
   /// Un token que vale ahora. Si hay que renovarlo y ya se está haciendo, espera a esa misma renovación.
-  func token() async throws -> String {
+  /// `malo`: uno que se acaba de rechazar aunque por la hora aún valiera.
+  func token(enVezDe malo: String? = nil) async throws -> String {
     guard let llave else { throw Fallo.sinSesion }
-    if llave.caduca > .now { return llave.acceso }
+    if llave.caduca > .now, llave.acceso != malo { return llave.acceso }
     if let renovando { return try await renovando.value }
     guard let renovar = llave.renovar else { cerrar(); throw Fallo.sinSesion }
     let tarea = Task { try await pedir(["grant_type": "refresh_token", "refresh_token": renovar]) }
@@ -87,7 +97,20 @@ final class Sesion {
     return try await tarea.value
   }
 
+  /// Pide la llave de esta app y la guarda.
   private func pedir(_ campos: [String: String]) async throws -> String {
+    let x = try await canjear(campos)
+    // Al renovar, Spotify a veces no devuelve otra llave de renovación: sigue valiendo la de antes.
+    let nueva = Llave(acceso: x.access_token, renovar: x.refresh_token ?? llave?.renovar, caduca: .now + x.expires_in - 60,
+      permisos: x.scope ?? llave?.permisos)
+    llave = nueva
+    Llavero.guardar(nueva)
+    return nueva.acceso
+  }
+
+  private struct Rechazo: Decodable { let error: String? }
+
+  private func canjear(_ campos: [String: String]) async throws -> Respuesta {
     var p = URLRequest(url: URL(string: "https://accounts.spotify.com/api/token")!)
     p.httpMethod = "POST"
     p.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
@@ -98,17 +121,13 @@ final class Sesion {
     let (datos, r) = try await URLSession.shared.data(for: p)
     try Task.checkCancellation()
     switch (r as? HTTPURLResponse)?.statusCode ?? 0 {
-    case 200:
-      let x = try JSONDecoder().decode(Respuesta.self, from: datos)
-      // Al renovar, Spotify a veces no devuelve otra llave de renovación: sigue valiendo la de antes.
-      let nueva = Llave(acceso: x.access_token, renovar: x.refresh_token ?? llave?.renovar, caduca: .now + x.expires_in - 60,
-        permisos: x.scope ?? llave?.permisos)
-      llave = nueva
-      Llavero.guardar(nueva)
-      return nueva.acceso
+    case 200: return try JSONDecoder().decode(Respuesta.self, from: datos)
     case 400, 401:
-      if campos["grant_type"] == "refresh_token" { cerrar(); throw Fallo.sinSesion }
-      throw Fallo.rechazada
+      guard campos["grant_type"] == "refresh_token" else { throw Fallo.rechazada }
+      // Solo `invalid_grant` dice que el permiso ya no vale (a los seis meses, o si se quita en Spotify). Lo demás es un tropiezo.
+      guard (try? JSONDecoder().decode(Rechazo.self, from: datos))?.error == "invalid_grant" else { throw URLError(.badServerResponse) }
+      cerrar()
+      throw Fallo.sinSesion
     default: throw URLError(.badServerResponse)
     }
   }

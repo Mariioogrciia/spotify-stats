@@ -56,8 +56,9 @@ struct Principal: View {
       guard fase == .active else { return }
       // A la vez: lo que suena no espera a que baje el historial.
       async let historial: Void = modelo.refrescar()
+      async let tops: Void = modelo.renovarTops()
       await modelo.seguirSonando()
-      await historial
+      _ = await (historial, tops)
     }
   }
 }

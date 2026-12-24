@@ -16,10 +16,23 @@ struct Amigo: Decodable, Sendable, Identifiable { let id: String, nombre: String
 
 struct Peticion: Decodable, Sendable, Identifiable { let id: String, nombre: String, foto: String }
 
-struct MisAmigos: Decodable, Sendable { let codigo: String, semana: Semana?, amigos: [Amigo], pendientes: [Peticion] }
+/// De quién es un enlace de amigo.
+struct Invitacion: Decodable, Sendable { let nombre: String, foto: String, yo: Bool, amigos: Bool }
 
-/// La nube de Escuchas (la misma de la web). La app nunca borra el historial de la nube, y solo lo sube si se le pide
-/// (ver `Modelo.subirCopia`).
+/// Si la nube apunta lo que suena con la app cerrada.
+struct Fondo: Decodable, Sendable {
+  let disponible: Bool, activo: Bool, caducada: Bool?
+  /// La última vez que miró, en ms desde 1970.
+  let visto: Double?
+}
+
+struct MisAmigos: Decodable, Sendable { let codigo: String, semana: Semana?, amigos: [Amigo], pendientes: [Peticion]
+  /// Si tus amigos ven tus minutos.
+  var minutos: Bool?
+}
+
+/// La nube de Escuchas (la misma de la web). El historial de la nube solo se sube o se borra si se le pide
+/// (ver `Modelo.subirCopia` y `Modelo.borrarDatos`).
 @MainActor
 enum Nube {
   struct Fallo: LocalizedError {
@@ -50,6 +63,40 @@ enum Nube {
     _ = try await pedir("amigos", ["accion": aceptar ? "aceptar" : "rechazar"], metodo: "PUT", cuerpo: JSONEncoder().encode(["id": p.id]))
   }
 
+  /// `nil` si el enlace ya no vale.
+  static func deQuien(codigo: String) async throws -> Invitacion? {
+    do {
+      return try JSONDecoder().decode(Invitacion.self, from: try await pedir("amigos", ["codigo": codigo]).0)
+    } catch let e as Fallo where e.codigo == 404 { return nil }
+  }
+
+  /// Devuelve si ya sois amigos (porque te lo había pedido antes) o hay que esperar a que acepte.
+  static func pedirAmistad(codigo: String) async throws -> Bool {
+    struct Respuesta: Decodable { let estado: String }
+    let (d, _) = try await pedir("amigos", ["accion": "pedir"], metodo: "PUT", cuerpo: JSONEncoder().encode(["codigo": codigo]))
+    return try JSONDecoder().decode(Respuesta.self, from: d).estado == "amigos"
+  }
+
+  static func quitar(amigo id: String) async throws {
+    _ = try await pedir("amigos", ["accion": "quitar"], metodo: "PUT", cuerpo: JSONEncoder().encode(["id": id]))
+  }
+
+  static func enseniar(minutos: Bool) async throws {
+    _ = try await pedir("amigos", ["accion": "minutos"], metodo: "PUT", cuerpo: JSONEncoder().encode(["minutos": minutos]))
+  }
+
+  static func fondo() async throws -> Fondo { try JSONDecoder().decode(Fondo.self, from: try await pedir("fondo").0) }
+
+  /// `llave`: la de `Sesion.llaveAparte`.
+  static func activarFondo(_ llave: [String: String]) async throws -> Fondo {
+    try JSONDecoder().decode(Fondo.self, from: try await pedir("fondo", metodo: "PUT", cuerpo: JSONEncoder().encode(llave)).0)
+  }
+
+  static func apagarFondo() async throws { _ = try await pedir("fondo", metodo: "DELETE") }
+
+  /// Borra de la nube el historial, lo de Amigos y el permiso para contar con la app cerrada. No se puede deshacer.
+  static func borrarTodo() async throws { _ = try await pedir("sync", metodo: "DELETE") }
+
   /// Tu tarjeta de gustos, para que tus amigos se comparen contigo: la misma que sube la web.
   static func subir(tarjeta: Tarjeta) async throws {
     _ = try await pedir("amigos", ["accion": "ficha"], metodo: "PUT", cuerpo: JSONEncoder().encode(["tarjeta": tarjeta.codigo()]))
@@ -60,12 +107,17 @@ enum Nube {
     if !q.isEmpty { url.append(queryItems: q.map { .init(name: $0, value: $1) }) }
     var p = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
     p.httpMethod = metodo
-    p.setValue("Bearer \(try await Sesion.comun.token())", forHTTPHeaderField: "Authorization")
+    let token = try await Sesion.comun.token()
+    p.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
     if let cuerpo {
       p.setValue(tipo, forHTTPHeaderField: "Content-Type")
       p.httpBody = cuerpo
     }
-    let (d, r) = try await URLSession.shared.data(for: p)
+    var (d, r) = try await URLSession.shared.data(for: p)
+    if (r as? HTTPURLResponse)?.statusCode == 401 {
+      p.setValue("Bearer \(try await Sesion.comun.token(enVezDe: token))", forHTTPHeaderField: "Authorization")
+      (d, r) = try await URLSession.shared.data(for: p)
+    }
     let codigo = (r as? HTTPURLResponse)?.statusCode ?? 0
     guard 200..<300 ~= codigo else { throw Fallo(codigo: codigo) }
     return (d, codigo)

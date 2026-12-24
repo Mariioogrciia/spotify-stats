@@ -52,16 +52,34 @@ struct BotonEntrar: View {
     Task {
       defer { entrando = false }
       do {
-        let entrada = try Sesion.comun.empezar()
-        let vuelta = try await autenticar.authenticate(
-          using: entrada.url, callback: .customScheme(Sesion.esquema), additionalHeaderFields: [:])
-        try await modelo.entrar(entrada, vuelta: vuelta)
-      } catch let e as ASWebAuthenticationSessionError where e.code == .canceledLogin {
-        // Ha cerrado la ventana: no es un fallo.
+        if let (entrada, vuelta) = try await autenticar.pasarPorSpotify() { try await modelo.entrar(entrada, vuelta: vuelta) }
       } catch {
         fallo = error.localizedDescription
       }
     }
+  }
+}
+
+extension WebAuthenticationSession {
+  /// Abre la entrada de Spotify. `nil` si se cierra la ventana sin entrar, que no es un fallo.
+  @MainActor func pasarPorSpotify() async throws -> (Sesion.Entrada, URL)? {
+    let entrada = try Sesion.comun.empezar()
+    do {
+      return (entrada, try await authenticate(using: entrada.url, callback: .customScheme(Sesion.esquema), additionalHeaderFields: [:]))
+    } catch let e as ASWebAuthenticationSessionError where e.code == .canceledLogin { return nil }
+  }
+}
+
+/// En Inicio, cuando Spotify retira el permiso.
+struct SesionCaducada: View {
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Label("Tu sesión de Spotify ha caducado", systemImage: "person.crop.circle.badge.exclamationmark").font(.headline)
+      Text("Spotify retira el permiso cada seis meses. Vuelve a entrar para seguir contando: lo que hay en este iPhone no se ha borrado.")
+        .font(.subheadline).foregroundStyle(Color.apagado)
+      BotonEntrar(titulo: "Volver a entrar", letra: .sobreAcento).tint(.acento)
+    }
+    .foregroundStyle(Color.tinta).enTarjeta()
   }
 }
 

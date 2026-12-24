@@ -23,6 +23,7 @@ Variables del proyecto de Vercel: `GOOGLE_PROYECTO` (`id/número` del proyecto d
 código de amigo en `amigos/codigos/<código>.txt`. Los minutos de la semana se sacan al momento del diario de
 `historial/<hash>.bin`. Borrar el historial (DELETE de `api/sync.ts`) borra también lo de amigos.
 
-`recoger.ts` (con `_bitacora.ts`) apunta cada llamada en `fondo/_bitacora.json` (las 200 últimas: quién lo despertó y si dio vuelta) y el
+`recoger.ts` (con `_bitacora.ts`) apunta sus llamadas en `fondo/_bitacora.json` (las 200 últimas: quién lo despertó y si dio vuelta; las que
+no dan vuelta, como mucho una cada 10 minutos, porque cualquiera puede llamar y cada apunte gasta una escritura) y el
 panel de administración la enseña en «Reloj del segundo plano». Además de los crons, la app le da un toque
 (`?de=app`) al abrirse, como mucho cada 20 minutos por dispositivo.
