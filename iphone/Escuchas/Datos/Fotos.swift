@@ -62,12 +62,19 @@ final class Fotos {
     /// Lo que no aparece se vuelve a mirar en una semana.
     var vale: Bool { cuando > .now - (foto == nil ? 7 : 30) * 86_400 }
   }
-  private struct Guardado: Codable { var artistas: [String: Ficha] = [:], portadas: [String: URL] = [:] }
+  private struct Guardado: Codable {
+    var artistas: [String: Ficha] = [:], portadas: [String: URL] = [:]
+    /// Las canciones que no tienen portada, y cuándo se miró. Opcional: los ficheros de antes no lo llevan.
+    var sinPortada: [String: Date]?
+  }
 
   private var datos: Guardado
   private var buscando: [String: Task<Ficha?, Never>] = [:]
   private var guardando: Task<Void, Never>?
-  private let turnos = Turnos(3)
+  private var pidiendo: [String: Task<URL?, Never>] = [:]
+  /// Hasta cuándo no se piden portadas, si Spotify ha dicho que son demasiadas.
+  private var frenadas = Date.distantPast
+  private let turnos = Turnos(3), turnosPortadas = Turnos(4)
   private static let fichero = URL.cachesDirectory.appending(path: "fotos.json")
 
   private init() { datos = (try? JSONDecoder().decode(Guardado.self, from: Data(contentsOf: Self.fichero))) ?? Guardado() }
@@ -119,18 +126,49 @@ final class Fotos {
 
   func portadaSabida(_ id: String) -> URL? { datos.portadas[id] }
 
-  /// oEmbed no pide sesión ni gasta la cuota de la Web API.
+  /// Si hay que preguntar por ella: ni se sabe ya, ni se miró hace menos de una semana y no tenía.
+  func faltaPortada(_ id: String) -> Bool {
+    datos.portadas[id] == nil && id.count == 22 && !Demo.activa && (datos.sinPortada?[id] ?? .distantPast) < .now - 7 * 86_400
+  }
+
+  /// oEmbed no pide sesión ni gasta la cuota de la Web API. Aun así, de cuatro en cuatro y cada una una sola vez.
   func portada(_ id: String) async -> URL? {
     if let ya = datos.portadas[id] { return ya }
-    guard id.count == 22, !Demo.activa,
-      let url = URL(string: "https://open.spotify.com/oembed?url=spotify:track:\(id)"),
-      let (d, _) = try? await URLSession.shared.data(from: url)
+    guard faltaPortada(id) else { return nil }
+    if let t = pidiendo[id] { return await t.value }
+    let t = Task { await pedirPortada(id) }
+    pidiendo[id] = t
+    let foto = await t.value
+    pidiendo[id] = nil
+    return foto
+  }
+
+  private func pedirPortada(_ id: String) async -> URL? {
+    await turnosPortadas.entrar()
+    defer { turnosPortadas.salir() }
+    guard frenadas < .now, let url = URL(string: "https://open.spotify.com/oembed?url=spotify:track:\(id)"),
+      let (d, r) = try? await URLSession.shared.data(from: url), let r = r as? HTTPURLResponse
     else { return nil }
     struct Respuesta: Decodable { let thumbnail_url: URL? }
-    guard let foto = (try? JSONDecoder().decode(Respuesta.self, from: d))?.thumbnail_url else { return nil }
-    datos.portadas[id] = foto
+    switch r.statusCode {
+    case 200:
+      // Lo que no se entiende (la página de entrada de una wifi, por ejemplo) no quiere decir que no tenga portada.
+      guard let x = try? JSONDecoder().decode(Respuesta.self, from: d) else { return nil }
+      apuntar(id, x.thumbnail_url)
+      return x.thumbnail_url
+    case 400, 404: apuntar(id, nil)
+    case 429: frenadas = .now + (r.value(forHTTPHeaderField: "Retry-After").flatMap(Double.init) ?? 60)
+    default: break
+    }
+    return nil
+  }
+
+  private func apuntar(_ id: String, _ portada: URL?) {
+    datos.portadas[id] = portada
+    var sin = datos.sinPortada ?? [:]
+    sin[id] = portada == nil ? Date.now : nil
+    datos.sinPortada = sin
     guardar()
-    return foto
   }
 
   private func guardar() {

@@ -100,7 +100,7 @@ async function leer(nombres: string[], campos?: string[]): Promise<Map<string, D
   const xs = await pedir<{ found?: Documento }[]>('batchGet', { documents: nombres, ...(campos ? { mask: { fieldPaths: campos } } : {}) });
   return new Map(xs.flatMap((x) => (x.found ? [[x.found.name, x.found] as const] : [])));
 }
-const escribir = (writes: Escritura[]) => pedir('commit', { writes });
+const escribir = (writes: Escritura[]) => pedir<{ writeResults: { updateTime: string }[] }>('commit', { writes });
 /** Si un trozo suelto no se puede quitar, solo ocupa sitio: no es motivo para que falle lo demás. */
 const quitarTrozos = async (nombres: string[]) => {
   if (nombres.length) await escribir(nombres.map((x) => ({ delete: x }))).catch((e) => console.error('trozos sueltos', e));
@@ -122,8 +122,14 @@ export async function get(ruta: string): Promise<Fichero | null> {
   throw new Error('El fichero cambia sin parar');
 }
 
-/** Guarda un fichero entero. `si`: solo si sigue siendo el de esa ETag, o solo si no existía (`nuevo`). */
-export async function put(ruta: string, contenido: string | ArrayBuffer | Uint8Array, si?: { etag?: string; nuevo?: boolean }): Promise<void> {
+/** La ETag de un fichero sin leer su contenido, o null si no existe. */
+export const etagDe = async (ruta: string): Promise<string | null> => (await leer([nombre(ruta)], ['v'])).get(nombre(ruta))?.updateTime ?? null;
+
+/**
+ * Guarda un fichero entero y devuelve su ETag nueva. `si`: solo si sigue siendo el de esa ETag, o solo si no existía
+ * (`nuevo`).
+ */
+export async function put(ruta: string, contenido: string | ArrayBuffer | Uint8Array, si?: { etag?: string; nuevo?: boolean }): Promise<string> {
   const b = typeof contenido === 'string' ? Buffer.from(contenido) : contenido instanceof ArrayBuffer ? Buffer.from(contenido) : Buffer.from(contenido.buffer, contenido.byteOffset, contenido.byteLength);
   const n = Math.max(1, Math.ceil(b.length / TROZO));
   const parte = (i: number): Valor => ({ bytesValue: b.subarray(i * TROZO, (i + 1) * TROZO).toString('base64') });
@@ -131,12 +137,14 @@ export async function put(ruta: string, contenido: string | ArrayBuffer | Uint8A
     const antes = (await leer([nombre(ruta)], ['n', 'v'])).get(nombre(ruta));
     if ((si?.nuevo && antes) || (si?.etag && antes?.updateTime !== si.etag)) throw new HaCambiado(ruta);
     const v = randomUUID(), nombres = trozosDe(ruta, v, n);
+    let etag: string;
     try {
       await Promise.all(nombres.map((x, i) => escribir([{ update: { name: x, fields: { d: parte(i + 1) } } }])));
-      await escribir([{
+      const { writeResults } = await escribir([{
         update: { name: nombre(ruta), fields: { ruta: { stringValue: ruta }, tam: { integerValue: String(b.length) }, n: { integerValue: String(n) }, v: { stringValue: v }, d: parte(0) } },
         currentDocument: antes ? { updateTime: antes.updateTime } : { exists: false },
       }]);
+      etag = writeResults[0].updateTime;
     } catch (e) {
       // Puede haberse guardado aunque la respuesta se perdiera: antes de quitar los trozos se mira qué versión vale. Si ni
       // eso se puede mirar, sale el error y los trozos se quedan.
@@ -146,9 +154,10 @@ export async function put(ruta: string, contenido: string | ArrayBuffer | Uint8A
         if (!(e instanceof HaCambiado) || si || intento >= 5) throw e;
         continue; // otro ha guardado a la vez y aquí da igual cuál quede: se guarda encima
       }
+      etag = ahora.updateTime;
     }
     if (antes) await quitarTrozos(trozosDe(ruta, textoDe(antes, 'v'), numeroDe(antes, 'n')));
-    return;
+    return etag;
   }
 }
 

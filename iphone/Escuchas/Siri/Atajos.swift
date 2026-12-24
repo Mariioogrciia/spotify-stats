@@ -108,6 +108,8 @@ struct MasEscuchadoIntent: AppIntent {
 struct ArtistaEntidad: AppEntity {
   static let typeDisplayRepresentation: TypeDisplayRepresentation = "Artista"
   static let defaultQuery = Consulta()
+  /// Cuántos se le proponen a Siri: los que más escuchas.
+  static let sugeridos = 50
 
   /// La clave del nombre: el índice cambia cada vez que se recalcula.
   let id: String
@@ -119,18 +121,18 @@ struct ArtistaEntidad: AppEntity {
 
   struct Consulta: EntityStringQuery {
     @MainActor func entities(for ids: [String]) async throws -> [ArtistaEntidad] {
-      let buscados = Set(ids)
-      return try await Modelo.comun.paraSiri().historial.artistas.map(ArtistaEntidad.init).filter { buscados.contains($0.id) }
+      let h = try await Modelo.comun.paraSiri().historial
+      return ids.compactMap { h.indice(artista: $0).map { ArtistaEntidad(h.artistas[$0]) } }
     }
 
     @MainActor func entities(matching texto: String) async throws -> [ArtistaEntidad] {
       let c = try await Modelo.comun.paraSiri()
-      return c.historial.buscarArtistas(texto, maximo: 10).map { ArtistaEntidad(c.artista($0)) }
+      return await c.buscar(texto).artistas.prefix(10).map { ArtistaEntidad(c.artista($0)) }
     }
 
     @MainActor func suggestedEntities() async throws -> [ArtistaEntidad] {
       guard let c = try? await Modelo.comun.paraSiri() else { return [] }
-      return c.todo.todosLosArtistas.prefix(50).map { ArtistaEntidad(c.artista($0)) }
+      return c.todo.todosLosArtistas.prefix(ArtistaEntidad.sugeridos).map { ArtistaEntidad(c.artista($0)) }
     }
   }
 }
@@ -145,7 +147,7 @@ struct ArtistaIntent: AppIntent {
 
   @MainActor func perform() async throws -> some IntentResult & ReturnsValue<Int> & ProvidesDialog & ShowsSnippetView {
     let c = try await Modelo.comun.paraSiri(), xs = c.todo.todosLosArtistas
-    guard let n = xs.firstIndex(where: { claveNombre(c.artista($0)) == artista.id }) else { throw FalloSiri.sinArtista(artista.nombre) }
+    guard let k = c.indice(artista: artista.id), let n = xs.firstIndex(where: { $0.indice == k }) else { throw FalloSiri.sinArtista(artista.nombre) }
     let p = xs[n]
     return .result(
       value: p.minutos, dialog: "Llevas \(p.minutos.enHoras) con \(artista.nombre). Es tu número \(n + 1).",

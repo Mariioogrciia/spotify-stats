@@ -37,7 +37,7 @@ public enum Repaso: Sendable, Hashable, Codable, Identifiable {
 extension Historial {
   /// Los que ya se pueden abrir. El de un mes sale el día 1 del siguiente; el del año, el 1 de diciembre.
   public func repasos(hoy: Momento) -> [Repaso] {
-    let conMusica = Set(escuchas.lazy.filter { $0.ms >= umbral }.map(\.cuando.claveMes))
+    let conMusica = Set(mesesConReproducciones)
     let meses = conMusica.filter { $0 < hoy.claveMes }.map(Repaso.mes)
     let anios = Set(conMusica.map { $0 / 12 })
       .filter { $0 < hoy.anio || ($0 == hoy.anio && hoy.mes >= Repaso.mesDelAnual) }.map(Repaso.anio)

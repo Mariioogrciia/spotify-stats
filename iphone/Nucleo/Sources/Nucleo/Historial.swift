@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Como en Spotify, una escucha cuenta como reproducción a partir de 30 s; las más cortas son saltadas.
 public let umbral = 30_000
@@ -40,8 +41,13 @@ public struct Historial: Sendable {
   public private(set) var sinNombre: [(cuando: Momento, ms: Int)] = []
   public private(set) var podcastMs = 0
 
+  /// Lo que hace falta para añadir lo último sin volver a leerlo todo (ver `sumando`).
+  private var alta = Alta(), diario: [Apunte] = [], subidoHasta = -1
+  private let zona: TimeZone
+  private var llanos = Llanos()
+
   /// Años con música, del más reciente al más antiguo.
-  public var anios: [Int] { Set(escuchas.map(\.cuando.anio)).sorted(by: >) }
+  public var anios: [Int] { Set(meses.map { $0 / 12 }).sorted(by: >) }
   public var estaVacio: Bool { escuchas.isEmpty }
 
   public init(_ paquete: Paquete, zona: TimeZone = .current) {
@@ -53,11 +59,9 @@ public struct Historial: Sendable {
   }
 
   private init(guardado: Guardado?, diario: [Apunte], zona: TimeZone) {
-    var alta = Alta()
-    var reloj = Reloj(zona: zona)
-    var ultimo = -1
-
+    self.zona = zona
     if let g = guardado {
+      var alta = Alta(), reloj = Reloj(zona: zona)
       // El mismo artista o canción puede venir escrito de dos formas: se juntan.
       let artistaNuevo = g.artistas.map { alta.artista($0) }
       let cancionNueva = g.canciones.indices.map { k in
@@ -75,43 +79,116 @@ public struct Historial: Sendable {
         sinNombre = zip(nt.valores, nms.valores).map { (reloj.momento($0), $1) }
       }
       podcastMs = g.pms.valores.reduce(0, +)
-      if let t = g.t.valores.last { ultimo = max(t, g.pt.valores.last ?? 0) }
+      if let t = g.t.valores.last { subidoHasta = max(t, g.pt.valores.last ?? 0) }
+      self.alta = alta
     }
+    apuntar(diario)
+  }
 
-    // Del diario, solo lo posterior a lo subido. Cada una cuenta lo que dura o, si la siguiente empezó antes, hasta ahí.
-    for (i, x) in diario.enumerated() {
-      let fin = Int((x.f / 1000).rounded())
-      guard fin > ultimo else { continue }
-      let hueco = i > 0 ? x.f - diario[i - 1].f : .infinity
+  /// Este historial con lo último de Spotify, sin volver a leer lo demás. `nil` si algo de lo nuevo va antes de lo que ya
+  /// hay (o si has cambiado de huso): entonces hay que hacerlo entero.
+  public func sumando(_ nuevos: [Apunte], zona: TimeZone = .current) -> Historial? {
+    let junto = diario.juntando(nuevos)
+    guard zona == self.zona, junto.starts(with: diario) else { return nil }
+    guard junto.count > diario.count else { return self }
+    var h = self
+    h.llanos = Llanos(copia: llanos)
+    h.apuntar(junto)
+    return h
+  }
+
+  /// Cuenta lo que `junto` añade al final del diario. Solo lo posterior a lo subido, y cada una cuenta lo que dura o, si la
+  /// siguiente empezó antes, hasta ahí.
+  private mutating func apuntar(_ junto: [Apunte]) {
+    var reloj = Reloj(zona: zona)
+    for i in diario.count..<junto.count {
+      let x = junto[i], fin = Int((x.f / 1000).rounded())
+      guard fin > subidoHasta else { continue }
+      let hueco = i > 0 ? x.f - junto[i - 1].f : .infinity
       let ms = Int((x.m ?? max(0, min(x.d, hueco))).rounded())
       let artista = alta.artista(x.a)
       let otros = (x.o ?? []).map { alta.artista($0) }
       let cancion = alta.cancion(x.n, de: artista, id: x.id, colaboran: otros)
       escuchas.append(Escucha(fin: fin, ms: ms, cancion: cancion, cuando: reloj.momento(fin)))
     }
+    diario = junto
     artistas = alta.artistas
     canciones = alta.canciones
   }
 
+  /// La posición de un artista o de una canción por su nombre, esté escrito como esté.
+  public func indice(artista nombre: String) -> Int? { alta.deArtista[claveNombre(nombre)] }
+  public func indice(cancion titulo: String, de autor: String) -> Int? {
+    indice(artista: autor).flatMap { alta.deCancion[Alta.clave(titulo, $0)] }
+  }
+
+  /// Los meses con música (año × 12 + mes), sin repetir. Van en orden, así que basta con mirar cuándo cambia.
+  var meses: [Int] {
+    var xs: [Int] = []
+    for e in escuchas where xs.last != e.cuando.claveMes { xs.append(e.cuando.claveMes) }
+    return xs
+  }
+
+  /// Lo mismo, solo con las que cuentan como reproducción.
+  var mesesConReproducciones: [Int] {
+    var xs: [Int] = []
+    for e in escuchas where e.ms >= umbral && xs.last != e.cuando.claveMes { xs.append(e.cuando.claveMes) }
+    return xs
+  }
+
+  /// Deja listos los nombres sin tildes, para que la primera letra tampoco espere.
+  public func prepararBusqueda() { _ = llanos.de(self) }
+
   /// Los artistas cuyo nombre lleva `texto`: antes los que empiezan por él y, a igualdad, los de más minutos.
   /// `entre`: los de todo el historial, si ya están contados, para no repetir la cuenta con cada letra.
   public func buscarArtistas(_ texto: String, entre: [Puesto]? = nil, maximo: Int = 30) -> [Puesto] {
-    let q = llano(texto)
+    let q = Array(llano(texto).utf8), nombres = llanos.de(self).artistas
     guard !q.isEmpty else { return [] }
     return (entre ?? resumen().todosLosArtistas)
       .compactMap { p -> (Puesto, Int)? in
-        let n = llano(artistas[p.indice])
-        guard let r = n.range(of: q) else { return nil }
-        return (p, r.lowerBound == n.startIndex ? 0 : n[n.index(before: r.lowerBound)] == " " ? 1 : 2)
+        let n = nombres[p.indice]
+        guard let i = n.posicion(de: q) else { return nil }
+        return (p, i == 0 ? 0 : n[i - 1] == UInt8(ascii: " ") ? 1 : 2)
       }
       .sorted { ($0.1, -$0.0.ms) < ($1.1, -$1.0.ms) }
       .prefix(maximo).map(\.0)
   }
 
   public func buscarCanciones(_ texto: String, entre: [Puesto]? = nil, maximo: Int = 30) -> [Puesto] {
-    let q = llano(texto)
+    let q = Array(llano(texto).utf8), nombres = llanos.de(self).canciones
     guard !q.isEmpty else { return [] }
-    return Array((entre ?? resumen().todasLasCanciones).filter { llano(canciones[$0.indice].titulo).contains(q) }.prefix(maximo))
+    // En cuanto hay bastantes, se deja de mirar.
+    return Array((entre ?? resumen().todasLasCanciones).lazy.filter { nombres[$0.indice].posicion(de: q) != nil }.prefix(maximo))
+  }
+}
+
+/// Los nombres sin tildes, en UTF-8: se preparan una vez y no con cada letra que se escribe.
+private final class Llanos: Sendable {
+  typealias Nombres = (artistas: [[UInt8]], canciones: [[UInt8]])
+  private let xs: Mutex<Nombres>
+
+  init() { xs = Mutex(([], [])) }
+
+  /// Con los que ya estaban: un historial solo crece por el final, así que siguen valiendo.
+  init(copia: Llanos) {
+    let ya = copia.xs.withLock { $0 }
+    xs = Mutex(ya)
+  }
+
+  func de(_ h: Historial) -> Nombres {
+    xs.withLock { x -> Nombres in
+      for a in h.artistas[x.artistas.count...] { x.artistas.append(Array(llano(a).utf8)) }
+      for c in h.canciones[x.canciones.count...] { x.canciones.append(Array(llano(c.titulo).utf8)) }
+      return x
+    }
+  }
+}
+
+extension [UInt8] {
+  /// Dónde empieza `q`, si está.
+  fileprivate func posicion(de q: [UInt8]) -> Int? {
+    guard let primera = q.first, count >= q.count else { return nil }
+    return (0...(count - q.count)).first { i in self[i] == primera && self[i..<(i + q.count)].elementsEqual(q) }
   }
 }
 
@@ -119,8 +196,10 @@ public struct Historial: Sendable {
 private struct Alta {
   var artistas: [String] = []
   var canciones: [Cancion] = []
-  private var deArtista: [String: Int] = [:]
-  private var deCancion: [String: Int] = [:]
+  private(set) var deArtista: [String: Int] = [:]
+  private(set) var deCancion: [String: Int] = [:]
+
+  static func clave(_ titulo: String, _ artista: Int) -> String { "\(artista)|\(claveNombre(titulo))" }
 
   mutating func artista(_ nombre: String) -> Int {
     let k = claveNombre(nombre)
@@ -131,7 +210,7 @@ private struct Alta {
   }
 
   mutating func cancion(_ titulo: String, de artista: Int, id: String, colaboran: [Int]) -> Int {
-    let clave = "\(artista)|\(claveNombre(titulo))"
+    let clave = Self.clave(titulo, artista)
     let k: Int
     if let ya = deCancion[clave] {
       k = ya

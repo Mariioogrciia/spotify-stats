@@ -127,7 +127,12 @@ struct FotoCancion: View {
   @State private var url: URL?
 
   var body: some View {
-    Foto(url: Fotos.comun.portadaSabida(id) ?? url, lado: lado).task(id: id) { url = await Fotos.comun.portada(id) }
+    Foto(url: Fotos.comun.portadaSabida(id) ?? url, lado: lado)
+      .task(id: id) {
+        // Al pasar deprisa por el Calendario o por una lista larga no se pregunta por cada una.
+        if Fotos.comun.faltaPortada(id) { try? await Task.sleep(for: .milliseconds(300)) }
+        if !Task.isCancelled { url = await Fotos.comun.portada(id) }
+      }
   }
 }
 

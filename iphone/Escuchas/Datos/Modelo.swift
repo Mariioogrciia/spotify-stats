@@ -14,13 +14,12 @@ struct Cuentas: Sendable {
   let racha: RachaActual, logros: [Logro], etapas: [Etapa], talDia: TalDia?
   /// Los Wrapped que ya se pueden abrir, el más nuevo primero.
   let repasos: [Repaso]
-  /// Dónde está cada artista y cada canción, para no recorrerlo todo con cada fila.
-  private let sitioArtista: [String: Int], sitioCancion: [String: Int]
   /// Los años y meses ya contados: no se repiten cada vez que se repinta la pantalla.
   private final class Contados: Sendable { let xs = Mutex<[Periodo: Resumen]>([:]) }
   private let contados = Contados()
 
-  init(_ h: Historial, ahora: Date) {
+  /// `antes`: las cuentas a las que solo se ha añadido algo al final. Los años y meses ya cerrados siguen valiendo.
+  init(_ h: Historial, ahora: Date, antes: Cuentas? = nil) {
     historial = h
     hoy = Reloj.hoy(ahora)
     deHoy = h.resumen(.hoy, hoy: hoy)
@@ -33,9 +32,21 @@ struct Cuentas: Sendable {
     etapas = h.etapas()
     talDia = h.talDiaComoHoy(hoy)
     repasos = h.repasos(hoy: hoy)
-    let claves = h.artistas.map(claveNombre)
-    sitioArtista = Dictionary(claves.enumerated().map { ($1, $0) }) { a, _ in a }
-    sitioCancion = Dictionary(h.canciones.enumerated().map { ("\(claves[$1.artista])|\(claveNombre($1.titulo))", $0) }) { a, _ in a }
+    if let antes, h.escuchas.indices.contains(antes.historial.escuchas.count) {
+      let desde = h.escuchas[antes.historial.escuchas.count].cuando.dia
+      let valen = antes.contados.xs.withLock { $0 }.filter { p, _ in p.dias(hoy: hoy).map { $0.upperBound < desde } ?? false }
+      contados.xs.withLock { $0 = valen }
+    }
+  }
+
+  /// Suma lo último de Spotify a lo que ya está contado. Si no hay nada nuevo, son las mismas. `nil` si hay que hacerlo entero.
+  @concurrent func sumando(_ recientes: [Apunte], ahora: Date) async -> Cuentas? {
+    guard let h = historial.sumando(recientes) else { return nil }
+    return esIgual(h, ahora) ? self : Cuentas(h, ahora: ahora, antes: self)
+  }
+
+  private func esIgual(_ h: Historial, _ ahora: Date) -> Bool {
+    h.escuchas.count == historial.escuchas.count && hoy.dia == Reloj.hoy(ahora).dia
   }
 
   func resumen(_ p: Periodo) -> Resumen {
@@ -56,8 +67,18 @@ struct Cuentas: Sendable {
     return r
   }
 
-  func indice(artista nombre: String) -> Int? { sitioArtista[claveNombre(nombre)] }
-  func indice(cancion titulo: String, de autor: String) -> Int? { sitioCancion["\(claveNombre(autor))|\(claveNombre(titulo))"] }
+  func indice(artista nombre: String) -> Int? { historial.indice(artista: nombre) }
+  func indice(cancion titulo: String, de autor: String) -> Int? { historial.indice(cancion: titulo, de: autor) }
+
+  /// Lo que se encuentra al buscar. Lleva sus cuentas: las posiciones solo valen con ellas.
+  struct Hallado: Sendable { let texto: String, cuentas: Cuentas, artistas: [Puesto], canciones: [Puesto] }
+
+  @concurrent func buscar(_ texto: String) async -> Hallado {
+    Hallado(
+      texto: texto, cuentas: self, artistas: historial.buscarArtistas(texto, entre: todo.todosLosArtistas),
+      canciones: historial.buscarCanciones(texto, entre: todo.todasLasCanciones))
+  }
+  @concurrent func prepararBusqueda() async { historial.prepararBusqueda() }
 
   @concurrent func ficha(artista a: Int) async -> Ficha? { historial.ficha(de: a, entre: todo.todosLosArtistas) }
   @concurrent func ficha(cancion c: Int) async -> FichaCancion? { historial.ficha(deCancion: c, entre: todo.todasLasCanciones) }
@@ -151,6 +172,7 @@ final class Modelo {
   @ObservationIgnored private var refresco: Task<Void, Never>?
   @ObservationIgnored private var alDia = Date.distantPast
   @ObservationIgnored private var ultimaApuntada = 0.0
+  @ObservationIgnored private var nombresSiri: [String]?
   /// La última vez que se supo qué sonaba, y la última que se pidió lo apuntado.
   @ObservationIgnored private var ultimaMirada = Date.distantPast
   @ObservationIgnored private var ultimaSuma = Date.distantPast
@@ -265,25 +287,33 @@ final class Modelo {
     }
     if cuentas == nil, let copia = Copia.leer() { await calcular(nube: copia, recientes: []) }
 
-    let nube = Task { try await Nube.historial() }, recientes = Task { try await Spotify.recientes() }
+    // Con una copia de aquí, la nube solo manda el historial si ha cambiado desde entonces.
+    let version = Copia.version
+    let nube = Task { try await Nube.historial(siNoEs: version) }, recientes = Task { try await Spotify.recientes() }
     let n = await nube.result, r = await recientes.result
     revisarSesion()
     guard dentro, !Task.isCancelled else { return }
 
-    var datos: Data?, falta: PorSubir?
+    let ultimas = (try? r.get()) ?? []
+    var datos: Data?, falta: PorSubir?, nueva: String?
     switch n {
+    case .success(.igual):
+      if await sumar(ultimas) { (porSubir, aviso, alDia) = (nil, nil, .now) }
+      return
     // Si a la nube le falta algo de la copia (porque la han vaciado, o es nueva), la copia no se pisa: se enseña todo junto
     // y quien manda decide si se sube.
-    case .success(let d):
+    case .success(.nuevo(let d, version: let v)):
       if let copia = Copia.leer(), copia != d { falta = try? await PorSubir.mirar(copia: copia, nube: d) }
       datos = falta?.paquete ?? d
+      // Lo que se guarda solo es «lo de la nube» si no se le ha juntado nada de aquí.
+      nueva = falta == nil ? v : nil
       guard dentro, !Task.isCancelled else { return }
     // Sin la nube no se enseñan solo las 50 últimas como si fueran todo: se sigue con la copia.
     case .failure(let e):
       registro.error("Nube: \(e)")
       (datos, falta) = (Copia.leer(), porSubir)
       guard datos != nil else {
-        if case .success(let xs) = r { _ = await Diario.comun.sumar(xs) }
+        _ = await Diario.comun.sumar(ultimas)
         aviso = caducada ? nil : e.localizedDescription
         return
       }
@@ -291,10 +321,10 @@ final class Modelo {
       aviso = caducada ? nil : (e as? Nube.Fallo).map { $0.codigo >= 500 } == true
         ? "La nube está parada. Ves la copia de este iPhone, y lo nuevo se sigue contando aquí." : e.localizedDescription
     }
-    if await calcular(nube: datos, recientes: (try? r.get()) ?? []) {
+    if await calcular(nube: datos, recientes: ultimas) {
       porSubir = falta
       if case .success = n {
-        if let datos { Copia.guardar(datos) }
+        if let datos { Copia.guardar(datos, version: nueva) }
         aviso = nil
         alDia = .now
       }
@@ -304,7 +334,8 @@ final class Modelo {
   /// Sube a la nube lo que solo está en este iPhone, junto con lo que ya haya allí.
   func subirCopia() async throws {
     guard let copia = Copia.leer() else { return }
-    let nube = try await Nube.historial(), apuntes = await Diario.comun.sumar([])
+    guard case .nuevo(let nube, version: _) = try await Nube.historial() else { return }
+    let apuntes = await Diario.comun.sumar([])
     let junto = try await PorSubir.mirar(copia: copia, nube: nube, apuntes: apuntes)
     if let junto { try await Nube.subir(historial: junto.paquete) }
     porSubir = nil
@@ -323,24 +354,44 @@ final class Modelo {
   private func calcular(nube: Data?, recientes: [Apunte]) async -> Bool {
     do {
       let suyas = Demo.activa ? recientes : await Diario.comun.sumar(recientes)
-      let c = try await Cuentas.hacer(nube: nube, recientes: suyas, ahora: Demo.ahora)
-      guard dentro, !Task.isCancelled else { return false }
-      withAnimation(.smooth) {
-        if let antes = cuentas, c.todo.ms > antes.todo.ms { vivo.apuntadas() }
-        vivo.revisar(recientes)
-        cuentas = c
-      }
-      try? c.instantanea.guardar()
-      WidgetCenter.shared.reloadAllTimelines()
-      PonerEscaparate.programar(c)
-      Avisos.programar(c)
-      Atajos.updateAppShortcutParameters()
-      return true
+      return poner(try await Cuentas.hacer(nube: nube, recientes: suyas, ahora: Demo.ahora), recientes)
     } catch {
       registro.error("Cuentas: \(error)")
       aviso = "No se ha podido leer tu historial."
       return false
     }
+  }
+
+  /// Suma lo último a las cuentas que ya hay. Solo si no se puede, se vuelve a leer la copia y se cuenta todo.
+  private func sumar(_ recientes: [Apunte]) async -> Bool {
+    guard let antes = cuentas, !Demo.activa else { return await calcular(nube: Copia.leer(), recientes: recientes) }
+    let suyas = await Diario.comun.sumar(recientes)
+    guard let c = await antes.sumando(suyas, ahora: .now) else { return await calcular(nube: Copia.leer(), recientes: recientes) }
+    guard c.historial.escuchas.count > antes.historial.escuchas.count || c.hoy.dia != antes.hoy.dia else {
+      vivo.revisar(recientes)
+      return dentro
+    }
+    return poner(c, recientes)
+  }
+
+  private func poner(_ c: Cuentas, _ recientes: [Apunte]) -> Bool {
+    guard dentro, !Task.isCancelled else { return false }
+    withAnimation(.smooth) {
+      if let antes = cuentas, c.todo.ms > antes.todo.ms { vivo.apuntadas() }
+      vivo.revisar(recientes)
+      cuentas = c
+    }
+    try? c.instantanea.guardar()
+    WidgetCenter.shared.reloadAllTimelines()
+    PonerEscaparate.programar(c)
+    Avisos.programar(c)
+    // Los nombres que entiende Siri: solo si han cambiado, que rehacerlos cuesta.
+    let nombres = c.todo.todosLosArtistas.prefix(ArtistaEntidad.sugeridos).map(c.artista)
+    if nombres != nombresSiri {
+      nombresSiri = nombres
+      Atajos.updateAppShortcutParameters()
+    }
+    return true
   }
 
   /// Suma lo último que ha apuntado Spotify, sin volver a bajar todo el historial.
@@ -350,7 +401,7 @@ final class Modelo {
     guard cuentas != nil, refresco == nil else { return }
     if alDia < .now - 900 { return await refrescar() }
     guard let xs = try? await Spotify.recientes(), let ultima = xs.map(\.f).max(), ultima != ultimaApuntada, refresco == nil else { return }
-    if await calcular(nube: Copia.leer(), recientes: xs) { ultimaApuntada = ultima }
+    if await sumar(xs) { ultimaApuntada = ultima }
   }
 
   // MARK: Spotify

@@ -23,6 +23,10 @@ Variables del proyecto de Vercel: `GOOGLE_PROYECTO` (`id/número` del proyecto d
 código de amigo en `amigos/codigos/<código>.txt`. Los minutos de la semana se sacan al momento del diario de
 `historial/<hash>.bin`. Borrar el historial (DELETE de `api/sync.ts`) borra también lo de amigos.
 
+`api/sync.ts` da a cada versión del historial su ETag (la fecha de Firestore). La web y la app la enseñan al pedirlo
+(`If-None-Match`) y, si no ha cambiado, la nube contesta 304 sin mandar nada. Si se cambia esto en la web, primero se
+despliega la nube: el navegador pregunta antes si puede mandar esa cabecera.
+
 `recoger.ts` (con `_bitacora.ts`) apunta sus llamadas en `fondo/_bitacora.json` (las 200 últimas: quién lo despertó y si dio vuelta; las que
 no dan vuelta, como mucho una cada 10 minutos, porque cualquiera puede llamar y cada apunte gasta una escritura) y el
 panel de administración la enseña en «Reloj del segundo plano». Además de los crons, la app le da un toque

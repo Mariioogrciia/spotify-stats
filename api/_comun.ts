@@ -14,7 +14,8 @@ export const cors = (req: Request): Record<string, string> => {
   return {
     ...(o && ORIGENES.has(o) ? { 'Access-Control-Allow-Origin': o } : {}),
     'Access-Control-Allow-Methods': 'GET, PUT, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type, If-None-Match',
+    'Access-Control-Expose-Headers': 'ETag',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
   };

@@ -58,11 +58,14 @@ export async function desempaquetar(b: Blob): Promise<Paquete | null> {
 
 // ---------- Hablar con la nube ----------
 
-async function pedir(metodo: 'GET' | 'PUT' | 'DELETE', cuerpo?: Blob): Promise<Response | null> {
+async function pedir(metodo: 'GET' | 'PUT' | 'DELETE', cuerpo?: Blob, siNoEs?: string): Promise<Response | null> {
   const token = await getAccessToken();
   if (!token) return null;
   try {
-    return await fetch(URL_NUBE, { method: metodo, body: cuerpo, headers: { Authorization: `Bearer ${token}`, ...(cuerpo ? { 'Content-Type': 'application/octet-stream' } : {}) } });
+    return await fetch(URL_NUBE, {
+      method: metodo, body: cuerpo,
+      headers: { Authorization: `Bearer ${token}`, ...(cuerpo ? { 'Content-Type': 'application/octet-stream' } : {}), ...(siNoEs ? { 'If-None-Match': siNoEs } : {}) },
+    });
   } catch {
     return null; // sin red: ya se sincronizará
   }
@@ -80,6 +83,29 @@ const masNuevo = (a: Guardado | null, b: Guardado | null) =>
   !a ? b : !b ? a : b.subido > a.subido || (b.subido === a.subido && b.t.length > a.t.length) ? b : a;
 /** Si son el mismo historial subido (aunque sean copias distintas). */
 const mismo = (a: Guardado | null, b: Guardado | null) => a === b || (!!a && !!b && a.subido === b.subido && a.t.length === b.t.length);
+
+/**
+ * Lo que había en la nube la última vez, ya junto con lo de este dispositivo: con su ETag, la nube solo lo vuelve a
+ * mandar si ha cambiado. Solo vale mientras aquí siga estando todo aquello (ver `loTengo`).
+ */
+interface Vista { cuenta: string; etag: string; diario: number; subido: number; escuchas: number }
+const CLAVE_VISTA = 'ss.nube.vista.v1';
+function vistaDe(cuenta: string): Vista | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(CLAVE_VISTA) ?? 'null') as Vista | null;
+    return v?.cuenta === cuenta && v.etag ? v : null;
+  } catch { return null; }
+}
+function guardarVista(cuenta: string, etag: string | null, diario: Apunte[], h: Guardado | null) {
+  try {
+    if (etag) localStorage.setItem(CLAVE_VISTA, JSON.stringify({ cuenta, etag, diario: diario.length, subido: h?.subido ?? 0, escuchas: h?.t.length ?? 0 } satisfies Vista));
+    else localStorage.removeItem(CLAVE_VISTA);
+  } catch { /* sin localStorage: se baja entero cada vez, como antes */ }
+}
+/** El historial subido es el mismo de entonces. */
+const mismoQue = (v: Vista, h: Guardado | null) => (h?.subido ?? 0) === v.subido && (h?.t.length ?? 0) === v.escuchas;
+/** El diario solo crece: si aquí hay al menos tantas y el historial es aquel, no falta nada de lo que había. */
+const loTengo = (v: Vista, diario: Apunte[], h: Guardado | null) => diario.length >= v.diario && mismoQue(v, h);
 
 let enCurso: Promise<void> | null = null;
 let otraVez = false;
@@ -129,10 +155,19 @@ function despertarReloj() {
 
 async function unaVez(cuenta: string) {
   despertarReloj();
-  const r = await pedir('GET');
-  if (!r || (r.status !== 200 && r.status !== 204)) return;
+  const leer = () => Promise.all([cargarDiario(cuenta), cargarHistorial(cuenta).catch(() => null)]);
+  const vista = vistaDe(cuenta), antes = vista ? await leer() : null;
+  const r = await pedir('GET', undefined, vista && antes && loTengo(vista, ...antes) ? vista.etag : undefined);
+  if (!r) return;
+  if (r.status === 304 && vista) {
+    // Nada nuevo allí. Si aquí se ha apuntado algo desde entonces, se sube.
+    const [diario, historial] = await leer();
+    if (diario.length > vista.diario || !mismoQue(vista, historial)) await subir(cuenta, diario, historial);
+    return;
+  }
+  if (r.status !== 200 && r.status !== 204) return;
   const nube = r.status === 200 ? await desempaquetar(await r.blob()) : null;
-  const [diario, historial] = await Promise.all([cargarDiario(cuenta), cargarHistorial(cuenta).catch(() => null)]);
+  const [diario, historial] = await leer();
 
   const diarioJunto = juntarDiarios(diario, nube?.diario ?? []);
   const historialBueno = masNuevo(historial, nube?.historial ?? null);
@@ -147,12 +182,16 @@ async function unaVez(cuenta: string) {
     dispatchEvent(new CustomEvent('historial-nube', { detail: cuenta }));
   }
   const faltaEnNube = !nube || diarioJunto.length > nube.diario.length || !mismo(historialBueno, nube.historial);
-  if (faltaEnNube) {
-    const b = await empaquetar({ v: 1, diario: diarioJunto, historial: historialBueno });
-    // Si con el zip no cabe, se sube al menos el diario.
-    const cuerpo = b.size <= 4 * 1024 * 1024 ? b : await empaquetar({ v: 1, diario: diarioJunto, historial: null });
-    await pedir('PUT', cuerpo);
-  }
+  if (faltaEnNube) await subir(cuenta, diarioJunto, historialBueno);
+  else guardarVista(cuenta, r.headers.get('ETag'), nube.diario, nube.historial);
+}
+
+async function subir(cuenta: string, diario: Apunte[], historial: Guardado | null) {
+  const b = await empaquetar({ v: 1, diario, historial });
+  // Si con el zip no cabe, se sube al menos el diario.
+  const cabe = b.size <= 4 * 1024 * 1024;
+  const r = await pedir('PUT', cabe ? b : await empaquetar({ v: 1, diario, historial: null }));
+  guardarVista(cuenta, r?.ok ? r.headers.get('ETag') : null, diario, cabe ? historial : null);
 }
 
 let espera = 0;
@@ -170,6 +209,7 @@ export function sincronizarLuego(cuenta: string) {
 export async function borrarDeLaNube(): Promise<void> {
   if (!hayNube()) return;
   await enCurso?.catch(() => {}); // que una sincronización a medias no lo vuelva a subir justo después
+  guardarVista('', null, [], null);
   const r = await pedir('DELETE');
   if (!r || !r.ok) throw new Error(`No se pudo borrar de la nube (${r?.status ?? 'sin conexión'})`);
 }

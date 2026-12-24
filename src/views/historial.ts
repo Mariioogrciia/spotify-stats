@@ -1084,7 +1084,7 @@ function pintarBorrar(vista: HTMLElement, cuenta: string) {
   zona.innerHTML = `<p>${icon('candado')}<span>${state.user ? 'Tu historial está guardado en este navegador y en la nube de Escuchas, donde el dueño de la app puede verlo.' : 'Tu historial está guardado solo en este navegador.'}</span></p>
     <button type="button" class="enlace" id="borrar">${state.user ? 'Borrar mi historial de aquí y de la nube' : 'Borrar mi historial de este navegador'}</button>
     <div class="confirmar" id="confirmar" hidden>
-      <p>¿Lo borro? Se quita de este dispositivo y de tus otros dispositivos, también tu diario de escuchas; tus ficheros siguen en tu ordenador por si quieres volver a subirlos.</p>
+      <p>¿Lo borro? Se quita de la nube y de este dispositivo, también tu diario de escuchas. Si usas Escuchas en otro, bórralo también allí o volverá a subirse. Tus ficheros siguen en tu ordenador por si quieres volver a subirlos.</p>
       <div class="actions"><button class="btn btn-ink" type="button" id="si">SÍ, BORRAR</button><button class="btn btn-line" type="button" id="no">CANCELAR</button></div>
     </div>`;
   const q = (id: string) => zona.querySelector<HTMLButtonElement>(`#${id}`)!;

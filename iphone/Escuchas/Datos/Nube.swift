@@ -44,10 +44,21 @@ enum Nube {
 
   private static let raiz = URL(string: "https://escuchas-nube.vercel.app/api")!
 
-  /// El fichero tal cual, o `nil` si esta cuenta aún no tiene nada guardado.
-  static func historial() async throws -> Data? {
-    let (d, codigo) = try await pedir("sync")
-    return codigo == 204 ? nil : d
+  enum Bajada: Sendable {
+    /// Es la misma que ya hay en este iPhone.
+    case igual
+    /// El fichero tal cual, con su versión, o `nil` si esta cuenta aún no tiene nada guardado.
+    case nuevo(Data?, version: String?)
+  }
+
+  /// `siNoEs`: la versión que ya hay aquí. Si en la nube sigue siendo esa, no se baja nada.
+  static func historial(siNoEs version: String? = nil) async throws -> Bajada {
+    let (d, r) = try await contestar("sync", version: version)
+    return switch r.statusCode {
+    case 304: .igual
+    case 204: .nuevo(nil, version: nil)
+    default: .nuevo(d, version: r.value(forHTTPHeaderField: "ETag"))
+    }
   }
 
   static func subir(historial: Data) async throws { _ = try await pedir("sync", metodo: "PUT", cuerpo: historial, tipo: "application/octet-stream") }
@@ -103,12 +114,20 @@ enum Nube {
   }
 
   private static func pedir(_ ruta: String, _ q: [String: String] = [:], metodo: String = "GET", cuerpo: Data? = nil, tipo: String = "application/json") async throws -> (Data, Int) {
+    let (d, r) = try await contestar(ruta, q, metodo: metodo, cuerpo: cuerpo, tipo: tipo)
+    return (d, r.statusCode)
+  }
+
+  private static func contestar(
+    _ ruta: String, _ q: [String: String] = [:], metodo: String = "GET", cuerpo: Data? = nil, tipo: String = "application/json", version: String? = nil
+  ) async throws -> (Data, HTTPURLResponse) {
     var url = raiz.appending(path: ruta)
     if !q.isEmpty { url.append(queryItems: q.map { .init(name: $0, value: $1) }) }
     var p = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
     p.httpMethod = metodo
     let token = try await Sesion.comun.token()
     p.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+    if let version { p.setValue(version, forHTTPHeaderField: "If-None-Match") }
     if let cuerpo {
       p.setValue(tipo, forHTTPHeaderField: "Content-Type")
       p.httpBody = cuerpo
@@ -118,9 +137,9 @@ enum Nube {
       p.setValue("Bearer \(try await Sesion.comun.token(enVezDe: token))", forHTTPHeaderField: "Authorization")
       (d, r) = try await URLSession.shared.data(for: p)
     }
-    let codigo = (r as? HTTPURLResponse)?.statusCode ?? 0
-    guard 200..<300 ~= codigo else { throw Fallo(codigo: codigo) }
-    return (d, codigo)
+    guard let r = r as? HTTPURLResponse else { throw Fallo(codigo: 0) }
+    guard 200..<300 ~= r.statusCode || version != nil && r.statusCode == 304 else { throw Fallo(codigo: r.statusCode) }
+    return (d, r)
   }
 }
 
@@ -150,9 +169,26 @@ enum Copia {
     return nuevo
   }()
 
+  private static let claveVersion = "versionCopia"
+
+  /// Qué versión de la nube es la copia, si es una y está entera.
+  static var version: String? {
+    FileManager.default.fileExists(atPath: fichero.path) ? UserDefaults.standard.string(forKey: claveVersion) : nil
+  }
+
   static func leer() -> Data? { try? Data(contentsOf: fichero) }
-  static func guardar(_ d: Data) { try? d.write(to: fichero, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
-  static func borrar() { try? FileManager.default.removeItem(at: fichero) }
+
+  /// La versión se quita antes y se pone después: si algo falla a medias, la próxima vez se baja entero.
+  static func guardar(_ d: Data, version: String?) {
+    UserDefaults.standard.removeObject(forKey: claveVersion)
+    guard (try? d.write(to: fichero, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil else { return }
+    if let version { UserDefaults.standard.set(version, forKey: claveVersion) }
+  }
+
+  static func borrar() {
+    UserDefaults.standard.removeObject(forKey: claveVersion)
+    try? FileManager.default.removeItem(at: fichero)
+  }
 }
 
 /// Lo que ha ido dando Spotify en este iPhone. Spotify solo recuerda las 50 últimas: si la nube falla unos días, aquí

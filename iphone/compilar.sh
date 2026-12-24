@@ -9,5 +9,5 @@ if [ $codigo -ne 0 ]; then
   errores=${errores//'%'/'%25'}
   echo "::error title=Falla $1::${errores//$'\n'/%0A}"
 fi
-grep -E 'warning:|passed after|BUILD|ARCHIVE' "$registro" | sort -u | tail -60
+grep -E '^::notice|warning:|passed after|BUILD|ARCHIVE' "$registro" | sort -u | tail -60
 exit $codigo

@@ -157,6 +157,12 @@ struct Buscar: View {
   @Environment(Modelo.self) private var modelo
   @Namespace private var espacio
   @State private var texto = ""
+  @State private var hallado: Cuentas.Hallado?
+
+  /// Qué se busca y en qué historial: al sonar algo nuevo, se repite.
+  private struct Busqueda: Equatable { let texto: String, ms: Int? }
+
+  private var buscado: String { texto.trimmingCharacters(in: .whitespaces) }
 
   var body: some View {
     NavigationStack {
@@ -172,14 +178,25 @@ struct Buscar: View {
       .rutas(espacio)
     }
     .searchable(text: $texto, prompt: "Artistas y canciones")
+    // Se busca fuera del hilo principal y cuando paras un momento, no con cada letra.
+    .task(id: Busqueda(texto: buscado, ms: modelo.cuentas?.todo.ms)) {
+      guard let c = modelo.cuentas else { return }
+      guard !buscado.isEmpty else {
+        hallado = nil
+        return await c.prepararBusqueda()
+      }
+      try? await Task.sleep(for: .milliseconds(80))
+      guard !Task.isCancelled else { return }
+      let x = await c.buscar(buscado)
+      if !Task.isCancelled { hallado = x }
+    }
   }
 
   @ViewBuilder private func resultados(_ c: Cuentas) -> some View {
-    let vacio = texto.trimmingCharacters(in: .whitespaces).isEmpty
-    let artistas = vacio ? Array(c.esteAnio.todosLosArtistas.prefix(12)) : c.historial.buscarArtistas(texto, entre: c.todo.todosLosArtistas)
-    let canciones = vacio ? [] : c.historial.buscarCanciones(texto, entre: c.todo.todasLasCanciones)
-    if !vacio, artistas.isEmpty, canciones.isEmpty {
-      ContentUnavailableView.search(text: texto)
+    let vacio = buscado.isEmpty, x = vacio ? nil : hallado, c = x?.cuentas ?? c
+    let artistas = vacio ? Array(c.esteAnio.todosLosArtistas.prefix(12)) : x?.artistas ?? [], canciones = x?.canciones ?? []
+    if let x, artistas.isEmpty, canciones.isEmpty {
+      ContentUnavailableView.search(text: x.texto)
     } else {
       List {
         if !artistas.isEmpty {

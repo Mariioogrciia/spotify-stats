@@ -85,14 +85,25 @@ extension Historial {
     var msC = [Int](repeating: 0, count: canciones.count), vecesC = msC
     var porMes: [Int: Int] = [:]
     var conMusica: [Int] = []
+    // Van en orden: lo de cada día y lo de cada mes se apunta de una vez, al cambiar.
+    var dia = 0, msDia = 0, mes = 0, msMes = 0
+    if let e = tramo.first.map({ escuchas[$0].cuando }) { (dia, mes) = (e.dia, e.claveMes) }
 
     for i in tramo {
       let e = escuchas[i], c = canciones[e.cancion]
       r.ms += e.ms
       msC[e.cancion] += e.ms
       r.calor[e.cuando.semana][e.cuando.hora] += e.ms
-      r.porDia[e.cuando.dia, default: 0] += e.ms
-      porMes[e.cuando.claveMes, default: 0] += e.ms
+      if e.cuando.dia != dia {
+        r.porDia[dia, default: 0] += msDia
+        (dia, msDia) = (e.cuando.dia, 0)
+        if e.cuando.claveMes != mes {
+          porMes[mes, default: 0] += msMes
+          (mes, msMes) = (e.cuando.claveMes, 0)
+        }
+      }
+      msDia += e.ms
+      msMes += e.ms
       // Los que colaboran suman lo mismo que el principal.
       msA[c.artista] += e.ms
       for b in c.colaboran { msA[b] += e.ms }
@@ -106,6 +117,10 @@ extension Historial {
       } else {
         r.saltadas += 1
       }
+    }
+    if !tramo.isEmpty {
+      r.porDia[dia, default: 0] += msDia
+      porMes[mes, default: 0] += msMes
     }
     r.entradas = tramo.count
     if let a = tramo.first, let b = tramo.last {

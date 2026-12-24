@@ -29,10 +29,32 @@ extension Historial {
   /// Parte tu historial en épocas con programación dinámica (igual que `etapas` en src/etapas.ts).
   public func etapas() -> [Etapa] {
     var porMes: [Int: [Int: Int]] = [:], msMes: [Int: Int] = [:]
-    for e in escuchas {
-      msMes[e.cuando.claveMes, default: 0] += e.ms
-      for a in canciones[e.cancion].todos { porMes[e.cuando.claveMes, default: [:]][a, default: 0] += e.ms }
+    // Van en orden: se suma en una lista y, al acabar el mes, se pasa al diccionario, que es bastante más lento.
+    var suyos = [Int](repeating: 0, count: artistas.count), vistos: [Int] = [], mes = 0, total = 0
+    func cerrar() {
+      guard total > 0 || !vistos.isEmpty else { return }
+      msMes[mes, default: 0] += total
+      for a in vistos {
+        porMes[mes, default: [:]][a, default: 0] += suyos[a]
+        suyos[a] = 0
+      }
+      vistos.removeAll(keepingCapacity: true)
+      total = 0
     }
+    func sumar(_ a: Int, _ ms: Int) {
+      if suyos[a] == 0 { vistos.append(a) }
+      suyos[a] += ms
+    }
+    for e in escuchas {
+      if e.cuando.claveMes != mes {
+        cerrar()
+        mes = e.cuando.claveMes
+      }
+      total += e.ms
+      sumar(canciones[e.cancion].artista, e.ms)
+      for a in canciones[e.cancion].colaboran { sumar(a, e.ms) }
+    }
+    cerrar()
     guard porMes.count >= Self.mesesMinimos, let lo = porMes.keys.min(), let hi = porMes.keys.max() else { return [] }
     let n = hi - lo + 1, medio = Double(max(1, msMes.values.sorted()[msMes.count / 2]))
     // Solo pueden mandar los que han estado entre los tres primeros algún mes.
@@ -68,7 +90,8 @@ extension Historial {
     var puestas = [[Int: Int]](repeating: [:], count: xs.count)
     for e in escuchas where e.ms >= umbral {
       let k = deMes[e.cuando.claveMes - lo]
-      if canciones[e.cancion].todos.contains(xs[k].artista) { puestas[k][e.cancion, default: 0] += 1 }
+      let c = canciones[e.cancion], suyo = xs[k].artista
+      if c.artista == suyo || c.colaboran.contains(suyo) { puestas[k][e.cancion, default: 0] += 1 }
     }
     for k in xs.indices {
       if let (c, v) = puestas[k].max(by: { ($0.value, $1.key) < ($1.value, $0.key) }) { (xs[k].cancion, xs[k].veces) = (c, v) }
