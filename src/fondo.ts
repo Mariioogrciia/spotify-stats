@@ -3,6 +3,7 @@
 // al volver, se le entrega. Al apagarlo, la nube la olvida.
 import { getAccessToken, loginFondo, tomarLlaveFondo } from './auth';
 import { hayNube, URL_ADMIN } from './nube';
+import { state } from './store';
 import { icon } from './ui';
 
 const URL_FONDO = URL_ADMIN.replace(/\/admin$/, '/fondo');
@@ -49,8 +50,11 @@ export function entregarLlave(): Promise<boolean> {
   return entregando;
 }
 
-// Se activa solo una vez por cuenta y dispositivo: si luego lo apagas, no vuelve a encenderse por su cuenta.
-const claveAuto = (cuenta: string) => `ss.fondo.auto:${cuenta}`;
+// Se activa solo una vez por cuenta y dispositivo: si luego lo apagas, no vuelve a encenderse por su cuenta. La clave
+// es la «2» porque al pasar la nube a Firestore (22-dic-2026) no pasaron las llaves: así se vuelve a activar una vez.
+// Quien lo apaga a mano queda apuntado aparte (`claveNo`) y no se le vuelve a encender aunque cambie la clave.
+const claveAuto = (cuenta: string) => `ss.fondo.auto2:${cuenta}`;
+const claveNo = (cuenta: string) => `ss.fondo.no:${cuenta}`;
 
 /**
  * Al entrar, si la nube lo ofrece y esta cuenta aún no lo tiene, se activa solo: es otra entrada en Spotify, que
@@ -59,7 +63,7 @@ const claveAuto = (cuenta: string) => `ss.fondo.auto:${cuenta}`;
 export async function activarSolo(cuenta: string): Promise<boolean> {
   if (!cuenta || !hayNube()) return false;
   try {
-    if (localStorage.getItem(claveAuto(cuenta))) return false;
+    if (localStorage.getItem(claveAuto(cuenta)) || localStorage.getItem(claveNo(cuenta))) return false;
   } catch {
     return false; // sin almacenamiento no se puede recordar: mejor no rebotar cada vez
   }
@@ -71,7 +75,8 @@ export async function activarSolo(cuenta: string): Promise<boolean> {
   return true;
 }
 
-export async function apagarFondo(): Promise<void> {
+export async function apagarFondo(cuenta?: string): Promise<void> {
+  if (cuenta) try { localStorage.setItem(claveNo(cuenta), String(Date.now())); } catch { /* nada */ }
   await pedir('DELETE');
   estado = Promise.resolve({ disponible: true, activo: false });
   dispatchEvent(new CustomEvent('fondo'));
@@ -103,7 +108,7 @@ export async function pintarFondo(zona: HTMLElement): Promise<void> {
   const b = zona.querySelector<HTMLButtonElement>('#fondo-btn')!;
   b.addEventListener('click', async () => {
     b.disabled = true;
-    if (e.activo) { await apagarFondo(); void pintarFondo(zona); }
+    if (e.activo) { await apagarFondo(state.user?.account_id || state.user?.id); void pintarFondo(zona); }
     else await loginFondo();
   });
 }
